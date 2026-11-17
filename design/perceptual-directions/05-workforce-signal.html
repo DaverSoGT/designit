@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Workforce Signal — workforce analytics</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f2f3f9;
+        color: #242749;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      summary {
+        cursor: pointer;
+      }
+      button,
+      input,
+      select {
+        min-height: 40px;
+      }
+      :focus-visible {
+        outline: 3px solid #7159ca;
+        outline-offset: 3px;
+      }
+      a {
+        color: inherit;
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 208px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+      .sidebar {
+        background: #242749;
+        color: #f3f1ff;
+        padding: 28px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+      }
+      .brand {
+        font-size: 20px;
+        font-weight: 750;
+        letter-spacing: -0.04em;
+      }
+      .sidebar small {
+        color: #cbc6e5;
+        font:
+          11px ui-monospace,
+          monospace;
+        letter-spacing: 0.08em;
+      }
+      .sidebar nav {
+        display: grid;
+        gap: 16px;
+      }
+      .sidebar a {
+        text-decoration: none;
+        padding: 8px 0;
+        font-size: 13px;
+      }
+      .sidebar a:first-child {
+        border-bottom: 2px solid #bfaaff;
+      }
+      .sidebar p {
+        color: #cbc6e5;
+        font-size: 12px;
+        margin-top: auto;
+      }
+      .content {
+        padding: 28px 4%;
+        min-width: 0;
+        max-width: 1440px;
+      }
+      .topline {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        color: #616482;
+        font-size: 11px;
+        border-bottom: 1px solid #d1d3e1;
+        padding-bottom: 18px;
+      }
+      .heading {
+        margin: 28px 0;
+        display: flex;
+        align-items: end;
+        gap: 20px;
+        justify-content: space-between;
+      }
+      h1 {
+        font-size: 36px;
+        letter-spacing: -0.05em;
+        margin: 0 0 8px;
+        line-height: 1.12;
+      }
+      .heading p {
+        margin: 0;
+        color: #616482;
+        font-size: 12px;
+      }
+      .total {
+        text-align: right;
+        white-space: nowrap;
+      }
+      .total strong {
+        font-size: 42px;
+        line-height: 1;
+        letter-spacing: -0.06em;
+      }
+      .total span {
+        display: block;
+        color: #616482;
+        font-size: 11px;
+      }
+      .charts {
+        display: grid;
+        grid-template-columns: 1.65fr 1fr;
+        gap: 24px;
+      }
+      .chart {
+        background: #fff;
+        padding: 24px;
+        min-width: 0;
+      }
+      .chart h2 {
+        font-size: 15px;
+        margin: 0 0 4px;
+      }
+      .caption {
+        font-size: 11px;
+        color: #616482;
+        margin: 0 0 22px;
+      }
+      .bars {
+        display: grid;
+        gap: 17px;
+      }
+      .bar {
+        background: none;
+        border: 0;
+        padding: 0;
+        width: 100%;
+        color: #242749;
+        text-align: left;
+      }
+      .bar-title {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        margin-bottom: 6px;
+      }
+      .track {
+        height: 14px;
+        background: #f0eef8;
+        display: block;
+      }
+      .fill {
+        display: block;
+        height: 100%;
+        background: #7561c8;
+      }
+      .bar[aria-pressed="true"] .fill {
+        background: #29205b;
+      }
+      .bar[aria-pressed="true"] .bar-title {
+        font-weight: 800;
+      }
+      .donut-wrap {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .donut {
+        width: 150px;
+        max-width: 50%;
+        flex-shrink: 0;
+      }
+      .legend {
+        display: grid;
+        gap: 8px;
+        flex: 1;
+      }
+      .legend button {
+        background: none;
+        border: 0;
+        text-align: left;
+        padding: 4px 0;
+        color: #242749;
+        font-size: 11px;
+      }
+      .legend button[aria-pressed="true"] {
+        font-weight: 800;
+        text-decoration: underline;
+      }
+      .legend i {
+        width: 8px;
+        height: 8px;
+        display: inline-block;
+        margin-right: 6px;
+      }
+      .cohorts {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: 200px 1fr;
+        align-items: end;
+        gap: 28px;
+      }
+      .cohort-bars {
+        display: flex;
+        align-items: end;
+        gap: 16px;
+        height: 100px;
+      }
+      .cohort {
+        height: 100%;
+        flex: 1;
+        border: 0;
+        background: none;
+        padding: 0;
+        color: #616482;
+        font-size: 11px;
+        display: flex;
+        flex-direction: column;
+        justify-content: end;
+        align-items: center;
+        gap: 4px;
+      }
+      .cohort .column {
+        width: 100%;
+        max-width: 55px;
+        background: #c2b5ee;
+        min-height: 3px;
+      }
+      .cohort[aria-pressed="true"] .column {
+        background: #5840a6;
+      }
+      .cohort strong {
+        color: #242749;
+      }
+      .explore {
+        margin-top: 28px;
+      }
+      .explore h2 {
+        font-size: 20px;
+        margin: 0 0 5px;
+      }
+      .filters {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 18px 0 12px;
+      }
+      .filters label {
+        display: grid;
+        gap: 4px;
+        font-size: 11px;
+      }
+      .filters label:first-child {
+        flex: 1;
+        min-width: 160px;
+      }
+      .filters input,
+      .filters select {
+        background: white;
+        border: 1px solid #aaaec7;
+        padding: 8px 10px;
+        width: 100%;
+        min-width: 0;
+        color: #242749;
+      }
+      .result {
+        font-size: 12px;
+        color: #616482;
+      }
+      .reset {
+        background: none;
+        border: 1px solid #aaaec7;
+        color: #403480;
+        padding: 6px 14px;
+        align-self: end;
+      }
+      .list {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0 24px;
+      }
+      .person {
+        padding: 16px 0;
+        border-bottom: 1px solid #caccdd;
+        min-width: 0;
+      }
+      .person h3 {
+        font-size: 14px;
+        margin: 0;
+      }
+      .person p {
+        font-size: 11px;
+        color: #616482;
+        margin: 5px 0;
+      }
+      .person small {
+        font-size: 11px;
+        color: #403480;
+      }
+      .empty {
+        padding: 20px 0;
+      }
+      details {
+        border-top: 1px solid #aaaec7;
+        padding: 18px 0;
+        margin-top: 24px;
+      }
+      summary {
+        font-weight: 700;
+      }
+      .form {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        padding: 20px 0;
+      }
+      .form label {
+        display: grid;
+        gap: 4px;
+        font-size: 12px;
+      }
+      .form input,
+      .form select {
+        width: 100%;
+        min-width: 0;
+        background: #fff;
+        border: 1px solid #aaaec7;
+        padding: 9px;
+        color: #242749;
+      }
+      .primary {
+        background: #5840a6;
+        border: 0;
+        color: #fff;
+        padding: 10px 16px;
+      }
+      .notice {
+        color: #403480;
+      }
+      @media (max-width: 1050px) {
+        .app {
+          grid-template-columns: 160px minmax(0, 1fr);
+        }
+        .sidebar {
+          padding: 24px 18px;
+        }
+        .charts {
+          grid-template-columns: 1fr;
+        }
+        .cohorts {
+          grid-column: auto;
+          grid-template-columns: 1fr;
+        }
+        .list {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 650px) {
+        .app {
+          display: block;
+        }
+        .sidebar {
+          padding: 15px 20px;
+          display: block;
+        }
+        .sidebar small,
+        .sidebar p {
+          display: none;
+        }
+        .sidebar nav {
+          display: flex;
+          gap: 20px;
+          margin-top: 12px;
+        }
+        .sidebar a {
+          font-size: 11px;
+          padding: 4px 0;
+        }
+        .content {
+          padding: 24px 20px;
+        }
+        .topline {
+          font-size: 10px;
+        }
+        .heading {
+          align-items: start;
+        }
+        h1 {
+          font-size: 29px;
+        }
+        .total strong {
+          font-size: 36px;
+        }
+        .charts {
+          gap: 14px;
+        }
+        .chart {
+          padding: 20px;
+        }
+        .donut-wrap {
+          gap: 12px;
+        }
+        .form {
+          grid-template-columns: 1fr;
+        }
+        .list {
+          grid-template-columns: 1fr;
+        }
+        .filters label {
+          width: 100%;
+        }
+        .cohort-bars {
+          gap: 10px;
+        }
+        .brand {
+          font-size: 18px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">signal /</div>
+        <small>PEOPLE INTELLIGENCE</small>
+        <nav aria-label="Sections">
+          <a href="#overview">Overview</a><a href="#explore">Explore people</a
+          ><a href="#add">Add a person</a>
+        </nav>
+        <p>Fictional snapshot.<br />Local data only.<br />No growth claims.</p>
+      </aside>
+      <main class="content">
+        <div class="topline">
+          <span>WORKFORCE / SNAPSHOT</span><span>DEMO DATA · LIVE FILTERS</span>
+        </div>
+        <header class="heading" id="overview">
+          <div>
+            <h1>Know the shape<br />of your team.</h1>
+            <p>
+              Whole-team counts. Select a chart to explore the people behind it.
+            </p>
+          </div>
+          <div class="total">
+            <strong id="total">12</strong><span>people in this demo</span>
+          </div>
+        </header>
+        <div class="charts">
+          <section class="chart">
+            <h2>Team distribution</h2>
+            <p class="caption">
+              Share of all people · Click a bar to filter the roster
+            </p>
+            <div id="departments" class="bars"></div>
+          </section>
+          <section class="chart">
+            <h2>Employment states</h2>
+            <p class="caption">Counts, not performance scores</p>
+            <div class="donut-wrap">
+              <svg
+                id="donut"
+                class="donut"
+                viewBox="0 0 120 120"
+                role="img"
+              ></svg>
+              <div id="legend" class="legend"></div>
+            </div>
+          </section>
+          <section class="chart cohorts">
+            <div>
+              <h2>Joined-year cohorts</h2>
+              <p class="caption">
+                Recorded start dates, including scheduled onboarding. Not a
+                growth trend.
+              </p>
+            </div>
+            <div id="cohorts" class="cohort-bars"></div>
+          </section>
+        </div>
+        <section id="explore" class="explore">
+          <h2>From a signal to a person</h2>
+          <div class="filters">
+            <label
+              >Search people<input
+                id="search"
+                type="search"
+                placeholder="Name, role or location" /></label
+            ><label
+              >Team<select id="team">
+                <option>All teams</option>
+              </select></label
+            ><label
+              >Status<select id="status">
+                <option>All statuses</option>
+                <option>Active</option>
+                <option>On leave</option>
+                <option>Onboarding</option>
+              </select></label
+            ><button class="reset" id="reset">Clear filters</button>
+          </div>
+          <p id="result" class="result" role="status"></p>
+          <div id="list" class="list"></div>
+        </section>
+        <details id="add">
+          <summary>Add a person and update the snapshot</summary>
+          <form id="add-form" class="form">
+            <label>Name<input name="name" required maxlength="100" /></label
+            ><label>Role<input name="role" required maxlength="100" /></label
+            ><label
+              >Team<select name="team">
+                <option>Operations</option>
+                <option>Design</option>
+                <option>Engineering</option>
+                <option>Sales</option>
+              </select></label
+            ><label
+              >Location<input name="location" required maxlength="100" /></label
+            ><label>Joined<input name="joined" type="date" required /></label
+            ><label
+              >Status<select name="status">
+                <option>Active</option>
+                <option>On leave</option>
+                <option>Onboarding</option>
+              </select></label
+            ><button type="submit" class="primary">Add to this demo</button>
+          </form>
+          <p id="notice" class="notice" role="status"></p>
+        </details>
+      </main>
+    </div>
+    <script>
+      const people = [
+        [
+          "Avery Stone",
+          "Operations",
+          "Active",
+          "People Operations Lead",
+          "Lisbon",
+          "2024-02-12",
+        ],
+        [
+          "Morgan Vale",
+          "Design",
+          "On leave",
+          "Product Designer",
+          "Berlin",
+          "2023-09-04",
+        ],
+        [
+          "Riley Chen",
+          "Engineering",
+          "Active",
+          "Staff Engineer",
+          "Remote",
+          "2022-05-16",
+        ],
+        [
+          "Jordan Ellis",
+          "Engineering",
+          "Active",
+          "Frontend Engineer",
+          "London",
+          "2024-06-03",
+        ],
+        [
+          "Taylor Brooks",
+          "Operations",
+          "Onboarding",
+          "People Coordinator",
+          "Lisbon",
+          "2026-11-02",
+        ],
+        [
+          "Casey Reed",
+          "Sales",
+          "Active",
+          "Account Lead",
+          "Madrid",
+          "2023-03-20",
+        ],
+        [
+          "Quinn Harper",
+          "Design",
+          "Active",
+          "Design Researcher",
+          "Berlin",
+          "2024-01-08",
+        ],
+        [
+          "Skyler Lane",
+          "Sales",
+          "On leave",
+          "Account Executive",
+          "Madrid",
+          "2025-04-14",
+        ],
+        [
+          "Drew Parker",
+          "Engineering",
+          "Onboarding",
+          "Platform Engineer",
+          "Remote",
+          "2026-11-09",
+        ],
+        [
+          "Jamie Rowan",
+          "Operations",
+          "Active",
+          "Workplace Specialist",
+          "Lisbon",
+          "2025-07-07",
+        ],
+        [
+          "Alex Rivera",
+          "Engineering",
+          "Active",
+          "Developer Advocate",
+          "London",
+          "2024-10-21",
+        ],
+        [
+          "Robin Hayes",
+          "Engineering",
+          "Active",
+          "QA Engineer",
+          "Remote",
+          "2025-02-10",
+        ],
+      ].map(([name, team, status, role, location, joined]) => ({
+        name,
+        team,
+        status,
+        role,
+        location,
+        joined,
+        email: name.split(" ")[0].toLowerCase() + "@example.test",
+      }));
+      const $ = (s) => document.querySelector(s),
+        statuses = ["Active", "On leave", "Onboarding"],
+        colors = ["#7561c8", "#d29a4a", "#5c9a98"];
+      let year = "";
+      const esc = (value) =>
+        String(value).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      function render() {
+        const q = $("#search").value.trim().toLowerCase(),
+          team = $("#team").value,
+          state = $("#status").value;
+        const visible = people.filter(
+          (p) =>
+            (team === "All teams" || p.team === team) &&
+            (state === "All statuses" || p.status === state) &&
+            (!year || p.joined.startsWith(year)) &&
+            Object.values(p).join(" ").toLowerCase().includes(q),
+        );
+        $("#total").textContent = people.length;
+        $("#departments").innerHTML = [...new Set(people.map((p) => p.team))]
+          .sort(
+            (a, b) =>
+              people.filter((p) => p.team === b).length -
+              people.filter((p) => p.team === a).length,
+          )
+          .map((t) => {
+            const n = people.filter((p) => p.team === t).length;
+            return `<button class="bar" data-team="${esc(t)}" aria-pressed="${team === t}"><span class="bar-title"><span>${esc(t)}</span><span>${n} / ${people.length}</span></span><span class="track"><span class="fill" style="width:${(n / people.length) * 100}%"></span></span></button>`;
+          })
+          .join("");
+        let offset = 0;
+        const counts = statuses.map(
+          (s) => people.filter((p) => p.status === s).length,
+        );
+        $("#donut").setAttribute(
+          "aria-label",
+          statuses.map((s, i) => `${counts[i]} ${s}`).join(", "),
+        );
+        $("#donut").innerHTML =
+          counts
+            .map((n, i) => {
+              const fraction = (n / people.length) * 100;
+              const circle = `<circle cx="60" cy="60" r="44" fill="none" stroke="${colors[i]}" stroke-width="15" pathLength="100" stroke-dasharray="${fraction} ${100 - fraction}" stroke-dashoffset="${-offset}" transform="rotate(-90 60 60)"/>`;
+              offset += fraction;
+              return circle;
+            })
+            .join("") +
+          `<text x="60" y="60" text-anchor="middle" dominant-baseline="middle" fill="#242749" font-size="23" font-weight="700">${people.length}</text>`;
+        $("#legend").innerHTML = statuses
+          .map(
+            (s, i) =>
+              `<button data-status="${s}" aria-pressed="${state === s}"><i style="background:${colors[i]}" aria-hidden="true"></i>${s} · ${counts[i]}</button>`,
+          )
+          .join("");
+        const years = [
+            ...new Set(people.map((p) => p.joined.slice(0, 4))),
+          ].sort(),
+          max = Math.max(
+            ...years.map(
+              (y) => people.filter((p) => p.joined.startsWith(y)).length,
+            ),
+          );
+        $("#cohorts").innerHTML = years
+          .map((y) => {
+            const n = people.filter((p) => p.joined.startsWith(y)).length;
+            return `<button class="cohort" data-year="${y}" aria-label="Joined ${y}: ${n} people" aria-pressed="${year === y}"><strong>${n}</strong><span class="column" style="height:${(n / max) * 65}px"></span><span>${y}</span></button>`;
+          })
+          .join("");
+        $("#result").textContent =
+          `${visible.length} of ${people.length} people${year ? " · Joined " + year : ""}`;
+        $("#list").innerHTML = visible.length
+          ? visible
+              .map(
+                (p) =>
+                  `<article class="person"><h3>${esc(p.name)}</h3><p>${esc(p.role)}<br>${esc(p.team)} · ${esc(p.location)}</p><small>${esc(p.status)} · Joined ${esc(p.joined)}</small></article>`,
+              )
+              .join("")
+          : '<p class="empty">No people match this combination. Clear filters to return to the whole team.</p>';
+      }
+      for (const t of [...new Set(people.map((p) => p.team))])
+        $("#team").add(new Option(t, t));
+      ["search", "team", "status"].forEach((id) =>
+        $("#" + id).addEventListener("input", render),
+      );
+      document.addEventListener("click", (event) => {
+        const b = event.target.closest(
+          "button[data-team],button[data-status],button[data-year]",
+        );
+        if (!b) return;
+        if (b.dataset.team)
+          $("#team").value =
+            $("#team").value === b.dataset.team ? "All teams" : b.dataset.team;
+        if (b.dataset.status)
+          $("#status").value =
+            $("#status").value === b.dataset.status
+              ? "All statuses"
+              : b.dataset.status;
+        if (b.dataset.year)
+          year = year === b.dataset.year ? "" : b.dataset.year;
+        render();
+      });
+      $("#reset").onclick = () => {
+        year = "";
+        $("#search").value = "";
+        $("#team").value = "All teams";
+        $("#status").value = "All statuses";
+        render();
+      };
+      $("#add-form").onsubmit = (event) => {
+        event.preventDefault();
+        const p = Object.fromEntries(new FormData(event.target));
+        p.name = p.name.trim();
+        p.role = p.role.trim();
+        p.location = p.location.trim();
+        if (!p.name || !p.role || !p.location) return;
+        p.email = p.name.split(/\s+/)[0].toLowerCase() + "@example.test";
+        people.push(p);
+        event.target.reset();
+        $("#notice").textContent =
+          `${p.name} added. Whole-team charts updated.`;
+        render();
+      };
+      render();
+    </script>
+  </body>
+</html>
