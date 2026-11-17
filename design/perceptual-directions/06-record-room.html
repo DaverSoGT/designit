@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Record Room — master–detail inspector</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #25354a;
+        background: #e8edf1;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      summary {
+        cursor: pointer;
+      }
+      button,
+      input,
+      select {
+        min-height: 42px;
+      }
+      :focus-visible {
+        outline: 3px solid #2675a3;
+        outline-offset: 3px;
+      }
+      .top {
+        height: 76px;
+        background: #183b52;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 34px;
+        gap: 20px;
+      }
+      .brand {
+        font-size: 20px;
+        letter-spacing: -0.04em;
+        font-weight: 650;
+      }
+      .top small {
+        color: #c7dde9;
+        font-size: 11px;
+      }
+      .primary {
+        background: #e2eff7;
+        color: #183b52;
+        border: 0;
+        padding: 10px 18px;
+        font-weight: 650;
+      }
+      .workspace {
+        max-width: 1500px;
+        margin: auto;
+        padding: 28px 34px;
+      }
+      .breadcrumb {
+        font:
+          11px ui-monospace,
+          monospace;
+        color: #596d7d;
+        padding-bottom: 20px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 320px minmax(0, 1fr);
+        background: #fff;
+        min-height: 760px;
+        border: 1px solid #b8c6cf;
+      }
+      .master {
+        border-right: 1px solid #b8c6cf;
+        min-width: 0;
+        background: #f8fafb;
+      }
+      .master-header {
+        padding: 22px 20px 16px;
+        border-bottom: 1px solid #cbd5dc;
+      }
+      .master h1 {
+        font-size: 22px;
+        letter-spacing: -0.04em;
+        margin: 0 0 18px;
+      }
+      .filters {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .filters label {
+        display: grid;
+        gap: 4px;
+        font-size: 10px;
+        color: #596d7d;
+      }
+      .filters label:first-child {
+        grid-column: 1/-1;
+      }
+      .filters input,
+      .filters select {
+        width: 100%;
+        min-width: 0;
+        background: white;
+        border: 1px solid #9eadba;
+        padding: 8px;
+        color: #25354a;
+        font-size: 12px;
+      }
+      .result {
+        font-size: 11px;
+        color: #596d7d;
+        margin: 12px 0 0;
+      }
+      .record {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: none;
+        border: 0;
+        border-bottom: 1px solid #d5dde3;
+        padding: 14px 20px;
+        color: #25354a;
+        text-align: left;
+      }
+      .record[aria-pressed="true"] {
+        background: #dceaf3;
+        box-shadow: inset 4px 0 #2675a3;
+      }
+      .record:hover {
+        background: #e7eff5;
+      }
+      .initial {
+        width: 38px;
+        height: 38px;
+        background: #d8e0e6;
+        color: #365466;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 750;
+        flex-shrink: 0;
+      }
+      .record strong {
+        display: block;
+        font-size: 13px;
+      }
+      .record small {
+        font-size: 10px;
+        color: #526979;
+      }
+      .record .arrow {
+        margin-left: auto;
+        font-size: 16px;
+        color: #365466;
+      }
+      .detail {
+        padding: 28px 6%;
+        min-width: 0;
+      }
+      .detail-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        color: #596d7d;
+        font:
+          11px ui-monospace,
+          monospace;
+        border-bottom: 1px solid #cbd5dc;
+        padding-bottom: 18px;
+      }
+      .back {
+        display: none;
+      }
+      .profile {
+        padding: 34px 0 26px;
+        border-bottom: 1px solid #cbd5dc;
+      }
+      .profile .monogram {
+        width: 86px;
+        height: 86px;
+        background: #e1eaf0;
+        color: #345b74;
+        display: grid;
+        place-items: center;
+        font-size: 28px;
+        margin-bottom: 24px;
+      }
+      .profile h2 {
+        font-size: clamp(32px, 3.7vw, 52px);
+        line-height: 1.05;
+        letter-spacing: -0.055em;
+        font-weight: 550;
+        margin: 0 0 12px;
+        overflow-wrap: anywhere;
+      }
+      .profile p {
+        font-size: 16px;
+        color: #526979;
+        margin: 0;
+      }
+      .profile a {
+        color: #225c7c;
+        font-size: 13px;
+        display: inline-block;
+        margin-top: 14px;
+        overflow-wrap: anywhere;
+      }
+      .properties {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px 30px;
+        padding: 28px 0;
+        margin: 0;
+      }
+      .properties dt {
+        font-size: 10px;
+        color: #596d7d;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 7px;
+      }
+      .properties dd {
+        margin: 0;
+        font-size: 14px;
+      }
+      .status-editor {
+        border-block: 1px solid #cbd5dc;
+        padding: 22px 0;
+      }
+      .status-editor label {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 10px;
+      }
+      .status-editor select {
+        border: 1px solid #8fa2af;
+        background: #f8fafb;
+        padding: 8px 12px;
+        color: #25354a;
+        min-width: 170px;
+      }
+      .status-editor p,
+      .disclaimer {
+        font-size: 11px;
+        color: #596d7d;
+      }
+      .disclaimer {
+        margin-top: 24px;
+        max-width: 400px;
+      }
+      .empty {
+        padding: 24px 20px;
+        color: #596d7d;
+      }
+      .notice {
+        color: #225c7c;
+        font-size: 12px;
+        min-height: 18px;
+        margin: 12px 0 0;
+      }
+      details {
+        background: #fff;
+        border: 1px solid #b8c6cf;
+        padding: 20px;
+        margin-top: 20px;
+      }
+      summary {
+        font-weight: 650;
+      }
+      .form {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        padding-top: 20px;
+      }
+      .form label {
+        display: grid;
+        gap: 5px;
+        font-size: 12px;
+      }
+      .form input,
+      .form select {
+        width: 100%;
+        min-width: 0;
+        border: 1px solid #9eadba;
+        padding: 9px;
+        background: #f8fafb;
+        color: #25354a;
+      }
+      .form .primary {
+        background: #183b52;
+        color: white;
+      }
+      @media (max-width: 850px) {
+        .workspace {
+          padding: 20px;
+        }
+        .layout {
+          grid-template-columns: 270px minmax(0, 1fr);
+        }
+        .detail {
+          padding: 24px;
+        }
+        .properties {
+          grid-template-columns: 1fr;
+          gap: 18px;
+        }
+        .form {
+          grid-template-columns: 1fr 1fr;
+        }
+        .top {
+          padding: 0 20px;
+        }
+        .top small {
+          display: none;
+        }
+      }
+      @media (max-width: 600px) {
+        .top {
+          height: 66px;
+        }
+        .brand {
+          font-size: 19px;
+        }
+        .top .primary {
+          font-size: 12px;
+          padding: 9px 12px;
+        }
+        .workspace {
+          padding: 18px 16px;
+        }
+        .layout {
+          display: block;
+          min-height: 0;
+        }
+        .master {
+          border-right: 0;
+        }
+        .detail {
+          display: none;
+        }
+        .inspecting .master {
+          display: none;
+        }
+        .inspecting .detail {
+          display: block;
+        }
+        .back {
+          display: block;
+          background: none;
+          border: 0;
+          color: #225c7c;
+          padding: 0;
+          font:
+            12px system-ui,
+            sans-serif;
+        }
+        .properties {
+          grid-template-columns: 1fr 1fr;
+        }
+        .profile h2 {
+          font-size: 36px;
+        }
+        .detail-top > span {
+          font-size: 9px;
+        }
+        .profile {
+          padding-top: 24px;
+        }
+        .form {
+          grid-template-columns: 1fr;
+        }
+        .record {
+          padding: 16px 20px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">▤ Record Room</div>
+      <small>A PEOPLE OPERATIONS WORKSPACE / FICTIONAL DATA</small
+      ><button id="open-add" class="primary">+ New record</button>
+    </header>
+    <main class="workspace">
+      <div class="breadcrumb">WORKSPACE / PEOPLE / RECORDS</div>
+      <div id="layout" class="layout">
+        <section class="master" aria-labelledby="title">
+          <div class="master-header">
+            <h1 id="title">People records</h1>
+            <div class="filters">
+              <label
+                >Search records<input
+                  id="search"
+                  type="search"
+                  placeholder="Name, role or email" /></label
+              ><label
+                >Team<select id="team">
+                  <option>All teams</option>
+                </select></label
+              ><label
+                >Status<select id="status">
+                  <option>All statuses</option>
+                  <option>Active</option>
+                  <option>On leave</option>
+                  <option>Onboarding</option>
+                </select></label
+              >
+            </div>
+            <p id="result" class="result" role="status"></p>
+          </div>
+          <div id="records" aria-label="Select a person"></div>
+        </section>
+        <section class="detail" aria-label="Selected person">
+          <div class="detail-top">
+            <button id="back" class="back">← All records</button
+            ><span>PERSONNEL RECORD / LOCAL DEMO</span
+            ><span id="record-id"></span>
+          </div>
+          <div id="profile"></div>
+          <p id="notice" class="notice" role="status"></p>
+        </section>
+      </div>
+      <details id="add">
+        <summary>Create a fictional person record</summary>
+        <form id="add-form" class="form">
+          <label>Name<input name="name" required maxlength="100" /></label
+          ><label>Role<input name="role" required maxlength="100" /></label
+          ><label
+            >Team<select name="team">
+              <option>Operations</option>
+              <option>Design</option>
+              <option>Engineering</option>
+              <option>Sales</option>
+            </select></label
+          ><label
+            >Location<input name="location" required maxlength="100" /></label
+          ><label>Joined<input name="joined" type="date" required /></label
+          ><label
+            >Status<select name="status">
+              <option>Active</option>
+              <option>On leave</option>
+              <option>Onboarding</option>
+            </select></label
+          ><button type="submit" class="primary">Create in this demo</button>
+        </form>
+        <p id="add-notice" class="notice" role="status"></p>
+      </details>
+    </main>
+    <script>
+      const people = [
+        [
+          "Avery Stone",
+          "Operations",
+          "Active",
+          "People Operations Lead",
+          "Lisbon",
+          "2024-02-12",
+        ],
+        [
+          "Morgan Vale",
+          "Design",
+          "On leave",
+          "Product Designer",
+          "Berlin",
+          "2023-09-04",
+        ],
+        [
+          "Riley Chen",
+          "Engineering",
+          "Active",
+          "Staff Engineer",
+          "Remote",
+          "2022-05-16",
+        ],
+        [
+          "Jordan Ellis",
+          "Engineering",
+          "Active",
+          "Frontend Engineer",
+          "London",
+          "2024-06-03",
+        ],
+        [
+          "Taylor Brooks",
+          "Operations",
+          "Onboarding",
+          "People Coordinator",
+          "Lisbon",
+          "2026-11-02",
+        ],
+        [
+          "Casey Reed",
+          "Sales",
+          "Active",
+          "Account Lead",
+          "Madrid",
+          "2023-03-20",
+        ],
+        [
+          "Quinn Harper",
+          "Design",
+          "Active",
+          "Design Researcher",
+          "Berlin",
+          "2024-01-08",
+        ],
+        [
+          "Skyler Lane",
+          "Sales",
+          "On leave",
+          "Account Executive",
+          "Madrid",
+          "2025-04-14",
+        ],
+        [
+          "Drew Parker",
+          "Engineering",
+          "Onboarding",
+          "Platform Engineer",
+          "Remote",
+          "2026-11-09",
+        ],
+        [
+          "Jamie Rowan",
+          "Operations",
+          "Active",
+          "Workplace Specialist",
+          "Lisbon",
+          "2025-07-07",
+        ],
+        [
+          "Alex Rivera",
+          "Engineering",
+          "Active",
+          "Developer Advocate",
+          "London",
+          "2024-10-21",
+        ],
+        [
+          "Robin Hayes",
+          "Engineering",
+          "Active",
+          "QA Engineer",
+          "Remote",
+          "2025-02-10",
+        ],
+      ].map(([name, team, status, role, location, joined]) => ({
+        name,
+        team,
+        status,
+        role,
+        location,
+        joined,
+        email: name.split(" ")[0].toLowerCase() + "@example.test",
+      }));
+      const $ = (s) => document.querySelector(s),
+        statuses = ["Active", "On leave", "Onboarding"];
+      let selected = 0;
+      const esc = (value) =>
+        String(value).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      const initials = (p) =>
+        esc(
+          p.name
+            .split(/\s+/)
+            .map((n) => n[0])
+            .slice(0, 2)
+            .join(""),
+        );
+      function render() {
+        const q = $("#search").value.trim().toLowerCase(),
+          team = $("#team").value,
+          status = $("#status").value;
+        const visible = people.filter(
+          (p) =>
+            (team === "All teams" || p.team === team) &&
+            (status === "All statuses" || p.status === status) &&
+            Object.values(p).join(" ").toLowerCase().includes(q),
+        );
+        if (!visible.includes(people[selected]))
+          selected = visible.length ? people.indexOf(visible[0]) : -1;
+        $("#result").textContent =
+          `${visible.length} of ${people.length} records`;
+        $("#records").innerHTML = visible.length
+          ? visible
+              .map(
+                (p) =>
+                  `<button class="record" data-index="${people.indexOf(p)}" aria-pressed="${people.indexOf(p) === selected}"><span class="initial" aria-hidden="true">${initials(p)}</span><span><strong>${esc(p.name)}</strong><small>${esc(p.role)}</small></span><span class="arrow" aria-hidden="true">›</span></button>`,
+              )
+              .join("")
+          : '<p class="empty">No matching records. Try another search or filter.</p>';
+        const p = people[selected];
+        $("#record-id").textContent = p
+          ? `#${String(selected + 1).padStart(3, "0")}`
+          : "";
+        $("#profile").innerHTML = p
+          ? `<div class="profile"><div class="monogram" aria-hidden="true">${initials(p)}</div><h2 id="person-name" tabindex="-1">${esc(p.name)}</h2><p>${esc(p.role)}</p><a href="mailto:${esc(p.email)}">${esc(p.email)}</a></div><dl class="properties"><div><dt>Team</dt><dd>${esc(p.team)}</dd></div><div><dt>Location</dt><dd>${esc(p.location)}</dd></div><div><dt>Joined</dt><dd>${esc(p.joined)}</dd></div><div><dt>Employment state</dt><dd>${esc(p.status)}</dd></div></dl><div class="status-editor"><label for="edit-status">Update ${esc(p.name)}'s status</label><select id="edit-status">${statuses.map((s) => `<option ${s === p.status ? "selected" : ""}>${s}</option>`).join("")}</select><p>Changes apply immediately in this local demo.</p></div><p class="disclaimer">This record is fictional. No changes are sent to a server or saved after reload.</p>`
+          : '<p class="empty">Select a matching person to inspect a record.</p>';
+      }
+      for (const t of [...new Set(people.map((p) => p.team))])
+        $("#team").add(new Option(t, t));
+      ["search", "team", "status"].forEach((id) =>
+        $("#" + id).addEventListener("input", () => {
+          $("#notice").textContent = "";
+          render();
+        }),
+      );
+      $("#records").onclick = (event) => {
+        const b = event.target.closest("button[data-index]");
+        if (!b) return;
+        selected = Number(b.dataset.index);
+        render();
+        $("#layout").classList.add("inspecting");
+        $("#person-name").focus();
+      };
+      $("#back").onclick = () => {
+        $("#layout").classList.remove("inspecting");
+        $("#records button[aria-pressed=true]")?.focus();
+      };
+      $("#profile").onchange = (event) => {
+        if (event.target.id !== "edit-status") return;
+        const p = people[selected],
+          status = event.target.value;
+        p.status = status;
+        render();
+        $("#notice").textContent = `${p.name} is now ${status}.`;
+        $("#edit-status")?.focus();
+      };
+      $("#open-add").onclick = () => {
+        $("#add").open = true;
+        $("#add input").focus();
+      };
+      $("#add-form").onsubmit = (event) => {
+        event.preventDefault();
+        const p = Object.fromEntries(new FormData(event.target));
+        p.name = p.name.trim();
+        p.role = p.role.trim();
+        p.location = p.location.trim();
+        if (!p.name || !p.role || !p.location) return;
+        p.email = p.name.split(/\s+/)[0].toLowerCase() + "@example.test";
+        people.push(p);
+        selected = people.length - 1;
+        $("#search").value = "";
+        $("#team").value = "All teams";
+        $("#status").value = "All statuses";
+        event.target.reset();
+        $("#add-notice").textContent = `${p.name}'s demo record created.`;
+        render();
+        $("#layout").classList.add("inspecting");
+        $("#person-name").focus();
+      };
+      render();
+    </script>
+  </body>
+</html>
