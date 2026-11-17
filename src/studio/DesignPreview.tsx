@@ -1,0 +1,36 @@
+import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { employeeData, type DesignSpec } from '../core';
+
+type Employee = { id: string; name: string; email: string; team: string; status: string };
+type Region = DesignSpec['hierarchy'][number];
+
+export function DesignPreview({ spec }: { spec: DesignSpec }) {
+  const id = useId();
+  const [employees, setEmployees] = useState<Employee[]>(() => employeeData.employees.map(employee => ({ ...employee })));
+  const [query, setQuery] = useState('');
+  const [team, setTeam] = useState('All teams');
+  const [status, setStatus] = useState('All statuses');
+  const [nav, setNav] = useState(spec.navigation.items[0]);
+  const [menu, setMenu] = useState(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [newTeam, setNewTeam] = useState('');
+  const [message, setMessage] = useState('');
+  const teams = Array.from(new Set(employees.map(employee => employee.team))).sort();
+  const filtered = employees.filter(employee => `${employee.name} ${employee.email}`.toLowerCase().includes(query.toLowerCase()) && (team === 'All teams' || employee.team === team) && (status === 'All statuses' || employee.status === status));
+  function addEmployee(event: FormEvent) {
+    event.preventDefault();
+    if (!name.trim() || !newTeam.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setMessage('Enter a name, valid email and team.'); return; }
+    setEmployees(current => [...current, { id: `new-${current.length}`, name: name.trim(), email: email.trim(), team: newTeam.trim(), status: 'Active' }]);
+    setName(''); setEmail(''); setNewTeam(''); setMessage('Employee added.');
+  }
+  const nodes: Record<Region, ReactNode> = {
+    navigation: <><div className="dp-brand"><span>◈</span> people<span className="dp-brand-light"> / workspace</span></div><button className="dp-menu" type="button" aria-expanded={menu} onClick={() => setMenu(!menu)}>Menu</button><nav aria-label="Preview navigation" className={menu ? 'dp-nav open' : 'dp-nav'}>{spec.navigation.items.map(item => <button type="button" key={item} aria-current={nav === item ? 'page' : undefined} onClick={() => { setNav(item); setMenu(false); }}>{item}</button>)}</nav><div className="dp-nav-context">Viewing {nav}</div></>,
+    metrics: <><div className="dp-section-label">WORKFORCE SNAPSHOT</div><div className="dp-metrics"><div><strong>{employees.length}</strong><span>Total people</span></div><div><strong>{employees.filter(e => e.status === 'Active').length}</strong><span>Active</span></div><div><strong>{employees.filter(e => e.status === 'On leave').length}</strong><span>On leave</span></div></div></>,
+    search: <><div className="dp-eyebrow">PEOPLE DIRECTORY / {nav?.toUpperCase()}</div><h2>{spec.layoutFingerprint.hierarchy === 'search' ? 'Find your people.' : 'People & teams'}</h2><p>Find and manage your organization's people.</p><div className="dp-filters"><label>Search employees<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Name or email" /></label><label>Team<select value={team} onChange={e => setTeam(e.target.value)}><option>All teams</option>{teams.map(t => <option key={t}>{t}</option>)}</select></label><label>Status<select value={status} onChange={e => setStatus(e.target.value)}><option>All statuses</option><option>Active</option><option>On leave</option></select></label></div></>,
+    employees: <><div className="dp-title"><div><div className="dp-section-label">DIRECTORY</div><h3>Employees</h3></div><span>{filtered.length} of {employees.length} people</span></div><div className={spec.responsive.table === 'scroll' ? 'dp-table dp-scroll' : 'dp-table'}><div className="dp-table-head"><span>Name</span><span>Team</span><span>Status</span></div>{filtered.map(employee => <div className="dp-row" key={employee.id}><div className="dp-person"><span className="dp-avatar">{employee.name.slice(0, 1).toUpperCase()}</span><div><strong>{employee.name}</strong><small>{employee.email}</small></div></div><span>{employee.team}</span><span><span className="dp-status">{employee.status}</span></span></div>)}</div>{filtered.length === 0 && <p>No people match these filters. <button type="button" className="dp-link" onClick={() => { setQuery(''); setTeam('All teams'); setStatus('All statuses'); }}>Clear filters</button></p>}</>,
+    form: <><div className="dp-section-label">PEOPLE OPERATIONS</div><h3>Add employee</h3><p>Create a fictional directory record.</p><form onSubmit={addEmployee} noValidate><label htmlFor={`${id}-name`}>Name</label><input id={`${id}-name`} value={name} onChange={e => setName(e.target.value)} placeholder="Full name" /><label htmlFor={`${id}-email`}>Email</label><input id={`${id}-email`} type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.test" /><label htmlFor={`${id}-team`}>Team</label><input id={`${id}-team`} value={newTeam} onChange={e => setNewTeam(e.target.value)} placeholder="Team name" /><button type="submit">Add employee <span aria-hidden="true">↗</span></button><div role="status">{message}</div></form></>,
+  };
+  const style = { '--dp-bg': spec.tokens.background, '--dp-surface': spec.tokens.surface, '--dp-text': spec.tokens.text, '--dp-muted': spec.tokens.mutedText, '--dp-accent': spec.tokens.accent, '--dp-accent-text': spec.tokens.accentText, '--dp-border': spec.tokens.border, '--dp-gap': `${spec.spacing.gap}px`, '--dp-radius': `${spec.radius.surface}px`, '--dp-control': `${spec.radius.control}px`, '--dp-font': spec.typography.family === 'serif' ? 'Georgia, serif' : spec.typography.family === 'mono' ? 'ui-monospace, monospace' : 'system-ui, sans-serif', '--dp-size': `${spec.typography.bodySize}px`, '--dp-weight': spec.typography.headingWeight, '--dp-heading': spec.typography.headingScale === 'expressive' ? '2.2em' : spec.typography.headingScale === 'compact' ? '1.45em' : '1.8em', '--dp-shadow': spec.elevation === 'raised' ? '0 8px 24px #17202a18' : spec.elevation === 'subtle' ? '0 2px 8px #17202a0c' : 'none' } as CSSProperties;
+  return <div className="design-preview" data-family={spec.layoutFingerprint.structure} data-layout={spec.layoutFingerprint.structure} data-navigation={spec.navigation.type} data-mobile={spec.navigation.mobile} style={style}><div className="dp-layout">{spec.hierarchy.map(region => { const details = spec.regions.find(item => item.id === region)!; return <section key={region} className={`dp-region dp-${region}`} data-placement={details.placement} data-width={details.width} style={{ '--mobile-order': spec.responsive.mobileOrder.indexOf(region) } as CSSProperties}>{nodes[region]}</section>; })}</div></div>;
+}
