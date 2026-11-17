@@ -1,0 +1,165 @@
+.pf-directory {
+  padding: 0 5% 60px;
+  background: var(--pf-bg);
+  color: var(--pf-text);
+}
+.pf-directory .directory-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 23px 0;
+  border-bottom: 1px solid var(--pf-border);
+}
+.pf-directory .directory-brand {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+}
+.pf-directory .directory-brand span {
+  color: var(--pf-accent);
+}
+.pf-directory .directory-header-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  font-size: 12px;
+  color: var(--pf-muted);
+}
+.pf-directory .pf-primary {
+  border-radius: 24px;
+}
+.pf-directory .directory-hero {
+  padding: 42px 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+}
+.pf-directory .directory-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--pf-muted);
+}
+.pf-directory .directory-hero h2 {
+  font-size: clamp(40px, 4.5cqw, 66px);
+  line-height: 1.02;
+  letter-spacing: -0.065em;
+  margin: 14px 0 18px;
+}
+.pf-directory .directory-hero p {
+  color: var(--pf-muted);
+  max-width: 470px;
+}
+.pf-directory .directory-collective {
+  display: flex;
+  padding-right: 12px;
+}
+.pf-directory .directory-collective .pf-initials {
+  width: 84px;
+  height: 84px;
+  border: 5px solid var(--pf-bg);
+  margin-left: -18px;
+  font-size: 23px;
+}
+.pf-directory .directory-collective .pf-initials:nth-child(2) {
+  transform: translateY(-24px);
+}
+.pf-directory .directory-collective .pf-initials:nth-child(3) {
+  transform: translateY(20px);
+}
+.pf-directory .pf-initials {
+  border-radius: 50%;
+}
+.pf-directory .pf-filters {
+  background: var(--pf-surface);
+  border-radius: 12px;
+  padding: 16px 20px;
+}
+.pf-directory .directory-team {
+  margin-top: 20px;
+}
+.pf-directory .directory-team-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.pf-directory .directory-team-heading h3 {
+  font-size: 18px;
+  margin: 0;
+}
+.pf-directory .directory-team-heading span {
+  font-size: 12px;
+  color: var(--pf-muted);
+}
+.pf-directory .directory-team-heading:after {
+  content: "";
+  height: 1px;
+  background: var(--pf-border);
+  flex: 1;
+}
+.pf-directory .directory-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+}
+.pf-directory .directory-person {
+  padding: 6px 0 24px;
+  border-bottom: 1px solid var(--pf-border);
+  min-width: 0;
+}
+.pf-directory .directory-person .pf-initials {
+  width: 72px;
+  height: 72px;
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+.pf-directory .directory-person h4 {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+  margin: 0 0 5px;
+}
+.pf-directory .directory-person p {
+  font-size: 12px;
+  color: var(--pf-muted);
+  margin: 4px 0;
+}
+.pf-directory .directory-person a {
+  display: block;
+  font-size: 12px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.pf-directory .directory-person .pf-status {
+  padding-top: 8px;
+}
+@container (max-width:800px) {
+  .pf-directory .directory-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pf-directory .directory-collective {
+    display: none;
+  }
+}
+@container (max-width:480px) {
+  .pf-directory {
+    padding: 0 22px 40px;
+  }
+  .pf-directory .directory-hero {
+    padding: 32px 0 22px;
+  }
+  .pf-directory .directory-hero h2 {
+    font-size: clamp(32px, 10cqw, 44px);
+  }
+  .pf-directory .directory-grid {
+    gap: 18px;
+  }
+  .pf-directory .directory-person h4 {
+    font-size: 16px;
+  }
+}
