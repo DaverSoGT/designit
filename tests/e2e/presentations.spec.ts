@@ -85,6 +85,19 @@ for (const spec of presentationSpecs(employeeBrief, "browser-presentations")) {
         await status.selectOption("All statuses");
       }
       if (family === "operations-console") {
+        expect(
+          await cards
+            .first()
+            .locator("small")
+            .evaluate((el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return (
+                range.getBoundingClientRect().height <=
+                parseFloat(getComputedStyle(el).lineHeight)
+              );
+            }),
+        ).toBe(true);
         await cards.filter({ hasText: "Morgan Vale" }).click();
         await expect(cards.filter({ hasText: "Morgan Vale" })).toHaveAttribute(
           "aria-pressed",
@@ -92,6 +105,21 @@ for (const spec of presentationSpecs(employeeBrief, "browser-presentations")) {
         );
       }
       if (family === "status-board") {
+        expect(
+          await preview
+            .getByRole("button", {
+              name: "Move Avery Stone to Onboarding",
+              exact: true,
+            })
+            .evaluate((el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return (
+                range.getBoundingClientRect().height <=
+                parseFloat(getComputedStyle(el).lineHeight)
+              );
+            }),
+        ).toBe(true);
         const move = preview.getByRole("button", {
           name: "Move Avery Stone to On leave",
           exact: true,

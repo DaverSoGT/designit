@@ -107,6 +107,8 @@
 }
 .pf-board .board-actions button {
   flex: 1;
+  min-width: 100px;
+  white-space: nowrap;
   background: var(--pf-bg);
   color: var(--pf-text);
   border: 1px solid var(--pf-border);

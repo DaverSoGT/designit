@@ -85,7 +85,10 @@
 .pf-console .console-rowhead,
 .pf-console .console-row {
   display: grid;
-  grid-template-columns: 1.3fr 1.5fr 1fr 1fr 1fr;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) repeat(
+      3,
+      minmax(0, 1fr)
+    );
   gap: 12px;
 }
 .pf-console .console-rowhead {
@@ -117,6 +120,9 @@
 }
 .pf-console .console-row small {
   display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--pf-muted);
   margin-top: 4px;
 }

@@ -81,7 +81,7 @@ export function OperationalConsole({ people }: FamilyProps) {
               >
                 <span>
                   <strong>{person.name}</strong>
-                  <small>{person.email}</small>
+                  <small title={person.email}>{person.email}</small>
                 </span>
                 <span>{person.role}</span>
                 <span>{person.team}</span>
