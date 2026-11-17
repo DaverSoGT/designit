@@ -1,0 +1,49 @@
+{
+  "title": "Six ways to work with people",
+  "brief": "Replace visually generic employee previews with six distinct, interactive visual and UX directions. All use the same twelve fictional people and remain self-contained, responsive and local-only.",
+  "feature": "odd/tasks/perceptual-directions.md",
+  "artboards": [
+    {
+      "file": "01-night-shift.html",
+      "title": "Night Shift / Operational console",
+      "tradeoff": "A continuous dark, dense roster makes repeated operational work fast; less personal warmth and a less spacious reading experience.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-people-edit.html",
+      "title": "The People Edit / Editorial report",
+      "tradeoff": "Paper, serif hierarchy and a narrative introduction make the collective understandable; fewer records fit above the fold.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-people-atlas.html",
+      "title": "People Atlas / Human-first directory",
+      "tradeoff": "Initials portraits and team-grouped profiles foreground people and roles; cross-team field comparison is slower than a table.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "04-status-flow.html",
+      "title": "Status Flow / Employee-state board",
+      "tradeoff": "Status lanes expose workload distribution and enable keyboard-accessible moves; long lanes require more scrolling and stack on narrow screens.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "05-workforce-signal.html",
+      "title": "Workforce Signal / Workforce analytics",
+      "tradeoff": "Data-derived team, status and joined-year charts connect overview to filtered people; individual detail is secondary and the small dataset limits analytical depth.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "06-record-room.html",
+      "title": "Record Room / Master–detail inspector",
+      "tradeoff": "A persistent list anchors real person inspection and status editing on desktop; mobile deliberately switches between list and detail with a back action.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
