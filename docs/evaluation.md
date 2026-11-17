@@ -1,4 +1,47 @@
-# v0.1 verification
+# Verification record
+
+## Perceptual directions — current integration
+
+Parent functional verification passed after activating the new offline presets and correcting tablet readability: **46 unit tests across 13 files, 13 E2E tests, typecheck, formatting and production build**, all exit 0 (job 21). Final independent integration verification **PASS within the authorized scope** for source `51a04d31084cedefe3155f5f9b7ab8a5e6c313c4`, compared with redesign baseline `5994452`. The earlier foundation PASS is separate history; the completed integration has its own independent evidence below.
+
+- Offline generation now returns all six controlled presentations. An observed failing default-generation test preceded the switch; the focused preset suite then passed 4/4.
+- Legacy fixtures remain explicit in core/rendering/standalone tests and two browser journeys. The original three-person fixture and missing-presentation renderer remain supported. Custom-provider validation, unavailable/error/retry paths and malformed-output rejection remain covered without paid calls.
+- Browser checks cover proposal comparison/selection, actual downloads of four artifacts, independent new/legacy preview state, accepted/rejected additions, escaped input, status moves and focus restoration, inspector/mobile return focus, and data-derived team/status/year charts.
+- Six new family journeys exercise 1440×900, 768×1024 and 390×844, with full axe scans and page/container overflow checks. These are automated accessibility checks, not certification or comprehensive assistive-technology review.
+- Parent inspected all six production compositions through desktop/tablet/mobile contact sheets, not only reference HTML. Their hierarchy and interaction models differ: dense console, editorial roster, team profiles, employment-state lanes, chart-led roster and contextual inspector. Initial-state screenshots do not prove every interaction state's visual quality.
+- Tablet inspection exposed wrapped email tails and split status-action words. Public DOM text-range checks reproduced both failures (job 20, exit 1); bounded correction 1/2 made console metadata single-line with ellipsis/full email available via title and selected detail, and stacked board actions when needed. Job 21 passed the complete suite; contact sheets were regenerated and re-inspected afterward.
+
+Evidence: `reports/screenshots/presentations/` (18 production viewport captures), `reports/perceptual-directions/production-contact-{desktop,tablet,mobile}.png`, and Playwright outputs under `reports/`. Reports are ignored generated artifacts. Six reference artboards separately passed 18/18 combinations with WCAG 2.1 A tags included.
+
+### Final independent continuation — scoped PASS
+
+The human explicitly authorized the safer positive-allowlist plan with **“Adelante”**. Same-verifier continuation `mwk9oaup-i-6fer` completed PASS for S1–S4, with no actionable product-code findings. It copied only explicitly allowed non-sensitive source/config paths and dependencies; no checkout-root traversal, original server reuse, install or product correction.
+
+| Independent command | Exit | Observed result |
+| --- | ---: | --- |
+| `npm test -- --run` | 0 | 46 passed across 13 files; 0 failed/skipped. |
+| `npm run typecheck` | 0 | PASS. |
+| `npm run format:check` | 0 | PASS. |
+| `npm run build` | 0 | 138 modules; JS 375.04 kB / gzip 111.45 kB. |
+| `npm run test:e2e -- --config=<private override>` | 0 | 13 passed, 0 skipped/unexpected/flaky; 22.726 seconds wall time. |
+
+Each command ran once with empty stderr, no timeout or retry. The verifier individually inspected all 18 own production PNGs; header dimensions matched 1440×900, 768×1024 and 390×844. Existing journeys exercised new/legacy layouts, independent state, contextual interactions, keyboard/focus, overflow, mocked boundaries, full default axe scans and four actual downloads. No required command remains pending.
+
+Isolation: 2,152 dependency files were real-copied, SHA-equal and inode-distinct; 12 safe internal relative links and zero external dependency links. Private HOME/npm/XDG/Node compile caches/temp/output and loopback port 51833 were used. Original source/config (75 entries), dependency/named-cache scope (2,183), separately added Vitest cache (118), and copied source (75) each had zero additions/removals/changes during their stated intervals. Git status, HEAD and binary-diff SHA were identical before/after.
+
+**Setup correction 1/2 and proof limit:** the conservative initial scope omitted the known generated Vitest cache. Its separate baseline was captured after initial copying but before any checks, then compared unchanged. No proof is claimed for that cache's earlier setup interval. Proof covers allowlisted non-sensitive file/link hashes, sizes and nanosecond mtimes, not excluded paths, directory/access times, original reports, Git/CodeGraph internals, browser cache or every OS path. Initial-viewport visual review does not cover every lower-page/post-interaction appearance; axe is not certification. Live-provider quality and comprehensive screen-reader/zoom/touch/manual-keyboard review remain outside the verified scope. The reference artboard suite was not rerun in this final continuation; its earlier 18/18 result remains separate evidence.
+
+Evidence: `reports/perceptual-directions/final-verification/isolated-final-2/` contains verification, checks, integrity, isolation, exact commands, scope, manifests, stdout/stderr, Playwright reports and own screenshots. The earlier blocked attempt below remains unchanged history, not retroactively passed.
+
+### First final attempt — retained BLOCKED history
+
+The first T5 attempt (`mwk97y83-h-y7kt`) completed **BLOCKED** for source `51a04d3`: S1 PASS only in documentary/static scope; S2/S3/S4 BLOCKED. No actionable product-code finding was identified in inspected production seams, but **0/5 commands ran**. Setup was denied with `Gentle AI safety policy blocked access to sensitive path: .env. Ask the user for an explicit safer plan.` No retries, copied dependencies, server/browser execution or before/after source/cache proof followed. Matching short status/HEAD is not integrity proof. Reports and the exact rejected command are retained under `reports/perceptual-directions/final-verification/isolated-final-1/`. The rejected plan's original-tree manifest preceded its sensitive-file copy exclusion; no actual sensitive-file read is claimed. A safer continuation required explicit human authorization and positive path allowlisting, not another broad checkout traversal; the approved continuation is documented above. Report references to post-denial human acknowledgment mean the parent orchestrator's constraints message; no new human grant was received. Original report claims are preserved as delivered. A nonexistent provider-test filename returned ENOENT during static review; relevant coverage was read in `tests/server/service.test.ts`, not executed. That first attempt does not supply final integration acceptance.
+
+Foundation-only independent verification PASS: `reports/perceptual-directions/foundation-verification/isolated-20261116-verifier1/`. All five checks exited 0 (29 unit tests, 6 E2E, typecheck, format, build); 2,303 original entries, including 2,244 dependency entries, remained unchanged. The verifier proved 2,232 dependency files were real copies with distinct inodes and equal hashes, plus 12 safe internal relative symlinks. Private HOME/cache/temp/output and loopback port 51832 prevented the previous shared-cache failure. This is T2 evidence only; T5 must verify the final integration separately.
+
+Limitations remain: curated presets are not proof of AI creativity, edited briefs still use fictional employee administration, live paid-provider quality was not tested, and no persistence/auth/cloud/deployment was added. Historical baseline results and failures follow unchanged; their PASS applies to the named older candidate, not automatically to current code.
+
+## Historical v0.1 baseline
 
 The v0.1 functional checks and independent security/runtime verification **PASS** for committed source `db2ed49`. A freshly authorized verification used private copied dependencies, caches and temporary paths and confirmed no writes to the original checkout. The earlier isolation breach remains documented history; it was not erased or retroactively approved. No current product or isolation blocker remains within the tested scope.
 
