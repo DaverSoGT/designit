@@ -1,0 +1,28 @@
+{
+  "title": "Adaptive engine exploratory references",
+  "brief": "Three bounded, exploratory references for fictional workshop tool planning and a public reading archive. These illustrate composable primitives, not renderer templates or nine generated proposals.",
+  "feature": "odd/tasks/adaptive-design-engine.md",
+  "artboards": [
+    {
+      "file": "01-workshop-index.html",
+      "title": "Workshop availability index",
+      "tradeoff": "Comparison first; supporting reservation context is secondary.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "02-reading-archive.html",
+      "title": "Type-led reading archive",
+      "tradeoff": "Readable editorial sequence; less simultaneous comparison.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "03-reservation-split.html",
+      "title": "Reservation context split",
+      "tradeoff": "Focused local preview with context alongside; fewer tools visible at once.",
+      "width": 1440,
+      "height": 1000
+    }
+  ]
+}

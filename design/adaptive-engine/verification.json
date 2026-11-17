@@ -1,0 +1,154 @@
+{
+  "01-workshop-index.html": [
+    {
+      "error": "Error: Please use browser.newContext()\n Please check out https://github.com/dequelabs/axe-core-npm/blob/develop/packages/playwright/error-handling.md",
+      "pass": false
+    },
+    [
+      {
+        "viewport": "desktop",
+        "width": 1440,
+        "height": 1000,
+        "url": "http://127.0.0.1:5173/design/adaptive-engine/01-workshop-index.html",
+        "status": 200,
+        "checks": {
+          "main": 1,
+          "heading": "Find yournext tool.",
+          "focused": "A",
+          "focusVisible": true,
+          "overflow": false
+        },
+        "action": "03-reservation-split.html",
+        "axeCriticalSerious": [],
+        "axeOther": [],
+        "errors": [],
+        "screenshot": "design/adaptive-engine/01-desktop.png",
+        "pass": true
+      },
+      {
+        "viewport": "mobile",
+        "width": 390,
+        "height": 844,
+        "url": "http://127.0.0.1:5173/design/adaptive-engine/01-workshop-index.html",
+        "status": 200,
+        "checks": {
+          "main": 1,
+          "heading": "Find yournext tool.",
+          "focused": "A",
+          "focusVisible": true,
+          "overflow": false
+        },
+        "action": "03-reservation-split.html",
+        "axeCriticalSerious": [],
+        "axeOther": [],
+        "errors": [],
+        "screenshot": "design/adaptive-engine/01-mobile.png",
+        "pass": true
+      }
+    ]
+  ],
+  "02-reading-archive.html": [
+    [
+      {
+        "viewport": "desktop",
+        "width": 1440,
+        "height": 1000,
+        "url": "http://127.0.0.1:5173/design/adaptive-engine/02-reading-archive.html",
+        "status": 200,
+        "checks": {
+          "main": 1,
+          "heading": "Read betweenthe lines.",
+          "focused": "INPUT",
+          "focusVisible": true,
+          "overflow": false
+        },
+        "action": {
+          "empty": "No illustrative records match “unmatched phrase”. Clear the search to see all records.",
+          "reset": "Showing all illustrative records.",
+          "label": 1
+        },
+        "axeCriticalSerious": [],
+        "axeOther": [],
+        "errors": [],
+        "screenshot": "design/adaptive-engine/02-desktop.png",
+        "pass": true
+      },
+      {
+        "viewport": "mobile",
+        "width": 390,
+        "height": 844,
+        "url": "http://127.0.0.1:5173/design/adaptive-engine/02-reading-archive.html",
+        "status": 200,
+        "checks": {
+          "main": 1,
+          "heading": "Read betweenthe lines.",
+          "focused": "INPUT",
+          "focusVisible": true,
+          "overflow": false
+        },
+        "action": {
+          "empty": "No illustrative records match “unmatched phrase”. Clear the search to see all records.",
+          "reset": "Showing all illustrative records.",
+          "label": 1
+        },
+        "axeCriticalSerious": [],
+        "axeOther": [],
+        "errors": [],
+        "screenshot": "design/adaptive-engine/02-mobile.png",
+        "pass": true
+      }
+    ]
+  ],
+  "03-reservation-split.html": [
+    [
+      {
+        "viewport": "desktop",
+        "width": 1440,
+        "height": 1000,
+        "url": "http://127.0.0.1:5173/design/adaptive-engine/03-reservation-split.html",
+        "status": 200,
+        "checks": {
+          "main": 1,
+          "heading": "Plan a tool session.",
+          "focused": "INPUT",
+          "focusVisible": true,
+          "overflow": false
+        },
+        "action": {
+          "feedback": "Local preview: Bench drill · Tuesday afternoon. Nothing was reserved or sent.",
+          "required": 2,
+          "labels": 2
+        },
+        "axeCriticalSerious": [],
+        "axeOther": [],
+        "errors": [],
+        "screenshot": "design/adaptive-engine/03-desktop.png",
+        "pass": true
+      },
+      {
+        "viewport": "mobile",
+        "width": 390,
+        "height": 844,
+        "url": "http://127.0.0.1:5173/design/adaptive-engine/03-reservation-split.html",
+        "status": 200,
+        "checks": {
+          "main": 1,
+          "heading": "Plan a tool session.",
+          "focused": "INPUT",
+          "focusVisible": true,
+          "overflow": false
+        },
+        "action": {
+          "feedback": "Local preview: Bench drill · Tuesday afternoon. Nothing was reserved or sent.",
+          "required": 2,
+          "labels": 2
+        },
+        "axeCriticalSerious": [],
+        "axeOther": [],
+        "errors": [],
+        "screenshot": "design/adaptive-engine/03-mobile.png",
+        "pass": true
+      }
+    ]
+  ]
+}
