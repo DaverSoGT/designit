@@ -44,6 +44,16 @@ export const DesignDirectionSchema = z
   })
   .strict();
 export type DesignDirection = z.infer<typeof DesignDirectionSchema>;
+// An allowlisted renderer identity, never executable model-provided markup.
+export const PresentationSchema = z.enum([
+  "operations-console",
+  "editorial-report",
+  "people-directory",
+  "status-board",
+  "workforce-analytics",
+  "master-detail",
+]);
+export type Presentation = z.infer<typeof PresentationSchema>;
 export const LayoutFingerprintSchema = z
   .object({
     structure: z.enum([
@@ -53,6 +63,7 @@ export const LayoutFingerprintSchema = z
       "task-rail",
       "search-canvas",
       "workflow-board",
+      ...PresentationSchema.options,
     ]),
     navigation: z.enum([
       "sidebar",
@@ -86,6 +97,7 @@ export type LayoutFingerprint = z.infer<typeof LayoutFingerprintSchema>;
 export const DesignSpecSchema = z
   .object({
     schemaVersion: z.literal("1.0"),
+    presentation: PresentationSchema.optional(),
     id,
     briefId: id,
     direction: DesignDirectionSchema,
@@ -195,6 +207,19 @@ export const DesignSpecSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    const isPresentationStructure = PresentationSchema.safeParse(
+      value.layoutFingerprint.structure,
+    ).success;
+    if (
+      (value.presentation &&
+        value.presentation !== value.layoutFingerprint.structure) ||
+      (!value.presentation && isPresentationStructure)
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Presentation must match its controlled structural family",
+        path: ["presentation"],
+      });
     if (
       value.density !== value.layoutFingerprint.density ||
       value.navigation.type !== value.layoutFingerprint.navigation

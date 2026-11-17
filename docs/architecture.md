@@ -15,18 +15,25 @@ The core is pure TypeScript and has no dependency on a UI or server. Consumers r
 
 All schemas and inferred types are exported from `contracts.ts`, including `ProjectBriefSchema`, `UXAnalysisSchema`, `DesignDirectionSchema`, `DesignSpecSchema`, `EvaluationReportSchema` and `SelectionManifestSchema`. Strict objects reject unknown keys. Consult the schema for exact bounds and enumerated values.
 
-| Field | Purpose |
-| --- | --- |
-| `schemaVersion`, `id`, `briefId`, `direction` | Versioned identity, brief reference, named UX hypothesis and differentiators. |
-| `layoutFingerprint` | Declared `structure`, `navigation`, `hierarchy`, `density`, `visualLanguage`, `colorFamily`; metadata for comparisons, not a generated screenshot. |
-| `tokens` | Seven validated six-digit hex semantic colors: background, surface, text, mutedText, accent, accentText, border. |
-| `typography`, `density`, `spacing`, `radius`, `elevation` | Controlled styling decisions; typography family is an enum, not executable CSS. |
-| `navigation` | Type, labels and mobile treatment. Type must match fingerprint. |
-| `hierarchy`, `regions` | Each of navigation, metrics, search, employees and form appears once; region placement and width are controlled enums. |
-| `responsive` | Mobile region order, table treatment and breakpoint. |
-| `components`, `states` | Required controlled employee components and basic states. |
+| Field                                                     | Purpose                                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`, `id`, `briefId`, `direction`             | Versioned identity, brief reference, named UX hypothesis and differentiators.                                                                                                                                                                                                                                       |
+| `presentation` (optional)                                 | Controlled renderer identity: `operations-console`, `editorial-report`, `people-directory`, `status-board`, `workforce-analytics`, or `master-detail`. When present, `layoutFingerprint.structure` must equal it. New structure names require their presentation. Missing presentation preserves legacy v1.0 specs. |
+| `layoutFingerprint`                                       | Declared `structure`, `navigation`, `hierarchy`, `density`, `visualLanguage`, `colorFamily`; metadata for comparisons, not a generated screenshot.                                                                                                                                                                  |
+| `tokens`                                                  | Seven validated six-digit hex semantic colors: background, surface, text, mutedText, accent, accentText, border.                                                                                                                                                                                                    |
+| `typography`, `density`, `spacing`, `radius`, `elevation` | Controlled styling decisions; typography family is an enum, not executable CSS.                                                                                                                                                                                                                                     |
+| `navigation`                                              | Type, labels and mobile treatment. Type must match fingerprint.                                                                                                                                                                                                                                                     |
+| `hierarchy`, `regions`                                    | Each of navigation, metrics, search, employees and form appears once; region placement and width are controlled enums.                                                                                                                                                                                              |
+| `responsive`                                              | Mobile region order, table treatment and breakpoint.                                                                                                                                                                                                                                                                |
+| `components`, `states`                                    | Required controlled employee components and basic states.                                                                                                                                                                                                                                                           |
 
 Renderers should honor `regions`, `hierarchy`, `navigation`, `responsive`, and typography, not just tokens. Use the fictional `employeeData` separately from specs. Navigation, metrics, search, filters, employee table/status and form remain available in every alternative. No HTML, arbitrary JS, external URLs or model-provided CSS is executed by the core. Scope preview CSS per design. Evaluate actual keyboard use, contrast in context and viewport overflow in the Studio/browser.
+
+### Presentation foundation
+
+The additive presentation contract retains `schemaVersion: "1.0"`, strict parsing, and existing export formats. Unknown presentations and presentation/structure mismatches are rejected. The provider still uses JSON-object responses with the generated schema in its prompt; this does not switch to OpenAI strict JSON Schema or change service guards.
+
+`src/studio/people.ts` owns the new presentations' twelve fictional people, filters, selected-person context, joined-year cohorts, validated form draft and status updates in one hook instance per preview. `families/PeopleControls.tsx` provides shared accessible controls; families own composition, not duplicate employee state. The existing core `employeeData` and legacy renderer retain their original three-person behavior. New records require bounded name, valid email, team, role, location, status and ISO joined date; invalid drafts leave records and derived counts unchanged. Counts describe records, never fabricated growth or performance metrics.
 
 ## Diversity and evaluation limits
 
