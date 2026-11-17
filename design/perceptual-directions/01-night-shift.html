@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Night Shift / Operations console</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+        background: #10181c;
+        color: #e4eeeb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      select,
+      input {
+        min-height: 36px;
+      }
+      button {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 3px solid #75e8d5;
+        outline-offset: 3px;
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 72px 1fr;
+        min-height: 100vh;
+      }
+      .rail {
+        border-right: 1px solid #34464a;
+        padding: 22px 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 24px;
+        color: #9db4b1;
+        font:
+          12px ui-monospace,
+          monospace;
+      }
+      .mark {
+        background: #a4f2de;
+        color: #102321;
+        font-size: 20px;
+        font-weight: bold;
+        padding: 8px;
+      }
+      .rail a {
+        color: inherit;
+        text-decoration: none;
+        writing-mode: vertical-rl;
+        letter-spacing: 0.1em;
+      }
+      .rail .active {
+        color: #a4f2de;
+      }
+      .content {
+        min-width: 0;
+        padding: 28px 42px;
+      }
+      .top,
+      .heading,
+      .tools,
+      .counts,
+      .row,
+      .rowhead {
+        display: flex;
+        align-items: center;
+      }
+      .top {
+        justify-content: space-between;
+        color: #a8bdb9;
+        font:
+          12px ui-monospace,
+          monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        border-bottom: 1px solid #34464a;
+        padding-bottom: 20px;
+      }
+      .demo {
+        color: #a4f2de;
+      }
+      .heading {
+        justify-content: space-between;
+        gap: 20px;
+        margin: 34px 0 20px;
+      }
+      h1 {
+        font-size: 32px;
+        letter-spacing: -0.04em;
+        margin: 0;
+      }
+      h1 span {
+        color: #9fb5b0;
+        font-weight: 400;
+      }
+      .eyebrow,
+      .small {
+        font:
+          12px ui-monospace,
+          monospace;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #a8bdb9;
+      }
+      .heading p {
+        margin: 7px 0 0;
+      }
+      .primary {
+        background: #a4f2de;
+        color: #102321;
+        border: 0;
+        padding: 0 15px;
+        font-weight: 700;
+      }
+      .counts {
+        gap: 0;
+        border-block: 1px solid #34464a;
+        margin-bottom: 22px;
+        flex-wrap: wrap;
+      }
+      .counts div {
+        padding: 16px 32px 16px 0;
+        margin-right: 32px;
+      }
+      .counts strong {
+        font:
+          700 20px ui-monospace,
+          monospace;
+        margin-right: 10px;
+        color: #e8f8f3;
+      }
+      .counts span {
+        font:
+          12px ui-monospace,
+          monospace;
+        color: #aec3bf;
+      }
+      .tools {
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+      }
+      .tools label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font:
+          12px ui-monospace,
+          monospace;
+        color: #b6c9c5;
+      }
+      .tools input,
+      .tools select,
+      form input,
+      form select {
+        background: #19272b;
+        border: 1px solid #536a6a;
+        color: #eef8f5;
+        padding: 8px;
+      }
+      .tools input {
+        width: 260px;
+      }
+      .rowhead,
+      .row {
+        display: grid;
+        grid-template-columns: 1.3fr 1.5fr 1fr 1fr 1fr;
+        gap: 12px;
+      }
+      .rowhead {
+        padding: 12px;
+        color: #9eb4b0;
+        font:
+          11px ui-monospace,
+          monospace;
+        text-transform: uppercase;
+        border-bottom: 1px solid #657b79;
+      }
+      .row {
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        color: #e4eeeb;
+        border: 0;
+        border-bottom: 1px solid #304144;
+        padding: 12px;
+        min-height: 52px;
+      }
+      .row:hover,
+      .row[aria-pressed="true"] {
+        background: #24383a;
+      }
+      .row[aria-pressed="true"] {
+        box-shadow: inset 3px 0 #a4f2de;
+      }
+      .row small {
+        display: block;
+        color: #abc0bb;
+        margin-top: 4px;
+      }
+      .status {
+        color: #a4f2de;
+      }
+      .selected {
+        padding: 18px 0;
+        color: #c4d7d2;
+        font-size: 14px;
+        min-height: 58px;
+      }
+      .selected strong {
+        color: #fff;
+      }
+      details {
+        border-bottom: 1px solid #536a6a;
+        padding-bottom: 16px;
+        margin-bottom: 20px;
+      }
+      summary {
+        cursor: pointer;
+        color: #a4f2de;
+        min-height: 36px;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: end;
+      }
+      form label {
+        display: grid;
+        gap: 5px;
+        font-size: 12px;
+        color: #c3d4d0;
+      }
+      form button {
+        min-height: 38px;
+      }
+      .notice {
+        color: #a4f2de;
+      }
+      .empty {
+        padding: 24px 12px;
+        color: #c6d7d3;
+      }
+      @media (max-width: 700px) {
+        .app {
+          display: block;
+        }
+        .rail {
+          height: auto;
+          flex-direction: row;
+          padding: 12px 18px;
+          border-right: 0;
+          border-bottom: 1px solid #34464a;
+        }
+        .rail a {
+          writing-mode: initial;
+        }
+        .content {
+          padding: 20px 18px;
+        }
+        .heading {
+          align-items: flex-start;
+        }
+        .counts div {
+          padding: 12px 15px 12px 0;
+          margin-right: 10px;
+        }
+        .rowhead {
+          display: none;
+        }
+        .row {
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        .row span:nth-child(2) {
+          grid-column: 1/-1;
+        }
+        .top {
+          gap: 10px;
+        }
+        .tools label,
+        .tools input,
+        .tools select {
+          width: 100%;
+        }
+        .tools label {
+          display: grid;
+        }
+        .heading h1 {
+          font-size: 26px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <nav class="rail" aria-label="Workspace">
+        <div class="mark" aria-hidden="true">N</div>
+        <a class="active" href="#roster">Roster</a><a href="#add">Add person</a>
+      </nav>
+      <main class="content">
+        <div class="top">
+          <span>People operations / Directory</span
+          ><span class="demo">● Demo data</span>
+        </div>
+        <header class="heading">
+          <div>
+            <div class="eyebrow">Workspace 01 / roster</div>
+            <h1>Night Shift <span>/ People</span></h1>
+            <p class="small">A working view of the whole team</p>
+          </div>
+          <button class="primary" id="open-add" type="button">
+            + Add employee
+          </button>
+        </header>
+        <section
+          class="counts"
+          aria-label="Roster totals"
+          id="counts"
+        ></section>
+        <details id="add">
+          <summary>Add employee to this demo</summary>
+          <form id="add-form">
+            <label>Full name<input name="name" required /></label
+            ><label>Role<input name="role" required /></label
+            ><label
+              >Team<select name="team">
+                <option>Operations</option>
+                <option>Design</option>
+                <option>Engineering</option>
+                <option>Sales</option>
+              </select></label
+            ><label
+              >Status<select name="status">
+                <option>Active</option>
+                <option>On leave</option>
+                <option>Onboarding</option>
+              </select></label
+            ><label>Location<input name="location" required /></label
+            ><label>Joined<input name="joined" type="date" required /></label
+            ><button class="primary">Add to roster</button>
+          </form>
+          <p class="notice" id="add-notice" role="status"></p>
+        </details>
+        <section id="roster" aria-labelledby="roster-title">
+          <div class="tools">
+            <h2 id="roster-title" class="eyebrow">Employee roster</h2>
+            <label
+              >Search
+              <input
+                id="search"
+                type="search"
+                placeholder="Name, role or email" /></label
+            ><label
+              >Team
+              <select id="team">
+                <option>All teams</option>
+                <option>Engineering</option>
+                <option>Operations</option>
+                <option>Design</option>
+                <option>Sales</option>
+              </select></label
+            ><label
+              >Status
+              <select id="status">
+                <option>All statuses</option>
+                <option>Active</option>
+                <option>On leave</option>
+                <option>Onboarding</option>
+              </select></label
+            >
+          </div>
+          <p class="small" id="result" role="status"></p>
+          <div class="rowhead" aria-hidden="true">
+            <span>Person</span><span>Role</span><span>Team</span
+            ><span>Status</span><span>Location</span>
+          </div>
+          <div id="list"></div>
+          <div class="selected" id="selected" aria-live="polite">
+            Select a row to inspect a record.
+          </div>
+        </section>
+      </main>
+    </div>
+    <script>
+      const people = [
+        [
+          "Avery Stone",
+          "Operations",
+          "Active",
+          "People Operations Lead",
+          "Lisbon",
+          "2024-02-12",
+        ],
+        [
+          "Morgan Vale",
+          "Design",
+          "On leave",
+          "Product Designer",
+          "Berlin",
+          "2023-09-04",
+        ],
+        [
+          "Riley Chen",
+          "Engineering",
+          "Active",
+          "Staff Engineer",
+          "Remote",
+          "2022-05-16",
+        ],
+        [
+          "Jordan Ellis",
+          "Engineering",
+          "Active",
+          "Frontend Engineer",
+          "London",
+          "2024-06-03",
+        ],
+        [
+          "Taylor Brooks",
+          "Operations",
+          "Onboarding",
+          "People Coordinator",
+          "Lisbon",
+          "2026-11-02",
+        ],
+        [
+          "Casey Reed",
+          "Sales",
+          "Active",
+          "Account Lead",
+          "Madrid",
+          "2023-03-20",
+        ],
+        [
+          "Quinn Harper",
+          "Design",
+          "Active",
+          "Design Researcher",
+          "Berlin",
+          "2024-01-08",
+        ],
+        [
+          "Skyler Lane",
+          "Sales",
+          "On leave",
+          "Account Executive",
+          "Madrid",
+          "2025-04-14",
+        ],
+        [
+          "Drew Parker",
+          "Engineering",
+          "Onboarding",
+          "Platform Engineer",
+          "Remote",
+          "2026-11-09",
+        ],
+        [
+          "Jamie Rowan",
+          "Operations",
+          "Active",
+          "Workplace Specialist",
+          "Lisbon",
+          "2025-07-07",
+        ],
+        [
+          "Alex Rivera",
+          "Engineering",
+          "Active",
+          "Developer Advocate",
+          "London",
+          "2024-10-21",
+        ],
+        [
+          "Robin Hayes",
+          "Engineering",
+          "Active",
+          "QA Engineer",
+          "Remote",
+          "2025-02-10",
+        ],
+      ].map(([name, team, status, role, location, joined]) => ({
+        name,
+        team,
+        status,
+        role,
+        location,
+        joined,
+        email: name.split(" ")[0].toLowerCase() + "@example.test",
+      }));
+      const $ = (s) => document.querySelector(s);
+      let selection = null;
+      function render() {
+        const query = $("#search").value.toLowerCase().trim(),
+          team = $("#team").value,
+          status = $("#status").value;
+        const visible = people.filter(
+          (p) =>
+            (team === "All teams" || p.team === team) &&
+            (status === "All statuses" || p.status === status) &&
+            Object.values(p).join(" ").toLowerCase().includes(query),
+        );
+        $("#counts").replaceChildren(
+          ...[
+            ["People", people.length],
+            ["Active", people.filter((p) => p.status === "Active").length],
+            ["On leave", people.filter((p) => p.status === "On leave").length],
+            [
+              "Onboarding",
+              people.filter((p) => p.status === "Onboarding").length,
+            ],
+          ].map(([label, n]) => {
+            const d = document.createElement("div"),
+              strong = document.createElement("strong"),
+              span = document.createElement("span");
+            strong.textContent = n;
+            span.textContent = label;
+            d.append(strong, span);
+            return d;
+          }),
+        );
+        $("#result").textContent =
+          `${visible.length} of ${people.length} people shown`;
+        const list = $("#list");
+        list.replaceChildren();
+        if (!visible.length) {
+          const p = document.createElement("p");
+          p.className = "empty";
+          p.textContent =
+            "No people match these filters. Clear the search or choose another filter.";
+          list.append(p);
+        }
+        visible.forEach((p) => {
+          const b = document.createElement("button");
+          b.className = "row";
+          b.type = "button";
+          b.setAttribute("aria-pressed", String(selection === p));
+          [p.name, p.role, p.team, p.status, p.location].forEach((text, i) => {
+            const s = document.createElement("span");
+            s.textContent = text;
+            if (i === 3) s.className = "status";
+            if (i === 0) {
+              const small = document.createElement("small");
+              small.textContent = p.email;
+              s.append(small);
+            }
+            b.append(s);
+          });
+          b.addEventListener("click", () => {
+            selection = p;
+            $("#selected").textContent =
+              `Selected: ${p.name} · ${p.role} · ${p.email} · Joined ${p.joined}`;
+            render();
+          });
+          list.append(b);
+        });
+      }
+      ["search", "team", "status"].forEach((id) =>
+        $("#" + id).addEventListener("input", render),
+      );
+      $("#open-add").addEventListener("click", () => {
+        $("#add").open = true;
+        $("#add input").focus();
+      });
+      $("#add-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(e.target));
+        data.name = data.name.trim();
+        data.role = data.role.trim();
+        data.location = data.location.trim();
+        if (!data.name || !data.role || !data.location) {
+          $("#add-notice").textContent = "Enter a name, role and location.";
+          return;
+        }
+        data.email = data.name.split(/\s+/)[0].toLowerCase() + "@example.test";
+        people.push(data);
+        $("#add-notice").textContent =
+          `${data.name} added to this demo roster.`;
+        e.target.reset();
+        render();
+      });
+      render();
+    </script>
+  </body>
+</html>
