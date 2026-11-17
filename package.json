@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24 <25" },
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "dev:server": "tsx watch server/index.ts",
@@ -11,7 +13,9 @@
     "test": "vitest",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "format": "prettier --write src server tests '*.config.ts' package.json tsconfig.json",
+    "format:check": "prettier --check src server tests '*.config.ts' package.json tsconfig.json"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -25,8 +29,9 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "typescript": "~5.9.3",
+    "prettier": "^3.10.1",
     "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
   }
