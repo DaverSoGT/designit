@@ -1,0 +1,44 @@
+# Core architecture and integration contract
+
+The core is pure TypeScript and has no dependency on a UI or server. Consumers render controlled components from structured data; model output is never executed. `src/core/index.ts` is the public barrel.
+
+## Flow and ownership
+
+1. `validateBrief(unknown)` parses a versioned `ProjectBrief`; invalid input throws a Zod error.
+2. `analyzeUX(brief)` produces a bounded, deterministic `UXAnalysis`, not a claim of user research.
+3. `generateDesigns(brief, { seed, provider })` asks a `DesignProvider` for up to six usable specs. `generateDemo(brief, seed)` uses the curated offline provider. The provider returns `unknown`; the core validates each candidate and brief reference.
+4. `validateAndDiversify` rejects duplicate IDs and pairs scoring at least 0.80, retries once with accepted fingerprints and explicit structure/navigation/hierarchy constraints, and reports failure unless six accepted specs have at least four structural families. A full first set with fewer than four families is replaced on retry. Calls are capped at two and each returned array at 30 entries. Provider failures are redacted. Adapters must enforce their own response byte limits, timeouts and cancellation; the core cannot interrupt an uncooperative promise.
+5. `evaluateDesign` checks two token contrast pairs and reports weighted comparisons. Stage durations and artifacts are returned by the pipeline. A missing render issue is not proof of a successful render.
+6. Select a spec in the caller and call `exportDesignArtifacts(spec, { revision, selectedAt, metadata? })`. It validates selection and returns strings; it does not write files or determine a path. A timestamp is supplied by the caller so export is reproducible.
+
+## DesignSpec fields for Studio and provider
+
+All schemas and inferred types are exported from `contracts.ts`, including `ProjectBriefSchema`, `UXAnalysisSchema`, `DesignDirectionSchema`, `DesignSpecSchema`, `EvaluationReportSchema` and `SelectionManifestSchema`. Strict objects reject unknown keys. Consult the schema for exact bounds and enumerated values.
+
+| Field | Purpose |
+| --- | --- |
+| `schemaVersion`, `id`, `briefId`, `direction` | Versioned identity, brief reference, named UX hypothesis and differentiators. |
+| `layoutFingerprint` | Declared `structure`, `navigation`, `hierarchy`, `density`, `visualLanguage`, `colorFamily`; metadata for comparisons, not a generated screenshot. |
+| `tokens` | Seven validated six-digit hex semantic colors: background, surface, text, mutedText, accent, accentText, border. |
+| `typography`, `density`, `spacing`, `radius`, `elevation` | Controlled styling decisions; typography family is an enum, not executable CSS. |
+| `navigation` | Type, labels and mobile treatment. Type must match fingerprint. |
+| `hierarchy`, `regions` | Each of navigation, metrics, search, employees and form appears once; region placement and width are controlled enums. |
+| `responsive` | Mobile region order, table treatment and breakpoint. |
+| `components`, `states` | Required controlled employee components and basic states. |
+
+Renderers should honor `regions`, `hierarchy`, `navigation`, `responsive`, and typography, not just tokens. Use the fictional `employeeData` separately from specs. Navigation, metrics, search, filters, employee table/status and form remain available in every alternative. No HTML, arbitrary JS, external URLs or model-provided CSS is executed by the core. Scope preview CSS per design. Evaluate actual keyboard use, contrast in context and viewport overflow in the Studio/browser.
+
+## Diversity and evaluation limits
+
+Pair similarity is the sum of matching fingerprint weights: structure .35, navigation .25, hierarchy .20, density .08, visual language .07, color .05. At .80 or above a candidate is rejected; color alone cannot rescue an otherwise identical candidate. The comparison exposes matches, weights and threshold for human review and possible false positives. Fingerprints are provider declarations, not verification that a renderer actually implements them. A distinct family is counted by the structure field. The demo rotates six prebuilt designs by seed, with different region layouts and hypotheses; it does not create novel ideas. No visual quality or accessibility certification is implied.
+
+## Export and future boundaries
+
+`specJson`, `tokensJson`, `css`, `manifest`, and `manifestJson` are returned. Tokens use DTCG-style `$type` and `$value`, not a claim of full standards conformance. CSS variables have fixed names and validated values. The manifest records spec/brief IDs, schema version, revision, selected timestamp, metadata and artifact names; it is version-based, not a content hash. Real provider prompts, credentials, persistence, local service, rendering, selection UI and browser evidence belong to later work. Service should bind loopback and never leak credentials to Studio.
+
+## Backlog
+
+- [x] Core contracts, demo, heuristic and export.
+- [ ] Studio and controlled responsive preview.
+- [ ] Optional provider and loopback service with bounded I/O.
+- [ ] End-to-end selection/export, rendered accessibility and screenshot checks.

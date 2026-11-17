@@ -179,7 +179,9 @@ Runners: Vitest, TypeScript, Playwright. Forecast: 2,000–3,000 authored lines;
 > 8. Seguridad y extensibilidad
 > 
 > - Claves API solo en backend local o configuración de entorno excluida de Git; **jamás** en bundle del navegador.
-> - `.env.example` sin credenciales; `.gitignore` correcto; no imprimir secretos en logs.
+> - `.gitignore` correcto; no imprimir secretos en logs.
+>
+> Human amendment: "Instrucciones en la documentación — recomendado" — "Documentar las variables y comandos de arranque sin crear archivos .env; el demo sigue funcionando sin claves."
 > - Entrada del usuario y salida del modelo como datos no confiables; controla rutas de archivos, tamaños, HTML y URLs. No ejecutes JSX/JS/HTML arbitrario devuelto por el LLM ni comandos propuestos por él.
 > - El servidor local debe enlazarse a `127.0.0.1` por defecto, no a `0.0.0.0`, salvo configuración consciente.
 > - Mantén interfaces claras para exportadores futuros (Angular, React, Web Components) y transporte MCP; **deja interfaces/extensiones, no implementaciones ficticias presentadas como completas**.
@@ -238,10 +240,10 @@ Runners: Vitest, TypeScript, Playwright. Forecast: 2,000–3,000 authored lines;
 > 
 
 ## Tasks
-- T1 | S1–S11 | parent setup then worker (context backstop) | in_progress | Bootstrap, framework-independent contracts, deterministic pipeline, diversity, exports, unit tests and architecture docs. Commit: pending.
-- T2 | S2–S7, S9 | worker | pending | Interactive responsive Studio and controlled employee previews with tests and usage docs. Commit: pending.
-- T3 | S1, S4, S7–S9 | worker | pending | Optional validated AI provider and secured loopback local service, tests and configuration docs. Risk: item 2 (credential and untrusted-input boundary). Commit: pending.
-- T4 | S6, S8–S11 | parent plus independent verifier | pending | Integration, build, browser E2E/screenshots/accessibility checks and delivery report. Risk: item 5 (new runtime/dependency setup). Commit: pending.
+- T1 | S1–S6, S8, S10–S12 | parent setup then worker (context backstop) | done | Framework-independent contracts, deterministic pipeline, diversity, exports, unit tests and architecture docs. RED missing module; GREEN 6 tests and typecheck exit 0, parent repeated both. Env template deferred to T3. Commit: pending.
+- T2 | S4–S8, S11–S12 | worker | in_progress | Interactive responsive Studio and controlled employee previews with tests and usage docs. Commit: pending.
+- T3 | S1–S6, S9–S12 | worker | pending | Optional validated AI provider and secured loopback local service, tests and configuration docs. Risk: item 2 (credential and untrusted-input boundary). Commit: pending.
+- T4 | S8, S10–S12 | parent plus independent verifier | pending | Integration, build, browser E2E/screenshots/accessibility checks and delivery report. Risk: item 5 (new runtime/dependency setup). Commit: pending.
 
 ## Log
 - L1: "Revisa el archivo md en esta carpeta, vamos a iniciar con ese proyecto"
@@ -249,4 +251,6 @@ Runners: Vitest, TypeScript, Playwright. Forecast: 2,000–3,000 authored lines;
 - L3: Full project intent is the unchanged AI_Design_Engine_Prompt_Maestro.md. Directory initially contained only that file and .atl metadata; no Git repository. Node 24.22.3 LTS and npm 11.19.1 available; pnpm unavailable. npm workspaces chosen as documented equivalent. Git initialized without modifying existing files.
 - L4: RDD global mode on. No review consent inferred. No API credentials assumed. Production implementation requested, so standalone design-artboard generation is not applicable.
 - L5: Human selected "Cadena sobre una rama de la funcionalidad — recomendado" (feature-branch-chain). Keep local behavior commits on a feature branch; future PR slices: engine, interactive Studio, optional local AI integration, final browser evidence. No publishing authorized.
-- L6: First worker stopped before edits: Vitest/TypeScript absent, worker cannot install dependencies. No RED/GREEN claimed. Parent bootstrapped package.json/.gitignore and started authorized local npm install (job-1); preserve all existing files. No correction budget exhausted; resume same worker after prerequisites are present.
+- L6: First worker stopped before edits: Vitest/TypeScript absent, worker cannot install dependencies. No RED/GREEN claimed. Parent bootstrapped package.json/.gitignore and started authorized local npm install (job-1); preserve all existing files. No correction budget exhausted; resumed same worker after prerequisites were present.
+- L7: T1 implemented. Parent repeated `npm run test -- --run tests/core && npm run typecheck`: exit 0, 6 tests. Worker cannot write .env.example; T3/parent owns resolving template through permitted tools. Initial ASSESS cannot select untracked candidate, but escalation item 5 requires one independent final verifier. No native authority started. Browser install job-2 pending.
+- L8: Parent attempted `.env.example` once under explicit brief requirement; sensitive-path policy denied it. Human selected safer plan: "Instrucciones en la documentación — recomendado" — "Documentar las variables y comandos de arranque sin crear archivos .env; el demo sigue funcionando sin claves." S9 amended accordingly; no env files will be created. Parallel T2/T3 launched with disjoint surfaces; T3 active behind the single in-progress UI projection.
