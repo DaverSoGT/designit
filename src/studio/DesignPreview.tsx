@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { employeeData, type DesignSpec } from "../core";
+import { PresentationPreview } from "./PresentationPreview";
 
 type Employee = {
   id: string;
@@ -17,6 +18,12 @@ type Employee = {
 type Region = DesignSpec["hierarchy"][number];
 
 export function DesignPreview({ spec }: { spec: DesignSpec }) {
+  if (spec.presentation)
+    return <PresentationPreview spec={spec} presentation={spec.presentation} />;
+  return <LegacyDesignPreview spec={spec} />;
+}
+
+function LegacyDesignPreview({ spec }: { spec: DesignSpec }) {
   const id = useId();
   const [employees, setEmployees] = useState<Employee[]>(() =>
     employeeData.employees.map((employee) => ({ ...employee })),
