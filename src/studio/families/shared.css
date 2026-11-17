@@ -1,0 +1,162 @@
+.people-family {
+  container-type: inline-size;
+  background: var(--pf-bg);
+  color: var(--pf-text);
+  font: var(--pf-size, 15px) / 1.5 var(--pf-font, system-ui, sans-serif);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.people-family *,
+.people-family *::before,
+.people-family *::after {
+  box-sizing: border-box;
+}
+.people-family button,
+.people-family input,
+.people-family select {
+  font: inherit;
+  min-height: 42px;
+}
+.people-family button,
+.people-family summary {
+  cursor: pointer;
+}
+.people-family :focus-visible {
+  outline: 3px solid var(--pf-accent);
+  outline-offset: 3px;
+}
+.people-family a {
+  color: var(--pf-accent);
+}
+.people-family .pf-primary {
+  background: var(--pf-accent);
+  color: var(--pf-accent-text);
+  border: 0;
+  padding: 10px 16px;
+  border-radius: var(--pf-control, 0px);
+  font-weight: 700;
+}
+.people-family .pf-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.people-family .pf-filters label {
+  display: grid;
+  gap: 5px;
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+  color: var(--pf-muted);
+}
+.people-family .pf-filters label:first-child {
+  flex: 1;
+  min-width: 160px;
+}
+.people-family .pf-filters input,
+.people-family .pf-filters select,
+.people-family .pf-fields input,
+.people-family .pf-fields select {
+  width: 100%;
+  min-width: 0;
+  background: var(--pf-surface);
+  color: var(--pf-text);
+  border: 1px solid var(--pf-border);
+  border-radius: var(--pf-control, 0px);
+  padding: 9px 10px;
+}
+.people-family .pf-result {
+  color: var(--pf-muted);
+  font:
+    12px/1.6 system-ui,
+    sans-serif;
+  margin: 14px 0;
+}
+.people-family .pf-feedback {
+  color: var(--pf-accent);
+  font:
+    13px/1.6 system-ui,
+    sans-serif;
+  margin: 0;
+}
+.people-family .pf-feedback:not(:empty) {
+  padding: 14px 0;
+}
+.people-family .pf-empty {
+  padding: 20px 0;
+}
+.people-family .pf-link {
+  border: 0;
+  background: none;
+  color: var(--pf-accent);
+  text-decoration: underline;
+  padding: 0 5px;
+}
+.people-family .pf-initials {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  background: var(--pf-surface);
+  color: var(--pf-accent);
+  font-weight: 650;
+}
+.people-family .pf-status {
+  display: inline-block;
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+}
+.people-family .pf-form {
+  border-top: 1px solid var(--pf-border);
+  margin-top: 24px;
+  padding: 16px 0;
+}
+.people-family .pf-form summary {
+  font:
+    650 13px/1.6 system-ui,
+    sans-serif;
+  min-height: 36px;
+}
+.people-family .pf-form form {
+  margin-top: 16px;
+}
+.people-family .pf-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.people-family .pf-fields label {
+  display: grid;
+  gap: 4px;
+  color: var(--pf-muted);
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+}
+.people-family .pf-form-note {
+  color: var(--pf-muted);
+  font:
+    11px/1.6 system-ui,
+    sans-serif;
+}
+@container (max-width: 700px) {
+  .people-family .pf-filters label {
+    width: 100%;
+  }
+  .people-family .pf-fields {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .people-family *,
+  .people-family *::before,
+  .people-family *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
