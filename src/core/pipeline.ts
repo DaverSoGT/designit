@@ -9,7 +9,7 @@ import {
   type ProjectBrief,
   type UXAnalysis,
 } from "./contracts";
-import { demoSpecs } from "./fixtures";
+import { presentationSpecs } from "./presentations";
 
 export function validateBrief(input: unknown): ProjectBrief {
   return ProjectBriefSchema.parse(input);
@@ -50,7 +50,7 @@ export interface DesignProvider {
 }
 export const demoProvider: DesignProvider = {
   async generate({ brief, seed }) {
-    return demoSpecs(brief, seed);
+    return presentationSpecs(brief, seed);
   },
 };
 export interface Comparison {

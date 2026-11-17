@@ -1,16 +1,29 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  generateDemo,
+  generateDesigns,
+  demoSpecs,
+  type ProjectBrief,
   employeeBrief,
   exportDesignArtifacts,
   DesignSpecSchema,
 } from "../../src/core";
 import { DesignPreview } from "../../src/studio/DesignPreview";
 
-describe("controlled employee previews", () => {
+function generateLegacy(brief: ProjectBrief, seed: string) {
+  return generateDesigns(brief, {
+    seed,
+    provider: {
+      async generate() {
+        return demoSpecs(brief, seed);
+      },
+    },
+  });
+}
+
+describe("legacy controlled employee previews", () => {
   it("renders all six structural families with the complete interactive toolkit", async () => {
-    const result = await generateDemo(employeeBrief, "demo");
+    const result = await generateLegacy(employeeBrief, "demo");
     expect(result.specs).toHaveLength(6);
     const markup = result.specs.map((spec) =>
       renderToStaticMarkup(<DesignPreview spec={spec} />),
@@ -62,7 +75,7 @@ describe("controlled employee previews", () => {
   });
 
   it("exposes an accessible employee table and distinct metrics region", async () => {
-    const result = await generateDemo(employeeBrief, "demo");
+    const result = await generateLegacy(employeeBrief, "demo");
     const html = renderToStaticMarkup(
       <DesignPreview spec={result.specs[0]!} />,
     );
@@ -72,7 +85,7 @@ describe("controlled employee previews", () => {
   });
 
   it("uses peer section headings without skipping a level in any family", async () => {
-    const result = await generateDemo(employeeBrief, "demo");
+    const result = await generateLegacy(employeeBrief, "demo");
     for (const spec of result.specs) {
       const html = renderToStaticMarkup(<DesignPreview spec={spec} />);
       const levels = [...html.matchAll(/<h([1-6])(?:\s[^>]*)?>/g)].map(
@@ -85,7 +98,7 @@ describe("controlled employee previews", () => {
   });
 
   it("renders untrusted text as text, never executable HTML", async () => {
-    const result = await generateDemo(employeeBrief, "demo");
+    const result = await generateLegacy(employeeBrief, "demo");
     const spec = DesignSpecSchema.parse({
       ...result.specs[0],
       navigation: {

@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { employeeBrief, generateDemo } from "../../src/core";
+import { employeeBrief, demoSpecs } from "../../src/core";
 import { StandalonePreview } from "../../src/studio/StandalonePreview";
 
 it("opens a validated specification without the clipping comparison frame", async () => {
-  const { specs } = await generateDemo(employeeBrief);
+  const specs = demoSpecs(employeeBrief, "demo");
   const search = `?design=${encodeURIComponent(JSON.stringify(specs[0]))}`;
   const html = renderToStaticMarkup(<StandalonePreview search={search} />);
   expect(html).toContain('class="standalone-preview"');

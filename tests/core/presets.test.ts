@@ -5,6 +5,7 @@ import {
   employeeData,
   DesignSpecSchema,
   generateDesigns,
+  generateDemo,
   contrastRatio,
   exportDesignArtifacts,
 } from "../../src/core";
@@ -20,6 +21,13 @@ const families = [
 ].sort();
 
 describe("curated controlled presentation presets", () => {
+  it("uses all six new presentations in the offline default", async () => {
+    const result = await generateDemo(employeeBrief, "presentation-seed");
+    expect(result.specs.map((spec) => spec.presentation).sort()).toEqual(
+      families,
+    );
+    expect(result.diversity.ok).toBe(true);
+  });
   it("produces six valid controlled families accepted by the unchanged diversity pipeline", async () => {
     const specs = presentationSpecs(employeeBrief, "presentation-seed");
     expect(specs).toEqual(

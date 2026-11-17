@@ -1,11 +1,45 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { generateDemo, employeeBrief } from "../../src/core";
+import {
+  generateDemo,
+  generateDesigns,
+  demoSpecs,
+  employeeBrief,
+} from "../../src/core";
 
 async function generate(page: Page) {
   await page.getByRole("button", { name: /Load example/ }).click();
   await page.getByRole("button", { name: /Generate six proposals/ }).click();
   await expect(page.locator(".proposal")).toHaveCount(6);
+  await expect(page.locator(".design-preview[data-presentation]")).toHaveCount(
+    6,
+  );
+}
+
+async function generateLegacy(page: Page) {
+  const result = await generateDesigns(employeeBrief, {
+    seed: "demo",
+    provider: {
+      async generate() {
+        return demoSpecs(employeeBrief, "demo");
+      },
+    },
+  });
+  await page.route("**/api/status", (route) =>
+    route.fulfill({
+      json: { configured: true, provider: "legacy-fixture", model: "mock" },
+    }),
+  );
+  await page.route("**/api/generate", (route) =>
+    route.fulfill({ json: result }),
+  );
+  await page.getByRole("button", { name: /Load example/ }).click();
+  await page.getByLabel("Generation mode").selectOption("real");
+  await page.getByRole("button", { name: /Generate six proposals/ }).click();
+  await expect(page.locator(".proposal")).toHaveCount(6);
+  await expect(page.locator(".design-preview[data-presentation]")).toHaveCount(
+    0,
+  );
 }
 
 test("offline exploration, comparison and actual exports", async ({
@@ -57,12 +91,12 @@ test("offline exploration, comparison and actual exports", async ({
   expect(errors).toEqual([]);
 });
 
-test("all six standalone previews have exact viewport captures and basic accessibility", async ({
+test("legacy standalone previews retain exact viewport captures and basic accessibility", async ({
   page,
 }) => {
   const errors: string[] = [];
   await page.goto("/");
-  await generate(page);
+  await generateLegacy(page);
   for (let index = 0; index < 6; index++) {
     const pending = page.waitForEvent("popup");
     await page
@@ -143,12 +177,12 @@ test("all six standalone previews have exact viewport captures and basic accessi
   expect(errors).toEqual([]);
 });
 
-test("comparison frames reflow and directory interactions keep independent state", async ({
+test("legacy comparison frames reflow and directory interactions keep independent state", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await generate(page);
+  await generateLegacy(page);
   for (const [name, width, height] of [
     ["Desktop", 1440, 900],
     ["Tablet", 768, 1024],
@@ -200,6 +234,59 @@ test("comparison frames reflow and directory interactions keep independent state
   await a.getByRole("button", { name: /Add employee/ }).click();
   await expect(a.getByText("4 of 4 people")).toBeVisible();
   await expect(b.getByText("3 of 3 people")).toBeVisible();
+});
+
+test("new presentation comparison frames retain independent state", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await generate(page);
+  for (const [name, width, height] of [
+    ["Desktop", 1440, 900],
+    ["Tablet", 768, 1024],
+    ["Mobile", 390, 844],
+  ] as const) {
+    await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    for (const preview of await page.locator(".design-preview").all()) {
+      await expect(preview).toHaveCSS("width", `${width}px`);
+      expect(
+        await preview.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+    }
+    await page.setViewportSize({ width, height });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  const a = page.locator('[data-presentation="people-directory"]');
+  const b = page.locator('[data-presentation="operations-console"]');
+  await a
+    .getByRole("searchbox", { name: "Search employees" })
+    .fill("not-a-person");
+  await expect(a.locator(".directory-person")).toHaveCount(0);
+  await expect(b.locator(".console-row")).toHaveCount(12);
+  await a.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await a
+    .getByRole("combobox", { name: "Status", exact: true })
+    .selectOption("On leave");
+  await expect(a.locator(".directory-person")).toHaveCount(2);
+  await a
+    .getByRole("combobox", { name: "Status", exact: true })
+    .selectOption("All statuses");
+  await a.locator("summary").click();
+  const form = a.locator("form");
+  await form.getByLabel("Name", { exact: true }).fill("Taylor Example");
+  await form.getByLabel("Email", { exact: true }).fill("taylor@example.test");
+  await form.getByLabel("New employee team", { exact: true }).fill("Research");
+  await form.getByLabel("Role", { exact: true }).fill("Researcher");
+  await form.getByLabel("Location", { exact: true }).fill("Remote");
+  await form.getByLabel("Joined", { exact: true }).fill("2026-11-16");
+  await form.getByRole("button", { name: "Add employee", exact: true }).click();
+  await expect(a.locator(".directory-person")).toHaveCount(13);
+  await expect(b.locator(".console-row")).toHaveCount(12);
 });
 
 test("real mode handles status, retry, and validated response without network", async ({

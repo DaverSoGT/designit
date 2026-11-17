@@ -3,6 +3,7 @@ import {
   ProjectBriefSchema,
   DesignSpecSchema,
   employeeBrief,
+  demoSpecs,
   employeeData,
   generateDemo,
   validateAndDiversify,
@@ -72,16 +73,17 @@ describe("contracts and demo generation", () => {
   it("retries when six accepted candidates use fewer than four structural families", async () => {
     const demo = await generateDemo(employeeBrief, "seed");
     const originals = demo.specs;
+    const legacy = demoSpecs(employeeBrief, "seed");
     let calls = 0;
     const provider: DesignProvider = {
       async generate() {
         calls++;
         if (calls === 2) return originals;
-        return originals.map((spec, i) => ({
+        return legacy.map((spec, i) => ({
           ...spec,
           layoutFingerprint: {
             ...spec.layoutFingerprint,
-            structure: originals[i % 3]!.layoutFingerprint.structure,
+            structure: legacy[i % 3]!.layoutFingerprint.structure,
           },
         }));
       },

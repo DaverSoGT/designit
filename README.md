@@ -1,6 +1,6 @@
 # AI Design Engine v0.1
 
-A local-first Studio for exploring six employee-dashboard design directions, comparing their structural decisions, choosing one, and exporting reusable design data. The deterministic demo runs without credentials or a backend. The engine has no React dependency.
+A local-first Studio for exploring six employee-workspace design directions, comparing their structural decisions, choosing one, and exporting reusable design data. The deterministic demo runs without credentials or a backend. The engine has no React dependency.
 
 ## Start here
 
@@ -13,7 +13,9 @@ npm run dev
 
 Open **http://127.0.0.1:5173**. Choose **Load example**, then **Generate six proposals**. Use Desktop, Tablet or Mobile to change the preview canvas. Each direction has independent search, filters and a temporary employee form. Expand and select a proposal, then download its DesignSpec JSON, tokens JSON, CSS variables and selection manifest.
 
-The Studio intentionally frames a full-size canvas: a desktop preview can scroll inside its frame on a narrow Studio window. The page itself should not acquire accidental horizontal overflow. Added employee records and selections are session-only; reloading clears them.
+The six current directions are **Night Shift** (operational console), **The People Edit** (editorial report), **People Atlas** (people directory), **Status Flow** (employment-state board), **Workforce Signal** (data-derived analytics), and **Record Room** (master–detail inspector). They share twelve fictional records and validated actions, not one repeated layout. See the [direction and interaction guide](docs/studio.md).
+
+Use **Open preview** for an unclipped full-viewport view. The Studio intentionally frames a full-size canvas: a desktop preview can scroll inside its frame on a narrow Studio window. The page itself should not acquire accidental horizontal overflow. Added employee records and selections are session-only; reloading clears them.
 
 ## Check and build
 
@@ -61,7 +63,9 @@ See [provider setup and limits](docs/provider.md).
 - `tests/core/`, `tests/studio/`, `tests/server/`: deterministic unit/rendering/HTTP tests.
 - `tests/e2e/`: Playwright user journeys and rendered checks.
 - `examples/employee-admin/`: fixture guidance.
-- `odd/tasks/ai-design-engine.md`: requirement and progress record.
+- `odd/tasks/ai-design-engine.md`: original v0.1 requirement and progress record.
+- `odd/tasks/perceptual-directions.md`: six-direction redesign, compatibility and verification record.
+- `design/perceptual-directions/`: self-contained reference artboards and their canvas manifest.
 
 ## Engine API
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DesignSpecSchema,
   employeeBrief,
+  demoSpecs,
   employeeData,
   generateDemo,
   exportDesignArtifacts,
@@ -18,7 +19,7 @@ const presentations = [
 
 describe("compatible presentation contract", () => {
   it("accepts and exports legacy v1.0 specs unchanged", async () => {
-    const { specs } = await generateDemo(employeeBrief, "legacy");
+    const specs = demoSpecs(employeeBrief, "legacy");
     for (const spec of specs) {
       expect(DesignSpecSchema.parse(spec)).toEqual(spec);
       const exported = exportDesignArtifacts(spec, {
@@ -60,8 +61,7 @@ describe("compatible presentation contract", () => {
   );
 
   it("rejects unknown or inconsistent presentations without relaxing strict input", async () => {
-    const { specs } = await generateDemo(employeeBrief, "legacy");
-    const legacy = specs[0]!;
+    const legacy = demoSpecs(employeeBrief, "legacy")[0]!;
     expect(
       DesignSpecSchema.safeParse({
         ...legacy,
