@@ -1,6 +1,6 @@
 # v0.1 verification
 
-The complete functional suite now passes. Independent security/environment verification is still pending, so final acceptance is not yet claimed.
+The v0.1 functional checks and independent security/runtime verification **PASS** for committed source `db2ed49`. A freshly authorized verification used private copied dependencies, caches and temporary paths and confirmed no writes to the original checkout. The earlier isolation breach remains documented history; it was not erased or retroactively approved. No current product or isolation blocker remains within the tested scope.
 
 ## Observed results
 
@@ -13,9 +13,9 @@ The complete functional suite now passes. Independent security/environment verif
 | TypeScript and formatting | `npm run typecheck` and `npm run format:check`, exit 0. |
 | Browser acceptance | 5 tests passed in 7.4 seconds; exit 0. |
 | Final production build | Exit 0 after browser acceptance; JS 344.79 kB / gzip 104.18 kB. |
-| Independent security/environment verification | Required, pending. |
+| Independent security/environment verification | PASS on fresh private-copy snapshot of `db2ed49`: unit 21, typecheck, format, build and E2E 5 (7.5 seconds), all exit 0 with empty stderr and unchanged source/cache metadata. |
 | Real configured model | Not exercised: no credentials or paid requests used. |
-| Native review | Prior committed slices assessed medium/under-budget, `reviewDue=false`; final source assessment is pending. No review consent or approval claimed. |
+| Native review | All committed source slices, including final `db2ed49` against `5279c64`, assessed medium/under-budget, `reviewDue=false`. Agent security/environment escalation requires independent verification; no native review consent or approval claimed. |
 
 ## What browser acceptance covers
 
@@ -31,6 +31,28 @@ The complete functional suite now passes. Independent security/environment verif
 ## Screenshots
 
 `reports/screenshots/final/` contains 18 screenshots: six families at each of the three exact viewport sizes. Tests open the public **Open preview** action and check PNG dimensions. Earlier `reports/screenshots/{desktop,tablet,mobile}-*.png` captures were clipped by comparison frames and are not full-canvas visual evidence. All reports are ignored by Git and can be regenerated with Playwright.
+
+## Independent verification — isolation resolved
+
+### First attempt (PARTIAL, retained as history)
+
+Candidate `db2ed49ebc749d88e3abf698cd8af66c56341850`, baseline `ddb98fd`, was archived into `/tmp/ai-design-verify.Ur9mC6`. Required commands ran separately with 30-second tool timeouts: unit tests (21), typecheck, formatting, production build and E2E (5, 7.5 seconds) all exited 0, with no stderr. The verifier reviewed security/runtime boundaries and all six desktop compositions; it inspected all 18 PNG dimensions. No material product blocker was identified. Lock readback checked 56 installed versions with zero mismatches or missing nonoptional packages. The browser bundle did not contain credential variables, the OpenAI endpoint or authorization/test-secret markers.
+
+However, linked `node_modules` permitted writes in the original checkout's `node_modules/.vite/`: the Vitest results cache and Vite dependency metadata/JavaScript/source maps. These are ignored generated caches, not source/committed changes. They were left untouched. No cleanup, setup change, rerun, new probe or native review followed discovery.
+
+**Historical missing proof:** the five required checks completing with every generated output confined to scratch. The human explicitly authorized a new narrowly scoped verification using private dependencies/cache/temp paths, no source correction, package installation or source-cache cleanup.
+
+Evidence: `/tmp/ai-design-verify.Ur9mC6/verification/{unit,typecheck,format,build,e2e}.{stdout,stderr}`. Scratch evidence may be removed by runtime cleanup; this report preserves the observed results.
+
+### Fresh authorized attempt (PASS)
+
+Candidate `db2ed49` was archived into `/tmp/ai-design-isolated.htjbvb`. Dependencies were copied with `rsync` excluding generated caches, not symlinked or hardlinked. Before execution, 2,209 copied files and 12 internal relative symlinks were inspected: zero external/unsafe symlinks and zero shared source-file inodes. HOME, npm/XDG caches, temporary paths and Node compile cache were private. The installed browser was referenced read-only; no download, installation, source/config change or retry occurred.
+
+All required commands ran separately within explicit 30-second tool timeouts: unit 21 (1.350 s), typecheck (1.239 s), formatting (0.553 s), build (1.437 s), and E2E 5 (7.999 s wall / 7.5 s suite). All exited 0; all stderr files were empty. Build sizes matched the earlier result. Port 5173 was unoccupied before and after; the browser suite used its own scratch server.
+
+All outputs stayed private. Before/after path, nanosecond mtime, size and SHA-256 comparisons of the 19 previously affected source-cache files found zero additions/removals/changes. Source Git status and the complete tracked binary diff hash also remained identical. No earlier caches were cleaned. This new evidence resolves the missing isolation proof without erasing the initial PARTIAL result.
+
+Evidence: `/tmp/ai-design-isolated.htjbvb/verification/`, including per-command stdout/stderr/result JSON, dependency-copy data, source-before/after snapshots and `isolation-result.json`. Temporary evidence is runtime-owned; this report preserves the observed result. No native review, publishing or product correction occurred in either verification attempt.
 
 ## Failure history — preserved, not counted as passes
 
