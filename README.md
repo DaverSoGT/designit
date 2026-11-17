@@ -83,4 +83,4 @@ const artifacts = exportDesignArtifacts(result.specs[0], {
 
 `DesignProvider.generate(request): Promise<unknown>` is the provider boundary; use `generateDesigns(brief, {seed, provider})` for another implementation. All candidates are validated. The pipeline returns UX assumptions, rejected candidates, pairwise comparisons, stage timings and evaluations. It requires six accepted designs and at least four structural families, and retries once with explicit constraints. Exports use DTCG-style `$type`/`$value` conventions without claiming full standard conformance.
 
-Read [architecture](docs/architecture.md), [stack ADR](docs/adr-001-stack.md) and [Studio guide](docs/studio.md) for tradeoffs and extension points.
+Read [architecture](docs/architecture.md), [stack ADR](docs/adr-001-stack.md), [Studio guide](docs/studio.md) and the advisory [UI/UX manual](docs/ui-ux-manual.md) for tradeoffs, extension points and design guidance.
