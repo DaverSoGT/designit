@@ -1,0 +1,28 @@
+.standalone-preview {
+  width: 100%;
+}
+.standalone-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.standalone-preview .design-preview {
+  min-height: 100vh;
+}
+.standalone-error {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 2rem;
+}
+.standalone-error a {
+  color: #c3ef91;
+}
+.proposal-actions {
+  flex-wrap: wrap;
+}
+.proposal-actions a {
+  text-decoration: none;
+}

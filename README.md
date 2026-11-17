@@ -1,40 +1,82 @@
-# AI Design Engine — core milestone
+# AI Design Engine v0.1
 
-The framework-independent engine validates a brief, runs six deterministic employee-design alternatives through a diversity heuristic, evaluates token contrast, and exports a selected specification. Studio and the optional local service are **not implemented yet**; this is not an end-to-end UI release.
+A local-first Studio for exploring six employee-dashboard design directions, comparing their structural decisions, choosing one, and exporting reusable design data. The deterministic demo runs without credentials or a backend. The engine has no React dependency.
 
-## Quickstart
+## Start here
 
-Requires Node 24 LTS and npm. From the project root:
+Use **Node.js 24 LTS** and npm (the available equivalent to the suggested pnpm setup).
 
 ```sh
 npm install
-npm run test -- --run tests/core
-npm run typecheck
+npm run dev
 ```
 
-Once the independently developed Studio is integrated, `npm run dev` starts Vite on `127.0.0.1`, and `npm run build` typechecks and builds it. `npm run test:e2e` requires the future Playwright tests and browser installation. `npm run dev:server` targets the future `server/index.ts` and is not yet usable. Do not put credentials in browser code; no credential is needed for demo generation.
+Open **http://127.0.0.1:5173**. Choose **Load example**, then **Generate six proposals**. Use Desktop, Tablet or Mobile to change the preview canvas. Each direction has independent search, filters and a temporary employee form. Expand and select a proposal, then download its DesignSpec JSON, tokens JSON, CSS variables and selection manifest.
 
-## Core API
+The Studio intentionally frames a full-size canvas: a desktop preview can scroll inside its frame on a narrow Studio window. The page itself should not acquire accidental horizontal overflow. Added employee records and selections are session-only; reloading clears them.
+
+## Check and build
+
+```sh
+npm run typecheck
+npm run test -- --run
+npm run build
+npm run format:check
+
+# First browser setup (downloads Chromium):
+npx playwright install chromium
+npm run test:e2e
+```
+
+`npm run preview` serves the production build on loopback. Playwright starts its own development server on port 5173. To preserve an already-running Studio from this checkout, opt in explicitly with `PLAYWRIGHT_REUSE_SERVER=1 npm run test:e2e`; otherwise stop your existing `npm run dev` first. Tests use fictional records and mocked provider responses, never paid requests. Browser artifacts are ignored by Git under `reports/`.
+
+## Optional real AI
+
+Run the backend in another terminal, supplying server-only variables securely:
+
+```sh
+OPENAI_API_KEY=... OPENAI_MODEL=... npm run dev:server
+```
+
+Choose **Real provider** in Studio. Use a model available to your account that supports OpenAI Chat Completions JSON object mode. No model or API key is assumed. The backend binds `127.0.0.1:4318`; Vite proxies `/api` locally. Do not put secrets in `VITE_` variables, source code, exports or commits. Configuration is documented here rather than supplied as an `.env` file, as explicitly agreed for this environment. Real requests may incur provider charges.
+
+See [provider setup and limits](docs/provider.md).
+
+## What is real, simulated and pending
+
+| Category           | v0.1 behavior                                                                                                                                                                                            |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Implemented        | Runtime-validated contracts, six controlled structural renderer families, interactive previews, weighted comparisons, token contrast checks, selection and four downloads.                               |
+| Deterministic demo | Six curated specifications, rotated by seed. These are data, not generated code and not evidence of novel AI creativity. The preview fixture remains employee administration even if you edit the brief. |
+| Optional AI        | One server-side OpenAI adapter with validated JSON, bounded calls, response size and timeouts. No real credentials or paid model execution were used in development.                                     |
+| Heuristics         | Declared fingerprint similarity and token contrast are explainable checks, not creativity measurements or WCAG certification. Human assessment is still necessary.                                       |
+| Verification       | See [verification report](docs/evaluation.md) for observed results, initial failures and outstanding limitations.                                                                                        |
+| Not included       | Persistence, migrations, MCP/CLI transport, arbitrary framework code generation, visual editor, login, collaboration, cloud or deployment.                                                               |
+
+## Code map
+
+- `src/core/`: versioned Zod contracts, fixture, generation/diversity pipeline, evaluation and exports; framework-independent.
+- `src/studio/`: React comparison UI and controlled preview renderers; scoped CSS and no model-provided executable code.
+- `server/`: optional loopback HTTP API, bounded OpenAI adapter and versioned JSON prompt.
+- `tests/core/`, `tests/studio/`, `tests/server/`: deterministic unit/rendering/HTTP tests.
+- `tests/e2e/`: Playwright user journeys and rendered checks.
+- `examples/employee-admin/`: fixture guidance.
+- `odd/tasks/ai-design-engine.md`: requirement and progress record.
+
+## Engine API
 
 ```ts
-import { employeeBrief, generateDemo, exportDesignArtifacts } from './src/core';
+import { employeeBrief, generateDemo, exportDesignArtifacts } from "./src/core";
 
-const result = await generateDemo(employeeBrief, 'repeatable-seed');
-if (!result.diversity.ok) throw new Error(result.diversity.errors.join('; '));
-const selected = result.specs[0]!;
-const files = exportDesignArtifacts(selected, {
+const result = await generateDemo(employeeBrief, "repeatable-seed");
+if (!result.diversity.ok) throw new Error(result.diversity.errors.join("; "));
+const artifacts = exportDesignArtifacts(result.specs[0], {
   revision: 1,
   selectedAt: new Date().toISOString(),
 });
-// files.specJson, files.tokensJson, files.css, files.manifestJson
+// artifacts.specJson, tokensJson, css, manifestJson
 ```
 
-A provider implements `DesignProvider.generate(request): Promise<unknown>`. Use `generateDesigns(brief, { seed, provider })`; all returned candidates are validated. The request includes the brief, UX analysis, seed, count and retry constraints. Providers must bound their own I/O, timeouts and secrets; the core retries at most once. The result exposes accepted specs, rejected candidates, pairwise comparisons, errors, evaluations and stage timings. Always check `diversity.ok` before presenting a set as complete.
+`DesignProvider.generate(request): Promise<unknown>` is the provider boundary; use `generateDesigns(brief, {seed, provider})` for another implementation. All candidates are validated. The pipeline returns UX assumptions, rejected candidates, pairwise comparisons, stage timings and evaluations. It requires six accepted designs and at least four structural families, and retries once with explicit constraints. Exports use DTCG-style `$type`/`$value` conventions without claiming full standard conformance.
 
-See [architecture](docs/architecture.md) for the complete data contract and limitations and [ADR](docs/adr-001-stack.md) for stack decisions. The example fixture is exported from `src/core/fixtures.ts`; `examples/employee-admin/` points to it.
-
-## Status
-
-- **Real:** bounded Zod contracts, deterministic prebuilt demo, heuristic duplicate rejection/retry, token contrast, pure exports and focused unit tests.
-- **Simulated:** demo alternatives are curated data, not AI-generated; diversity scores are heuristics.
-- **Pending:** React previews, rendered accessibility and responsive checks, selection UI, local provider/service, persistence, Playwright journeys and screenshots. `npm run dev`, `build`, `dev:server`, and `test:e2e` are integration targets, not claims that those components already exist.
+Read [architecture](docs/architecture.md), [stack ADR](docs/adr-001-stack.md) and [Studio guide](docs/studio.md) for tradeoffs and extension points.

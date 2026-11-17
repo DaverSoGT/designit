@@ -34,11 +34,11 @@ Pair similarity is the sum of matching fingerprint weights: structure .35, navig
 
 ## Export and future boundaries
 
-`specJson`, `tokensJson`, `css`, `manifest`, and `manifestJson` are returned. Tokens use DTCG-style `$type` and `$value`, not a claim of full standards conformance. CSS variables have fixed names and validated values. The manifest records spec/brief IDs, schema version, revision, selected timestamp, metadata and artifact names; it is version-based, not a content hash. Real provider prompts, credentials, persistence, local service, rendering, selection UI and browser evidence belong to later work. Service should bind loopback and never leak credentials to Studio.
+`specJson`, `tokensJson`, `css`, `manifest`, and `manifestJson` are returned. Tokens use DTCG-style `$type` and `$value`, not a claim of full standards conformance. CSS variables have fixed names and validated values. The manifest records spec/brief IDs, schema version, revision, selected timestamp, metadata and artifact names; it is version-based, not a content hash. Studio implements controlled rendering and selection; the optional service implements the versioned OpenAI prompt and bounded credential/network boundary. The service binds loopback and never exposes credentials to Studio. Persistence is intentionally not implemented. `Open preview` renders a validated, size-limited DesignSpec URL in a standalone page for actual viewport inspection; no model HTML, script or stylesheet is executed. Browser results and limitations are recorded in `docs/evaluation.md`.
 
 ## Backlog
 
 - [x] Core contracts, demo, heuristic and export.
-- [ ] Studio and controlled responsive preview.
-- [ ] Optional provider and loopback service with bounded I/O.
-- [ ] End-to-end selection/export, rendered accessibility and screenshot checks.
+- [x] Studio and controlled responsive preview.
+- [x] Optional provider and loopback service with bounded I/O.
+- [x] End-to-end selection/export, rendered accessibility and screenshot checks: see `docs/evaluation.md` for passing functional checks and pending independent verification.

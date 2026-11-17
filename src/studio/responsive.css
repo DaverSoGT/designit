@@ -1,0 +1,20 @@
+/* Controlled density and intermediate-width adaptations. */
+.design-preview[data-density="compact"] .dp-row {
+  padding-block: 8px;
+}
+.design-preview[data-density="spacious"] .dp-row {
+  padding-block: 20px;
+}
+@container (max-width: 900px) {
+  .design-preview[data-family="split-inspector"] .dp-layout,
+  .design-preview[data-family="top-dashboard"] .dp-layout,
+  .design-preview[data-family="search-canvas"] .dp-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "nav nav" "search metrics" "employees form";
+  }
+  .design-preview .dp-table-head,
+  .design-preview .dp-row {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+}
