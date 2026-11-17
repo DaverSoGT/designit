@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Status Flow</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #e6e9e5;
+        color: #17241e;
+        font:
+          15px/1.45 system-ui,
+          sans-serif;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #ffb941;
+        outline-offset: 2px;
+      }
+      .top {
+        background: #152b23;
+        color: #fff;
+        padding: 18px 4%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+      .brand {
+        font-weight: 800;
+        letter-spacing: 0.08em;
+      }
+      .top span {
+        color: #c5d3ca;
+      }
+      .top button,
+      .primary {
+        background: #d8f06a;
+        color: #18251c;
+        border: 0;
+        padding: 11px 16px;
+        font-weight: 750;
+      }
+      .shell {
+        max-width: 1500px;
+        margin: auto;
+        padding: 34px 4%;
+      }
+      .eyebrow {
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        font-size: 12px;
+        font-weight: 750;
+        color: #4c6657;
+      }
+      h1 {
+        font-size: clamp(36px, 4vw, 56px);
+        line-height: 1;
+        margin: 8px 0 12px;
+        letter-spacing: -0.045em;
+      }
+      .intro {
+        display: flex;
+        justify-content: space-between;
+        align-items: end;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+      .intro p {
+        margin: 0;
+        color: #40564a;
+      }
+      .toolbar {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 28px 0 20px;
+      }
+      .toolbar label {
+        display: grid;
+        gap: 5px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .toolbar input,
+      .toolbar select,
+      .form input,
+      .form select {
+        border: 1px solid #a7b4a9;
+        background: #fff;
+        padding: 10px;
+        min-height: 44px;
+      }
+      .toolbar input {
+        width: min(290px, 80vw);
+      }
+      .board {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .lane {
+        background: #d7ded7;
+        border-top: 4px solid #335d46;
+        padding: 16px;
+        min-width: 0;
+      }
+      .lane:nth-child(2) {
+        border-color: #bf7b37;
+      }
+      .lane:nth-child(3) {
+        border-color: #586c9b;
+      }
+      .lane h2 {
+        font-size: 17px;
+        margin: 0;
+      }
+      .lane-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+      }
+      .count {
+        background: #f5f7f3;
+        border-radius: 50%;
+        min-width: 34px;
+        text-align: center;
+        padding: 7px;
+        font-weight: 800;
+      }
+      .person {
+        background: #f9faf6;
+        border: 1px solid #bac8bc;
+        padding: 16px;
+        margin-bottom: 10px;
+      }
+      .person h3 {
+        font-size: 16px;
+        margin: 0;
+      }
+      .person p {
+        color: #41574a;
+        margin: 3px 0 12px;
+      }
+      .meta {
+        font-size: 12px;
+        color: #50675a;
+      }
+      .person label {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        margin-top: 14px;
+      }
+      .person select {
+        width: 100%;
+        padding: 8px;
+        border: 1px solid #9cac9f;
+        background: white;
+        margin-top: 5px;
+      }
+      .empty {
+        color: #43594c;
+        padding: 12px 0;
+      }
+      .form {
+        background: #f6f8f2;
+        border-left: 4px solid #335d46;
+        padding: 18px;
+        margin: 20px 0;
+      }
+      .form form {
+        display: flex;
+        gap: 10px;
+        align-items: end;
+        flex-wrap: wrap;
+      }
+      .form label {
+        display: grid;
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .form button {
+        min-height: 44px;
+      }
+      .notice {
+        min-height: 1.5em;
+        font-weight: 650;
+        color: #294d38;
+      }
+      a {
+        color: inherit;
+      }
+      @media (max-width: 700px) {
+        .shell {
+          padding: 28px 18px;
+        }
+        .board {
+          grid-template-columns: 1fr;
+        }
+        .top {
+          padding: 15px 18px;
+        }
+        .lane {
+          padding: 14px;
+        }
+        .intro {
+          align-items: start;
+        }
+        .toolbar label,
+        .toolbar input,
+        .toolbar select {
+          width: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          scroll-behavior: auto !important;
+        }
+      }
+      .move-actions {
+        margin-top: 14px;
+      }
+      .move-actions > div {
+        display: flex;
+        gap: 8px;
+        margin-top: 6px;
+        flex-wrap: wrap;
+      }
+      .move-actions button {
+        min-height: 40px;
+        flex: 1;
+        background: #edf2e9;
+        color: #294d38;
+        border: 1px solid #9cac9f;
+        padding: 7px 10px;
+        font-size: 12px;
+        font-weight: 650;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">◼ PEOPLE / STATUS FLOW</div>
+      <span>Workspace &nbsp; / &nbsp; Employee states</span
+      ><button
+        type="button"
+        id="add-toggle"
+        aria-expanded="false"
+        aria-controls="add-panel"
+      >
+        + Add person
+      </button>
+    </header>
+    <main class="shell">
+      <div class="intro">
+        <div>
+          <div class="eyebrow">People workspace / 01</div>
+          <h1>Employee-state board</h1>
+          <p>
+            Fictional demo data · Organize people by their current employment
+            state.
+          </p>
+        </div>
+        <strong id="total"></strong>
+      </div>
+      <section class="form" id="add-panel" hidden>
+        <h2>Add a person</h2>
+        <form id="add-form">
+          <label>Name<input name="name" required /></label
+          ><label
+            >Team<select name="team">
+              <option>Operations</option>
+              <option>Design</option>
+              <option>Engineering</option>
+              <option>Sales</option>
+            </select></label
+          ><label>Role<input name="role" required /></label
+          ><label>Location<input name="location" required /></label
+          ><label>Joined<input name="joined" type="date" required /></label
+          ><label
+            >Status<select name="status">
+              <option>Active</option>
+              <option>On leave</option>
+              <option>Onboarding</option>
+            </select></label
+          ><button class="primary">Add person</button>
+        </form>
+      </section>
+      <div class="toolbar">
+        <label
+          >Search people<input
+            id="search"
+            type="search"
+            placeholder="Name, role or location" /></label
+        ><label
+          >Team<select id="team">
+            <option>All teams</option>
+            <option>Engineering</option>
+            <option>Operations</option>
+            <option>Design</option>
+            <option>Sales</option>
+          </select></label
+        >
+      </div>
+      <p class="notice" id="notice" role="status"></p>
+      <div class="board" id="board" aria-label="Employees by status"></div>
+    </main>
+    <script>
+      const people = [
+        [
+          "Avery Stone",
+          "Operations",
+          "Active",
+          "People Operations Lead",
+          "Lisbon",
+          "2024-02-12",
+        ],
+        [
+          "Morgan Vale",
+          "Design",
+          "On leave",
+          "Product Designer",
+          "Berlin",
+          "2023-09-04",
+        ],
+        [
+          "Riley Chen",
+          "Engineering",
+          "Active",
+          "Staff Engineer",
+          "Remote",
+          "2022-05-16",
+        ],
+        [
+          "Jordan Ellis",
+          "Engineering",
+          "Active",
+          "Frontend Engineer",
+          "London",
+          "2024-06-03",
+        ],
+        [
+          "Taylor Brooks",
+          "Operations",
+          "Onboarding",
+          "People Coordinator",
+          "Lisbon",
+          "2026-11-02",
+        ],
+        [
+          "Casey Reed",
+          "Sales",
+          "Active",
+          "Account Lead",
+          "Madrid",
+          "2023-03-20",
+        ],
+        [
+          "Quinn Harper",
+          "Design",
+          "Active",
+          "Design Researcher",
+          "Berlin",
+          "2024-01-08",
+        ],
+        [
+          "Skyler Lane",
+          "Sales",
+          "On leave",
+          "Account Executive",
+          "Madrid",
+          "2025-04-14",
+        ],
+        [
+          "Drew Parker",
+          "Engineering",
+          "Onboarding",
+          "Platform Engineer",
+          "Remote",
+          "2026-11-09",
+        ],
+        [
+          "Jamie Rowan",
+          "Operations",
+          "Active",
+          "Workplace Specialist",
+          "Lisbon",
+          "2025-07-07",
+        ],
+        [
+          "Alex Rivera",
+          "Engineering",
+          "Active",
+          "Developer Advocate",
+          "London",
+          "2024-10-21",
+        ],
+        [
+          "Robin Hayes",
+          "Engineering",
+          "Active",
+          "QA Engineer",
+          "Remote",
+          "2025-02-10",
+        ],
+      ].map(([name, team, status, role, location, joined]) => ({
+        name,
+        team,
+        status,
+        role,
+        location,
+        joined,
+        email: name.split(" ")[0].toLowerCase() + "@example.test",
+      }));
+      const statuses = ["Active", "On leave", "Onboarding"],
+        board = document.querySelector("#board"),
+        search = document.querySelector("#search"),
+        team = document.querySelector("#team"),
+        notice = document.querySelector("#notice");
+      const escapeHTML = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      function render() {
+        const q = search.value.toLowerCase().trim();
+        const visible = people.filter(
+          (p) =>
+            (team.value === "All teams" || p.team === team.value) &&
+            Object.values(p).some((v) => v.toLowerCase().includes(q)),
+        );
+        document.querySelector("#total").textContent =
+          `${people.length} people · ${visible.length} shown`;
+        board.innerHTML = statuses
+          .map((status) => {
+            const members = visible.filter((p) => p.status === status);
+            return `<section class="lane"><div class="lane-head"><h2>${status}</h2><span class="count" aria-label="${members.length} shown">${members.length}</span></div>${
+              members.length
+                ? members
+                    .map(
+                      (p) =>
+                        `<article class="person"><h3>${escapeHTML(p.name)}</h3><p>${escapeHTML(p.role)}</p><div class="meta">${escapeHTML(p.team)} · ${escapeHTML(p.location)}<br>${escapeHTML(p.email)} · Joined ${escapeHTML(p.joined)}</div><div class="move-actions" role="group" aria-label="Move ${escapeHTML(p.name)} to status"><span class="meta">Move to</span><div>${statuses
+                          .filter((s) => s !== p.status)
+                          .map(
+                            (s) =>
+                              `<button type="button" data-index="${people.indexOf(p)}" data-status="${s}" aria-label="Move ${escapeHTML(p.name)} to ${s}">${s}</button>`,
+                          )
+                          .join("")}</div></div></article>`,
+                    )
+                    .join("")
+                : '<p class="empty">No people in this lane match the filters.</p>'
+            }</section>`;
+          })
+          .join("");
+      }
+      board.addEventListener("click", (e) => {
+        const button = e.target.closest("button[data-status]");
+        if (!button) return;
+        const index = button.dataset.index;
+        const p = people[index];
+        p.status = button.dataset.status;
+        render();
+        notice.textContent = `${p.name} moved to ${p.status}.`;
+        board.querySelector(`button[data-index="${index}"]`)?.focus();
+      });
+      search.addEventListener("input", render);
+      team.addEventListener("change", render);
+      document.querySelector("#add-toggle").onclick = (e) => {
+        const panel = document.querySelector("#add-panel");
+        panel.hidden = !panel.hidden;
+        e.currentTarget.setAttribute("aria-expanded", !panel.hidden);
+        if (!panel.hidden) panel.querySelector("input").focus();
+      };
+      document.querySelector("#add-form").onsubmit = (e) => {
+        e.preventDefault();
+        const p = Object.fromEntries(new FormData(e.target));
+        p.email = p.name.trim().split(/\s+/)[0].toLowerCase() + "@example.test";
+        people.push(p);
+        e.target.reset();
+        document.querySelector("#add-panel").hidden = true;
+        document
+          .querySelector("#add-toggle")
+          .setAttribute("aria-expanded", "false");
+        search.value = "";
+        team.value = "All teams";
+        render();
+        notice.textContent = `${p.name} added to ${p.status}.`;
+        document.querySelector("#add-toggle").focus();
+      };
+      render();
+    </script>
+  </body>
+</html>
