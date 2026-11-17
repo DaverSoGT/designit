@@ -247,6 +247,14 @@
       .cohort[aria-pressed="true"] .column {
         background: #5840a6;
       }
+      .cohort .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
       .cohort strong {
         color: #242749;
       }
@@ -731,7 +739,7 @@
         $("#cohorts").innerHTML = years
           .map((y) => {
             const n = people.filter((p) => p.joined.startsWith(y)).length;
-            return `<button class="cohort" data-year="${y}" aria-label="Joined ${y}: ${n} people" aria-pressed="${year === y}"><strong>${n}</strong><span class="column" style="height:${(n / max) * 65}px"></span><span>${y}</span></button>`;
+            return `<button class="cohort" data-year="${y}" aria-pressed="${year === y}"><strong>${n}<span class="sr-only">${n === 1 ? " person joined in " : " people joined in "}</span></strong><span class="column" style="height:${(n / max) * 65}px"></span><span>${y}</span></button>`;
           })
           .join("");
         $("#result").textContent =

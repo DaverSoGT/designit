@@ -17,7 +17,9 @@ it("renders whole-team chart counts, cohorts and shared exploration controls", a
   const html = renderToStaticMarkup(<Harness spec={spec} />);
   expect(html).toContain("Team distribution");
   expect(html).toContain("8 Active, 2 On leave, 2 Onboarding");
-  expect(html).toContain("Joined 2026: 2 people");
+  expect(html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ")).toContain(
+    "2 people joined in 2026",
+  );
   expect(html).toContain("scheduled onboarding");
   expect(html).toContain("Clear filters");
   expect(html).toContain("Avery Stone");

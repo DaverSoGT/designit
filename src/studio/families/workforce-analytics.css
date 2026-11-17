@@ -1,3 +1,11 @@
+.pf-analytics .analytics-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .pf-analytics {
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);

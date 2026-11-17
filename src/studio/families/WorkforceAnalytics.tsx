@@ -176,13 +176,19 @@ export function WorkforceAnalytics({ people }: FamilyProps) {
                   type="button"
                   className="analytics-cohort"
                   key={year}
-                  aria-label={`Joined ${year}: ${count} people`}
                   aria-pressed={people.year === year}
                   onClick={() =>
                     people.setYear(people.year === year ? "" : year)
                   }
                 >
-                  <strong>{count}</strong>
+                  <strong>
+                    {count}
+                    <span className="analytics-sr-only">
+                      {count === 1
+                        ? " person joined in "
+                        : " people joined in "}
+                    </span>
+                  </strong>
                   <i
                     aria-hidden="true"
                     style={{ height: `${(count / maxCohort) * 65}px` }}

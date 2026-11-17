@@ -68,7 +68,7 @@ try {
           fullPage: true,
         });
         const accessibility = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
           .analyze();
         assert.deepEqual(
           accessibility.violations.map((v) => ({
@@ -117,11 +117,9 @@ try {
             await page.locator("#notice").textContent(),
             /Avery Stone moved to On leave/,
           );
-          const lane = page
-            .locator(".lane")
-            .filter({
-              has: page.getByRole("heading", { name: "On leave", exact: true }),
-            });
+          const lane = page.locator(".lane").filter({
+            has: page.getByRole("heading", { name: "On leave", exact: true }),
+          });
           assert.equal(await lane.locator(".person").count(), 3);
           record.checks.push("keyboard status move and updated lane count");
         }
@@ -134,7 +132,10 @@ try {
             .getByRole("button", { name: "Clear filters", exact: true })
             .click();
           await page
-            .getByRole("button", { name: "Joined 2024: 4 people", exact: true })
+            .getByRole("button", {
+              name: "4 people joined in 2024",
+              exact: true,
+            })
             .click();
           assert.equal(await cards.count(), 4);
           await page
