@@ -11,6 +11,19 @@ The conversation workspace imports and reviews a complete local adaptive bundle.
 
 Inputs are limited to 1 MiB UTF-8 before parsing; file sizes and streamed fetches are bounded. Example links use strict local slugs only, reject redirects, and resolve to `/design/generated/<slug>/bundle.json`. Context draft and accepted preview remain separate. The two [fictional examples](../design/generated/README.md) are agent-authored data, not a live API benchmark or UX proof. JSON Schema omits some cross-reference and semantic refinements: runtime validation remains mandatory. Geometry uniqueness does not establish creativity or quality.
 
+## Production examples and preview isolation
+
+The Vite build emits only the two authored files from `design/generated/shared-workshop/bundle.json` and `design/generated/reading-archive/bundle.json` to their canonical JSON paths. The originals remain the single sources of truth. Workspace chrome styles are structurally scoped outside the selected model preview; the preview retains its validated tokens and renderer styles.
+
+The focused production regression uses its own loopback preview on port 5189 and tests both JSON responses and workspace cards plus the model-control CSS boundary. In a fresh checkout where the named output directories do not exist, run:
+
+```sh
+./node_modules/.bin/vite build --configLoader runner --outDir evaluations/adaptive-engine-fixes/production-preview-css/green-final
+ADAPTIVE_FIX_BUILD=green ./node_modules/.bin/playwright test --config=evaluations/adaptive-engine-fixes/production-preview-css/playwright.config.ts --workers=1 --reporter=line --output=evaluations/adaptive-engine-fixes/production-preview-css/rerun-results
+```
+
+Do not reuse an existing build or report directory: choose a fresh snapshot, since builds and test runners can replace their output. The configured port must be free. These checks do not certify accessibility or resolve the previously observed eleven-consecutive-download limitation.
+
 ## Programmatic quick path
 
 1. A conversation agent supplies `AdaptiveContext` as structured data, not a chat transcript or inferred repository scan. Use empty strings or arrays for unknown context and an empty `providedContent` array when none is available.

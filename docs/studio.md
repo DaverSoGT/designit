@@ -6,6 +6,8 @@ Run `npm run dev` and open http://127.0.0.1:5173. In Demo mode, choose **Load ex
 
 Choose **Conversation workspace** or open `/?workspace=adaptive`. Draft project context, resolve the questions, download the request pack, ask your conversation agent for a nine-direction bundle, and import the result for review. No host model call or API key occurs in Studio. The accepted brief is separate from the editable draft; a rejected import preserves the previous selection. Full bundle export round-trips; the selected proposal and brief export is a distinct handoff. See the [adaptive guide](adaptive-engine.md) for the 1 MiB limit, schema, manual guidance and examples. Preview forms do not submit or save data.
 
+The production build includes the two authored example bundles at the same validated paths used during development. Workspace controls are scoped separately from the selected preview's token-driven controls. For the focused built-preview and CSS regression commands, see [production examples and preview isolation](adaptive-engine.md#production-examples-and-preview-isolation).
+
 ## Explore six different ways of working
 
 | Direction        | Primary interaction and tradeoff                                                                                                |
