@@ -1,8 +1,17 @@
 # Adaptive foundation: validate a conversation-authored bundle
 
-This additive contract and renderer support a future local import. The renderer has focused fixture-based browser checks, but is not integrated with Studio. This work does not generate proposals or establish accessibility or usability compliance. Legacy v1 APIs and examples remain unchanged.
+The conversation workspace imports and reviews a complete local adaptive bundle. It does not call a conversation model or establish accessibility or usability compliance. Legacy v1 APIs and six-direction examples remain separate.
 
-## Quick path
+## Conversation workspace quick path
+
+1. Open `/?workspace=adaptive`, edit the empty context JSON and select **Review context**. Resolve each missing question; invalid or incomplete drafts cannot produce a ready request.
+2. Download the `adaptive-conversation-request` version `1.0` pack and give it to your conversation agent. It embeds curated `adaptive-manual-1` guidance, supported primitives and the bundle JSON Schema; the agent should also read `docs/ui-ux-manual.md` when available. The request is input, not generated output. No separate API key is needed.
+3. Ask the agent to author a full version `2.0` bundle using the supplied client facts and to ask about missing critical facts. Import it by paste or file. The workspace validates the whole artifact, all palette pairs and unique structural profiles before replacing the accepted preview. A rejection preserves the previous bundle and selection.
+4. Compare six focused and three exploratory cards and inspect their rationales and manual decisions. The selected preview is local only. Export the full bundle for round-trip import, or export `adaptive-proposal-handoff` version `1.0` containing the selected proposal and brief; the handoff is not a full bundle. Use it for agent-assisted implementation only with human permission; nothing modifies another repository automatically.
+
+Inputs are limited to 1 MiB UTF-8 before parsing; file sizes and streamed fetches are bounded. Example links use strict local slugs only, reject redirects, and resolve to `/design/generated/<slug>/bundle.json`. Context draft and accepted preview remain separate. The two [fictional examples](../design/generated/README.md) are agent-authored data, not a live API benchmark or UX proof. JSON Schema omits some cross-reference and semantic refinements: runtime validation remains mandatory. Geometry uniqueness does not establish creativity or quality.
+
+## Programmatic quick path
 
 1. A conversation agent supplies `AdaptiveContext` as structured data, not a chat transcript or inferred repository scan. Use empty strings or arrays for unknown context and an empty `providedContent` array when none is available.
 2. Call `buildAdaptiveBrief(context)`. It parses strict bounded input and returns `{ brief, issues }`; each issue has a `field` and an actionable `question`. Resolve issues with the user and rebuild before authoring proposals. The brief remains editable and preserves requests and needs separately. Invalid input throws a Zod error.
@@ -23,7 +32,7 @@ if (result.success) consumeValidatedBundle(result.data);
 
 ## Local renderer API
 
-Import `AdaptivePreview` from `src/studio/AdaptivePreview.tsx` and render `<AdaptivePreview brief={brief} spec={spec} />`. Supply only the brief and one of its proposals from the successful result of `validateAdaptiveBundle`; the component does not validate the bundle itself. `adaptiveAppearanceIssues(tokens)` in `src/studio/adaptive-rendering.ts` returns `{ pair, ratio }[]` for text/background and accent/background ratios below 4.5 without changing tokens; the preview refuses these pairs. This check is not accessibility certification. Studio integration remains future work.
+Import `AdaptivePreview` from `src/studio/AdaptivePreview.tsx` and render `<AdaptivePreview brief={brief} spec={spec} />`. Supply only the brief and one of its proposals from the successful result of `validateAdaptiveBundle`; the component does not validate the bundle itself. `adaptiveAppearanceIssues(tokens)` in `src/studio/adaptive-rendering.ts` returns `{ pair, ratio }[]` for text/background and accent/background ratios below 4.5 without changing tokens; the preview refuses these pairs. This check is not accessibility certification.
 
 | Field                                                   | Observable effect                                                                                                 |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -34,7 +43,7 @@ Import `AdaptivePreview` from `src/studio/AdaptivePreview.tsx` and render `<Adap
 | `decisions`                                             | Section-local expandable rationale and rule identifier.                                                           |
 | `action`                                                | Local focus on the referenced section.                                                                            |
 
-The local harness at `/tests/fixtures/adaptive-preview.html` uses deterministic validated test fixtures, not model-generated proposals. Focused Chromium tests exercise representative geometry, 700px breakpoint order, resize focus, two instances, controls, 200% root text sizing, overflow, and axe critical/serious results; they are not cross-browser, assistive-technology, usability, or WCAG conformance evidence. Section content other than sourced metrics has no per-record provenance in the schema; its origin cannot be inferred. Inputs are local only. There is no search, filtering, persistence, or backend. Responsive selection uses viewport width and initially renders desktop order until the client effect runs; the host must validate the bundle and appearance before importing state. Studio and nine-proposal import remain T4 work.
+The local harness at `/tests/fixtures/adaptive-preview.html` uses deterministic validated test fixtures, not model-generated proposals. Focused Chromium tests exercise representative geometry, 700px breakpoint order, resize focus, two instances, controls, 200% root text sizing, overflow, and axe critical/serious results; they are not cross-browser, assistive-technology, usability, or WCAG conformance evidence. Section content other than sourced metrics has no per-record provenance in the schema; its origin cannot be inferred. Inputs are local only. There is no search, filtering, persistence, or backend. Responsive selection uses viewport width and initially renders desktop order until the client effect runs; the host must validate the bundle and appearance before importing state. The workspace uses these same renderer and validation boundaries.
 
 ## Contract and rendering obligations
 

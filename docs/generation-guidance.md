@@ -2,6 +2,10 @@
 
 The real OpenAI provider sends a compact, versioned selection of [manual](ui-ux-manual.md) criteria in its system prompt. The model is instructed to choose criteria for the supplied brief and plan meaningful differences within the existing engine; this is guidance, not a usability assessment.
 
+## Separate conversation workflow
+
+The adaptive request pack embeds the independently versioned `adaptive-manual-1` catalog from `src/core/adaptive-guidance.json`, supported primitives and runtime JSON Schema. A user supplies it to their conversation agent; Studio does not call that agent. The six-direction provider prompt below is unchanged. See [adaptive workflow](adaptive-engine.md).
+
 ## What reaches the model
 
 `server/prompts/v1/generation.json` is the local catalog and identifies the manual headings behind its criteria. The provider sends it alongside the existing DesignSpec JSON Schema and the unchanged serialized generation request, including retry constraints. It does not read the full manual at runtime, browse external sources, classify tasks by keywords, or make an additional model call. The demo and custom providers do not receive this provider-specific prompt.

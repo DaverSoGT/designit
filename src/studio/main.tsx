@@ -1,12 +1,20 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { AdaptiveWorkspace } from "./AdaptiveWorkspace";
 import { StandalonePreview } from "./StandalonePreview";
 import "./styles.css";
 import "./preview.css";
 import "./responsive.css";
 import "./standalone.css";
 
-const standalone = new URLSearchParams(window.location.search).has("design");
+const params = new URLSearchParams(window.location.search);
+const standalone = params.has("design");
 createRoot(document.getElementById("root")!).render(
-  standalone ? <StandalonePreview search={window.location.search} /> : <App />,
+  standalone ? (
+    <StandalonePreview search={window.location.search} />
+  ) : params.get("workspace") === "adaptive" ? (
+    <AdaptiveWorkspace />
+  ) : (
+    <App />
+  ),
 );

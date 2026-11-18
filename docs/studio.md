@@ -2,16 +2,20 @@
 
 Run `npm run dev` and open http://127.0.0.1:5173. In Demo mode, choose **Load example**, optionally edit the JSON brief and seed, then choose **Generate six proposals**. Demo runs entirely in the browser without a service or credentials. Six curated design directions rotate deterministically by seed; this is not a claim of novel AI creativity.
 
+## Adaptive conversation workspace
+
+Choose **Conversation workspace** or open `/?workspace=adaptive`. Draft project context, resolve the questions, download the request pack, ask your conversation agent for a nine-direction bundle, and import the result for review. No host model call or API key occurs in Studio. The accepted brief is separate from the editable draft; a rejected import preserves the previous selection. Full bundle export round-trips; the selected proposal and brief export is a distinct handoff. See the [adaptive guide](adaptive-engine.md) for the 1 MiB limit, schema, manual guidance and examples. Preview forms do not submit or save data.
+
 ## Explore six different ways of working
 
-| Direction | Primary interaction and tradeoff |
-| --- | --- |
-| Night Shift | Dense dark operational roster with selection and a compact rail; prioritizes repeated scanning over spacious reading. |
-| The People Edit | Paper, serif hierarchy, meaningful large figures and a numbered roster; interpretation comes before record density. |
-| People Atlas | Team-grouped profiles with initials portraits, roles and contact details; person recognition replaces table-first comparison. |
-| Status Flow | Active, On leave and Onboarding lanes with explicit keyboard-activatable moves; long lanes require scrolling. |
-| Workforce Signal | Team, status and joined-year charts filter the roster; counts describe fictional records, not growth or performance. |
-| Record Room | Selectable list and contextual person/status editor; mobile deliberately switches between list and detail with **All records**. |
+| Direction        | Primary interaction and tradeoff                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Night Shift      | Dense dark operational roster with selection and a compact rail; prioritizes repeated scanning over spacious reading.           |
+| The People Edit  | Paper, serif hierarchy, meaningful large figures and a numbered roster; interpretation comes before record density.             |
+| People Atlas     | Team-grouped profiles with initials portraits, roles and contact details; person recognition replaces table-first comparison.   |
+| Status Flow      | Active, On leave and Onboarding lanes with explicit keyboard-activatable moves; long lanes require scrolling.                   |
+| Workforce Signal | Team, status and joined-year charts filter the roster; counts describe fictional records, not growth or performance.            |
+| Record Room      | Selectable list and contextual person/status editor; mobile deliberately switches between list and detail with **All records**. |
 
 Every new preview starts with twelve fictional people, four teams and five locations. Initial employment states are eight Active, two On leave and two Onboarding. Search includes name, email, role, team, location, status and joined date. Filters and charts operate on the same per-preview state. All figures update from records; no decorative growth metrics are supplied.
 

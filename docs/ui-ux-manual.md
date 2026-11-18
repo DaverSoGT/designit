@@ -2,7 +2,7 @@
 
 Use this guide to develop and review task-focused interface directions, informed by references rather than copied from them.
 It is advisory repository guidance for people and agents. The real provider includes a compact, versioned selection of criteria derived from this manual in its prompt; it does **not** read or inject the full manual at runtime. See [generation guidance](generation-guidance.md) for the integration and its limits.
-The current engine remains bounded to six controlled compositions; this manual does not add renderer families or promise arbitrary generated interfaces.
+Legacy v1 remains bounded to six controlled compositions. The separate adaptive workflow accepts nine proposals composed from bounded stack, split and grid primitives; neither workflow promises arbitrary generated interfaces.
 See the [Studio guide](studio.md) for what the existing previews actually do.
 
 ## Quick path
@@ -140,7 +140,7 @@ Verification needed / evidence available:
 3. Propose directions with distinct hierarchy, composition and interaction where useful; explain why each serves the task.
 4. Map realistic content, core actions, states, narrow layouts and keyboard behavior. Flag unsupported capabilities.
 5. Review against the checklist and distinguish observed checks from recommendations or assumptions.
-6. Work within the existing contracts and six bounded compositions; changes beyond the current curated prompt integration require separate authorization.
+6. Work within the applicable contract: six controlled legacy v1 compositions or the adaptive contract's bounded primitives and nine-proposal bundle. Neither permits arbitrary layout.
 
 ## Acceptance checklist
 

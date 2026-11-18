@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { fixture } from "../fixtures/adaptive-cases";
+import workshop from "../../design/generated/shared-workshop/bundle.json";
+import archive from "../../design/generated/reading-archive/bundle.json";
+import {
+  importAdaptiveBundle,
+  compositionProfile,
+  generatedBundlePath,
+  MAX_BUNDLE_BYTES,
+} from "../../src/studio/adaptive-import";
+
+function validBundle() {
+  const { brief, spec } = fixture();
+  return {
+    schemaVersion: "2.0",
+    brief,
+    proposals: Array.from({ length: 9 }, (_, i) => ({
+      ...structuredClone(spec),
+      id: `proposal-${i}`,
+      track: (i < 6 ? "focused" : "exploratory") as "focused" | "exploratory",
+      ...(i >= 6 ? { tradeoff: "May slow scanning" } : {}),
+      primaryFocus: spec.sections[i % spec.sections.length]!.id,
+      composition: { ...spec.composition, columns: i < 5 ? 3 : 4 },
+    })),
+  };
+}
+
+describe("untrusted bundle import", () => {
+  it("accepts the two authored project artifacts", () => {
+    for (const bundle of [workshop, archive]) {
+      const accepted = importAdaptiveBundle(JSON.stringify(bundle));
+      expect(
+        accepted.proposals.filter((spec) => spec.track === "focused"),
+      ).toHaveLength(6);
+      expect(
+        accepted.proposals.filter((spec) => spec.track === "exploratory"),
+      ).toHaveLength(3);
+    }
+  });
+  it("accepts nine distinct profiles and rejects recolored duplicates", () => {
+    const bundle = validBundle();
+    expect(importAdaptiveBundle(JSON.stringify(bundle)).proposals).toHaveLength(
+      9,
+    );
+    const copy = structuredClone(bundle.proposals[0]!);
+    copy.id = bundle.proposals[1]!.id;
+    copy.composition.tokens.accent = "#0000aa";
+    bundle.proposals[1] = copy;
+    expect(() => importAdaptiveBundle(JSON.stringify(bundle))).toThrow(
+      /duplicate/i,
+    );
+  });
+  it("normalizes identifiers while retaining geometry", () => {
+    const spec = validBundle().proposals[0]!;
+    const renamed = structuredClone(spec);
+    renamed.sections.forEach((s, i) => {
+      s.id = `renamed-${i}`;
+    });
+    renamed.order = spec.order.map(
+      (id) => renamed.sections[spec.sections.findIndex((s) => s.id === id)]!.id,
+    );
+    renamed.responsive.narrowOrder = spec.responsive.narrowOrder.map(
+      (id) => renamed.sections[spec.sections.findIndex((s) => s.id === id)]!.id,
+    );
+    renamed.primaryFocus =
+      renamed.sections[
+        spec.sections.findIndex((s) => s.id === spec.primaryFocus)
+      ]!.id;
+    expect(compositionProfile(renamed as typeof spec)).toEqual(
+      compositionProfile(spec as typeof spec),
+    );
+  });
+  it("rejects palette failures and UTF-8 oversized input", () => {
+    const bundle = validBundle();
+    bundle.proposals[8]!.composition.tokens.accent = "#ffffff";
+    expect(() => importAdaptiveBundle(JSON.stringify(bundle))).toThrow(
+      /contrast/i,
+    );
+    expect(() =>
+      importAdaptiveBundle("é".repeat(MAX_BUNDLE_BYTES / 2 + 1)),
+    ).toThrow(/size/i);
+  });
+  it("rejects malformed, incomplete, and incorrect track counts", () => {
+    const bundle = validBundle();
+    expect(() => importAdaptiveBundle("{")).toThrow(/JSON/);
+    expect(() =>
+      importAdaptiveBundle(
+        JSON.stringify({ ...bundle, proposals: bundle.proposals.slice(0, 8) }),
+      ),
+    ).toThrow(/Invalid bundle/);
+    bundle.proposals[8]!.track = "focused";
+    expect(() => importAdaptiveBundle(JSON.stringify(bundle))).toThrow(
+      /six focused/i,
+    );
+    bundle.proposals[8]!.track = "exploratory";
+    bundle.brief.context.audience = [];
+    expect(() => importAdaptiveBundle(JSON.stringify(bundle))).toThrow(
+      /Who will use it/,
+    );
+  });
+  it("derives paths from strict slugs only", () => {
+    expect(generatedBundlePath("reading-archive")).toBe(
+      "/design/generated/reading-archive/bundle.json",
+    );
+    for (const invalid of ["../secret", "https://example.org", "a/b", "A", ""])
+      expect(generatedBundlePath(invalid)).toBeNull();
+  });
+});

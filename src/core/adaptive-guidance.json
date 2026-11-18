@@ -1,0 +1,32 @@
+{
+  "version": "adaptive-manual-1",
+  "source": "docs/ui-ux-manual.md",
+  "instructions": [
+    "Read the full manual when available. Use the supplied client context and ask about missing critical facts instead of inventing them.",
+    "Author six focused directions that support the user's tasks, and three exploratory directions that take justified composition, hierarchy or typography risks. Explain the tradeoffs and obey the same manual and accessibility constraints.",
+    "Return a complete schemaVersion 2.0 bundle for review. Illustrative data must be marked; do not invent metrics, client claims or backend capabilities.",
+    "The JSON Schema describes shape; runtime validation additionally checks cross-references, readiness, counts, contrast and distinct composition. Distinct geometry does not prove design quality."
+  ],
+  "principles": {
+    "task-priority": "Place the current task and useful action ahead of decoration.",
+    "truthful-content": "Use supplied facts, identify illustrative content, and do not fabricate evidence.",
+    "hierarchy": "Group related information and reserve strongest emphasis for the primary job.",
+    "adaptive-order": "Reorganize for narrow screens while retaining meaningful reading and keyboard order.",
+    "accessible-interaction": "Use clear labels, visible focus, adequate contrast and keyboard-accessible actions; automated checks are not certification."
+  },
+  "supportedPrimitives": {
+    "sections": ["narrative", "collection", "detail", "form", "metrics"],
+    "layout": ["stack", "split", "grid"],
+    "composition": [
+      "columns",
+      "ratio",
+      "strategy",
+      "density",
+      "typography",
+      "tokens"
+    ],
+    "sectionPresentation": ["span", "alignment", "emphasis", "primaryFocus"],
+    "responsive": ["breakpoint", "narrowOrder"],
+    "limitations": "Actions only focus sections; forms are local previews. No arbitrary HTML, CSS, assets, free layout, search or backend behavior."
+  }
+}

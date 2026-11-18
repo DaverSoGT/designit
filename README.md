@@ -2,7 +2,11 @@
 
 A local-first Studio for exploring six employee-workspace design directions, comparing their structural decisions, choosing one, and exporting reusable design data. The deterministic demo runs without credentials or a backend. The engine has no React dependency.
 
-## Start here
+## Conversation-first adaptive workspace
+
+Open [the adaptive workspace](http://127.0.0.1:5173/?workspace=adaptive) after starting Studio. Enter your own project context, review its missing questions, and download a request for your conversation agent. Bring back its complete nine-direction JSON bundle to review and export. The workspace does not call the conversation model or require an API key. Try the fictional [shared workshop](http://127.0.0.1:5173/?workspace=adaptive&bundle=shared-workshop) and [reading archive](http://127.0.0.1:5173/?workspace=adaptive&bundle=reading-archive) artifacts. See the [adaptive guide](docs/adaptive-engine.md) for format, limits and review boundaries.
+
+## Start here: legacy six-direction Studio
 
 Use **Node.js 24 LTS** and npm (the available equivalent to the suggested pnpm setup).
 

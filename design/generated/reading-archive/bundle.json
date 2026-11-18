@@ -1,0 +1,596 @@
+{
+  "schemaVersion": "2.0",
+  "brief": {
+    "schemaVersion": "2.0",
+    "context": {
+      "id": "reading-archive",
+      "projectName": "Reading archive",
+      "description": "Fictional reading archive for discovering essays and understanding their context.",
+      "clientRequests": ["Present writing with authors and subjects"],
+      "projectNeeds": [
+        "Make a small catalog legible without implying live search"
+      ],
+      "audience": ["Readers exploring an editorial collection"],
+      "tasks": [
+        "Browse essays",
+        "Understand a subject",
+        "Choose a piece to read"
+      ],
+      "entities": ["Essay", "Author", "Subject"],
+      "views": ["Catalog", "Essay context"],
+      "constraints": [
+        "Keyboard-accessible local prototype",
+        "No live search or publishing backend"
+      ],
+      "successGoals": ["Readers can compare illustrative essay descriptions"],
+      "providedContent": [
+        {
+          "text": "Essay titles, authors and descriptions are illustrative.",
+          "provenance": "illustrative"
+        }
+      ]
+    }
+  },
+  "proposals": [
+    {
+      "schemaVersion": "2.0",
+      "id": "catalog-first",
+      "briefId": "reading-archive",
+      "track": "focused",
+      "name": "Catalog first",
+      "rationale": "Begin with the pieces and their authors for quick browsing.",
+      "sections": [
+        {
+          "id": "catalog",
+          "kind": "collection",
+          "title": "Illustrative essays",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "title": "A map of rain — Mira Vale",
+              "summary": "An illustrative essay about weather and place."
+            },
+            {
+              "title": "The quiet shelf — Sol Chen",
+              "summary": "An illustrative essay about collecting."
+            }
+          ]
+        },
+        {
+          "id": "context",
+          "kind": "narrative",
+          "title": "About this collection",
+          "body": "These fictional entries demonstrate an archive; no articles are opened here.",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary"
+        }
+      ],
+      "order": ["catalog", "context"],
+      "primaryFocus": "catalog",
+      "composition": {
+        "layout": "stack",
+        "columns": 1,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f8f2e8",
+          "text": "#29251e",
+          "accent": "#753018"
+        }
+      },
+      "responsive": {
+        "breakpoint": 700,
+        "narrowOrder": ["catalog", "context"]
+      },
+      "decisions": [
+        {
+          "sectionId": "catalog",
+          "ruleId": "task-priority",
+          "rationale": "Put the reading choices first."
+        },
+        {
+          "sectionId": "context",
+          "ruleId": "truthful-content",
+          "rationale": "Identify the fictional entries and prototype boundary."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "catalog-with-context",
+      "briefId": "reading-archive",
+      "track": "focused",
+      "name": "Catalog with context",
+      "rationale": "Pair the catalog with an editorial note about its scope.",
+      "sections": [
+        {
+          "id": "catalog",
+          "kind": "collection",
+          "title": "Selected writing",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "title": "A map of rain — Mira Vale",
+              "summary": "Weather and place, illustrative."
+            },
+            {
+              "title": "The quiet shelf — Sol Chen",
+              "summary": "Collecting, illustrative."
+            }
+          ]
+        },
+        {
+          "id": "note",
+          "kind": "narrative",
+          "title": "Reading note",
+          "body": "Titles and authors are fictional examples for this local preview.",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary"
+        }
+      ],
+      "order": ["catalog", "note"],
+      "primaryFocus": "catalog",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "leading",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f8f2e8",
+          "text": "#29251e",
+          "accent": "#753018"
+        }
+      },
+      "responsive": { "breakpoint": 700, "narrowOrder": ["catalog", "note"] },
+      "decisions": [
+        {
+          "sectionId": "catalog",
+          "ruleId": "hierarchy",
+          "rationale": "Give the catalog the wider reading column."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "subject-first",
+      "briefId": "reading-archive",
+      "track": "focused",
+      "name": "Subject first",
+      "rationale": "Introduce a subject before presenting examples related to it.",
+      "sections": [
+        {
+          "id": "subject",
+          "kind": "detail",
+          "title": "Subject lens",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "fields": [
+            { "label": "Theme", "value": "Place and observation" },
+            { "label": "Scope", "value": "Illustrative editorial grouping" }
+          ]
+        },
+        {
+          "id": "catalog",
+          "kind": "collection",
+          "title": "Writing in this lens",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "A map of rain — Mira Vale",
+              "summary": "A fictional piece on weather and place."
+            }
+          ]
+        }
+      ],
+      "order": ["subject", "catalog"],
+      "primaryFocus": "subject",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "trailing",
+        "strategy": "aligned",
+        "density": "spacious",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f8f2e8",
+          "text": "#29251e",
+          "accent": "#753018"
+        }
+      },
+      "responsive": {
+        "breakpoint": 700,
+        "narrowOrder": ["subject", "catalog"]
+      },
+      "decisions": [
+        {
+          "sectionId": "subject",
+          "ruleId": "task-priority",
+          "rationale": "Help readers understand the subject before choosing."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "author-context",
+      "briefId": "reading-archive",
+      "track": "focused",
+      "name": "Author and essay",
+      "rationale": "Place a piece and author context side by side.",
+      "sections": [
+        {
+          "id": "essay",
+          "kind": "collection",
+          "title": "Featured example",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "title": "The quiet shelf — Sol Chen",
+              "summary": "A fictional essay about collecting."
+            }
+          ]
+        },
+        {
+          "id": "author",
+          "kind": "detail",
+          "title": "Author context",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            { "label": "Author", "value": "Sol Chen — illustrative name" },
+            { "label": "Subject", "value": "Collecting" }
+          ]
+        }
+      ],
+      "order": ["essay", "author"],
+      "primaryFocus": "essay",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f8f2e8",
+          "text": "#29251e",
+          "accent": "#753018"
+        }
+      },
+      "responsive": { "breakpoint": 700, "narrowOrder": ["essay", "author"] },
+      "decisions": [
+        {
+          "sectionId": "author",
+          "ruleId": "truthful-content",
+          "rationale": "Label the author as an illustrative name."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "subject-cards",
+      "briefId": "reading-archive",
+      "track": "focused",
+      "name": "Subject cards",
+      "rationale": "Make subjects visible beside the catalog for comparison.",
+      "sections": [
+        {
+          "id": "subjects",
+          "kind": "collection",
+          "title": "Themes",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            { "title": "Place", "summary": "Weather and observation" },
+            { "title": "Objects", "summary": "Collecting and memory" }
+          ]
+        },
+        {
+          "id": "catalog",
+          "kind": "collection",
+          "title": "Illustrative essays",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            { "title": "A map of rain — Mira Vale", "summary": "Place" },
+            { "title": "The quiet shelf — Sol Chen", "summary": "Objects" }
+          ]
+        }
+      ],
+      "order": ["subjects", "catalog"],
+      "primaryFocus": "subjects",
+      "composition": {
+        "layout": "grid",
+        "columns": 2,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "compact",
+        "typography": "system",
+        "tokens": {
+          "background": "#f8f2e8",
+          "text": "#29251e",
+          "accent": "#753018"
+        }
+      },
+      "responsive": {
+        "breakpoint": 700,
+        "narrowOrder": ["subjects", "catalog"]
+      },
+      "decisions": [
+        {
+          "sectionId": "subjects",
+          "ruleId": "hierarchy",
+          "rationale": "Use shared theme labels to support comparison."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "reading-path",
+      "briefId": "reading-archive",
+      "track": "focused",
+      "name": "Reading path",
+      "rationale": "Offer a short editorial orientation followed by representative pieces.",
+      "sections": [
+        {
+          "id": "intro",
+          "kind": "narrative",
+          "title": "Start with a question",
+          "body": "Choose a subject that interests you, then compare the fictional essay descriptions.",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary"
+        },
+        {
+          "id": "catalog",
+          "kind": "collection",
+          "title": "Examples",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "A map of rain — Mira Vale",
+              "summary": "A fictional essay about place."
+            },
+            {
+              "title": "The quiet shelf — Sol Chen",
+              "summary": "A fictional essay about collecting."
+            }
+          ]
+        }
+      ],
+      "order": ["intro", "catalog"],
+      "primaryFocus": "intro",
+      "composition": {
+        "layout": "grid",
+        "columns": 2,
+        "ratio": "equal",
+        "strategy": "offset",
+        "density": "balanced",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f8f2e8",
+          "text": "#29251e",
+          "accent": "#753018"
+        }
+      },
+      "responsive": { "breakpoint": 700, "narrowOrder": ["intro", "catalog"] },
+      "decisions": [
+        {
+          "sectionId": "intro",
+          "ruleId": "adaptive-order",
+          "rationale": "Orientation remains before examples on narrow screens."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "archive-index",
+      "briefId": "reading-archive",
+      "track": "exploratory",
+      "name": "Archive index",
+      "rationale": "A compact monospaced four-column index treats the collection as a research reference.",
+      "tradeoff": "The utilitarian type may feel less literary than the essays.",
+      "sections": [
+        {
+          "id": "catalog",
+          "kind": "collection",
+          "title": "Index of examples",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "title": "A map of rain — Mira Vale",
+              "summary": "Place and observation"
+            },
+            {
+              "title": "The quiet shelf — Sol Chen",
+              "summary": "Objects and memory"
+            }
+          ]
+        },
+        {
+          "id": "scope",
+          "kind": "detail",
+          "title": "Index scope",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            { "label": "Records", "value": "Illustrative entries only" }
+          ]
+        }
+      ],
+      "order": ["catalog", "scope"],
+      "primaryFocus": "catalog",
+      "composition": {
+        "layout": "grid",
+        "columns": 4,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "compact",
+        "typography": "mono",
+        "tokens": {
+          "background": "#f8f2e8",
+          "text": "#29251e",
+          "accent": "#753018"
+        }
+      },
+      "responsive": { "breakpoint": 720, "narrowOrder": ["catalog", "scope"] },
+      "decisions": [
+        {
+          "sectionId": "scope",
+          "ruleId": "truthful-content",
+          "rationale": "State that the index is fictional."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "editorial-opening",
+      "briefId": "reading-archive",
+      "track": "exploratory",
+      "name": "Editorial opening",
+      "rationale": "A centered introduction occupies a narrow column before the offset catalog.",
+      "tradeoff": "The prominent introduction delays access to the list.",
+      "sections": [
+        {
+          "id": "intro",
+          "kind": "narrative",
+          "title": "A place for attentive reading",
+          "body": "Two fictional essays suggest ways into an imagined collection.",
+          "span": 1,
+          "alignment": "center",
+          "emphasis": "primary"
+        },
+        {
+          "id": "catalog",
+          "kind": "collection",
+          "title": "In the archive",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "A map of rain — Mira Vale",
+              "summary": "An illustrative essay on place."
+            },
+            {
+              "title": "The quiet shelf — Sol Chen",
+              "summary": "An illustrative essay on collecting."
+            }
+          ]
+        }
+      ],
+      "order": ["intro", "catalog"],
+      "primaryFocus": "intro",
+      "composition": {
+        "layout": "grid",
+        "columns": 4,
+        "ratio": "equal",
+        "strategy": "offset",
+        "density": "spacious",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f8f2e8",
+          "text": "#29251e",
+          "accent": "#753018"
+        }
+      },
+      "responsive": { "breakpoint": 720, "narrowOrder": ["intro", "catalog"] },
+      "decisions": [
+        {
+          "sectionId": "intro",
+          "ruleId": "hierarchy",
+          "rationale": "Use a single strong editorial statement ahead of the list."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "reading-table",
+      "briefId": "reading-archive",
+      "track": "exploratory",
+      "name": "Reading table",
+      "rationale": "A broad two-part spread sets example writing beside its subject context.",
+      "tradeoff": "The spread uses more horizontal space for a small collection.",
+      "sections": [
+        {
+          "id": "catalog",
+          "kind": "collection",
+          "title": "Illustrative writing",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "title": "A map of rain — Mira Vale",
+              "summary": "Weather and place"
+            },
+            {
+              "title": "The quiet shelf — Sol Chen",
+              "summary": "Collecting and memory"
+            }
+          ]
+        },
+        {
+          "id": "themes",
+          "kind": "detail",
+          "title": "Reading lenses",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            { "label": "Place", "value": "Observe how setting shapes a piece" },
+            {
+              "label": "Objects",
+              "value": "Consider the stories a collection tells"
+            }
+          ]
+        }
+      ],
+      "order": ["catalog", "themes"],
+      "primaryFocus": "catalog",
+      "composition": {
+        "layout": "grid",
+        "columns": 3,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "spacious",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f8f2e8",
+          "text": "#29251e",
+          "accent": "#753018"
+        }
+      },
+      "responsive": { "breakpoint": 720, "narrowOrder": ["catalog", "themes"] },
+      "decisions": [
+        {
+          "sectionId": "catalog",
+          "ruleId": "task-priority",
+          "rationale": "Keep the choices prominent next to their context."
+        }
+      ]
+    }
+  ]
+}
