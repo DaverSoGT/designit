@@ -161,7 +161,7 @@ export function App() {
             DESIGN ENGINE<small>LOCAL STUDIO / 01</small>
           </span>
         </div>
-        <a href="/?workspace=adaptive">
+        <a className="studio-adaptive-link" href="/?workspace=adaptive">
           Conversation workspace (nine directions)
         </a>
         <div className="header-meta">
