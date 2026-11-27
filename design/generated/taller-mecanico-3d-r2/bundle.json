@@ -1,0 +1,1069 @@
+{
+  "schemaVersion": "2.0",
+  "brief": {
+    "schemaVersion": "2.0",
+    "context": {
+      "id": "taller-mecanico-3d",
+      "projectName": "Taller Eje y Señal",
+      "description": "Portada ilustrativa de un taller mecánico que combina reparación, medición geométrica mediante escaneo 3D y diagnóstico electrónico.",
+      "clientRequests": [
+        "Crear una portada más compleja para un taller con reparaciones, escaneos 3D y tecnología actual."
+      ],
+      "projectNeeds": [
+        "Explicar aplicaciones concretas y distinguir geometría de señales electrónicas.",
+        "Ofrecer un siguiente paso local para preparar la consulta, sin simular un envío."
+      ],
+      "audience": [
+        "Personas propietarias de vehículos que buscan orientación para una reparación"
+      ],
+      "tasks": [
+        "Reconocer el tipo de problema",
+        "Entender qué puede aportar cada evaluación",
+        "Preparar información para una consulta"
+      ],
+      "entities": [
+        "Vehículo",
+        "Síntoma",
+        "Geometría",
+        "Diagnóstico electrónico",
+        "Reparación",
+        "Consulta"
+      ],
+      "views": [
+        "Portada adaptable con secciones y navegación local"
+      ],
+      "constraints": [
+        "Contenido ilustrativo en español; sin precios, garantías, credenciales, resultados, cifras de rendimiento, afirmaciones de hardware ni datos de contacto.",
+        "Sin fotografías ficticias, backend ni promesa de envío."
+      ],
+      "successGoals": [
+        "La persona identifica qué se repara, distingue la medición 3D de la lectura electrónica y sabe cómo preparar su consulta."
+      ],
+      "providedContent": []
+    }
+  },
+  "proposals": [
+    {
+      "schemaVersion": "2.0",
+      "id": "parte-abierto",
+      "briefId": "taller-mecanico-3d",
+      "track": "focused",
+      "name": "Parte abierto",
+      "rationale": "Se entra escribiendo, como ante un parte de recepción. Una muestra al margen enseña el grado de detalle útil.",
+      "tradeoff": "Los campos ocupan el espacio que en otras portadas explica primero el trabajo del taller.",
+      "sections": [
+        {
+          "kind": "form",
+          "id": "parte",
+          "title": "Escribe el parte de tu vehículo",
+          "span": 1,
+          "emphasis": "primary",
+          "alignment": "start",
+          "fields": [
+            {
+              "id": "vehiculo",
+              "label": "¿De qué vehículo se trata?",
+              "type": "text",
+              "required": false
+            },
+            {
+              "id": "cambio",
+              "label": "¿Qué cambió?",
+              "type": "multiline",
+              "required": false
+            },
+            {
+              "id": "cuando",
+              "label": "¿En qué momento lo notas?",
+              "type": "text",
+              "required": false
+            }
+          ]
+        },
+        {
+          "kind": "detail",
+          "id": "muestra",
+          "title": "Al margen · un ejemplo",
+          "span": 1,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "Cambio",
+              "value": "«Oigo un ruido»."
+            },
+            {
+              "label": "Momento",
+              "value": "«Al girar»."
+            },
+            {
+              "label": "Lo que sigue abierto",
+              "value": "No sabemos qué pieza lo causa."
+            }
+          ]
+        },
+        {
+          "kind": "narrative",
+          "id": "uso",
+          "title": "Del parte a la revisión",
+          "span": 2,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "body": "Una descripción así sirve para plantear la revisión de la dirección o la suspensión, no para encargar una pieza. Si usas estas notas, cópialas antes de salir: aquí no se guardan."
+        },
+        {
+          "kind": "detail",
+          "id": "pruebas",
+          "title": "Qué puede añadir una prueba",
+          "span": 2,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "Escaneo 3D",
+              "value": "Mide la geometría de una zona, por ejemplo después de un golpe."
+            },
+            {
+              "label": "Diagnóstico electrónico",
+              "value": "Permite consultar señales y códigos ante un aviso en el tablero."
+            }
+          ]
+        }
+      ],
+      "order": [
+        "parte",
+        "muestra",
+        "uso",
+        "pruebas"
+      ],
+      "primaryFocus": "parte",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "leading",
+        "strategy": "aligned",
+        "density": "compact",
+        "typography": "system",
+        "tokens": {
+          "background": "#f5f8fa",
+          "text": "#182831",
+          "accent": "#005886"
+        }
+      },
+      "responsive": {
+        "breakpoint": 720,
+        "narrowOrder": [
+          "parte",
+          "uso",
+          "muestra",
+          "pruebas"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "parte",
+          "ruleId": "task-priority",
+          "rationale": "Los campos opcionales abren la página; no es necesario saber la causa para completarlos."
+        },
+        {
+          "sectionId": "muestra",
+          "ruleId": "truthful-content",
+          "rationale": "Las comillas y la etiqueta de ejemplo separan la muestra de los datos del visitante."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "tabla-de-lectura",
+      "briefId": "taller-mecanico-3d",
+      "track": "focused",
+      "name": "Tabla de lectura",
+      "rationale": "Una tabla pone a la misma altura dos evaluaciones. Se puede recorrer por filas sin aprender el nombre de cada herramienta de antemano.",
+      "tradeoff": "La tabla necesita desplazamiento horizontal en un panel estrecho.",
+      "sections": [
+        {
+          "kind": "collection",
+          "id": "tabla",
+          "title": "Qué se mide y qué se lee",
+          "span": 3,
+          "emphasis": "primary",
+          "alignment": "start",
+          "items": [
+            {
+              "title": "Escaneo 3D",
+              "summary": "Medición geométrica."
+            },
+            {
+              "title": "Diagnóstico electrónico",
+              "summary": "Lectura del sistema."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Qué examina"
+            ],
+            "rows": [
+              {
+                "title": "Escaneo 3D",
+                "values": [
+                  "Geometría"
+                ]
+              },
+              {
+                "title": "Diagnóstico electrónico",
+                "values": [
+                  "Señales electrónicas"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "narrative",
+          "id": "decision",
+          "title": "¿Y la reparación?",
+          "span": 2,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "body": "Un golpe puede llevar a revisar la carrocería; un aviso, a comprobar el sistema indicado. Ni una medida ni un código bastan para decidir qué reparar."
+        },
+        {
+          "kind": "detail",
+          "id": "apunte",
+          "title": "Para la consulta",
+          "span": 1,
+          "emphasis": "quiet",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "Anota",
+              "value": "El vehículo y lo que notas."
+            },
+            {
+              "label": "Añade",
+              "value": "La zona del golpe o el aviso, si lo recuerdas."
+            }
+          ]
+        }
+      ],
+      "order": [
+        "tabla",
+        "decision",
+        "apunte"
+      ],
+      "primaryFocus": "tabla",
+      "composition": {
+        "layout": "grid",
+        "columns": 3,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "compact",
+        "typography": "mono",
+        "tokens": {
+          "background": "#e9f2ef",
+          "text": "#172e2b",
+          "accent": "#005a4b"
+        }
+      },
+      "responsive": {
+        "breakpoint": 720,
+        "narrowOrder": [
+          "tabla",
+          "apunte",
+          "decision"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "tabla",
+          "ruleId": "truthful-content",
+          "rationale": "El atributo compartido es el objeto de cada evaluación descrito en el encargo; no se añaden rendimientos ni resultados."
+        },
+        {
+          "sectionId": "apunte",
+          "ruleId": "adaptive-order",
+          "rationale": "En una columna, la ayuda para la consulta queda junto a la comparación."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "guion-de-visita",
+      "briefId": "taller-mecanico-3d",
+      "track": "focused",
+      "name": "Guion para la visita",
+      "rationale": "A la izquierda queda el asunto de la visita. A la derecha, una entrevista que la persona puede hacer al taller antes de decidir una reparación.",
+      "tradeoff": "Da la palabra a quien consulta; no intenta responder sin haber visto el vehículo.",
+      "sections": [
+        {
+          "kind": "detail",
+          "id": "margen",
+          "title": "Asunto de la visita",
+          "span": 1,
+          "emphasis": "quiet",
+          "alignment": "end",
+          "fields": [
+            {
+              "label": "Vehículo",
+              "value": "El que vas a llevar al taller."
+            },
+            {
+              "label": "Motivo",
+              "value": "El cambio que notaste, aunque no sepas explicarlo."
+            }
+          ]
+        },
+        {
+          "kind": "collection",
+          "id": "entrevista",
+          "title": "Preguntas para el taller",
+          "span": 1,
+          "emphasis": "primary",
+          "alignment": "start",
+          "items": [
+            {
+              "title": "¿Qué pieza conviene revisar?",
+              "summary": "Si hay un ruido al girar, pregunta por la revisión de dirección y suspensión antes de hablar de recambios."
+            },
+            {
+              "title": "¿Para qué serviría esa prueba?",
+              "summary": "Si hubo un golpe, pregunta qué forma se quiere medir con el escaneo 3D. Si apareció un aviso, pregunta qué señal se quiere consultar con el diagnóstico electrónico."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          },
+          "action": {
+            "label": "Anotar mi pregunta",
+            "target": "agenda"
+          }
+        },
+        {
+          "kind": "narrative",
+          "id": "cierre",
+          "title": "Si queda una duda",
+          "span": 1,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "body": "Pregunta qué falta por comprobar antes de plantear la reparación. No es necesario entender el nombre de una pieza para pedir una explicación."
+        },
+        {
+          "kind": "form",
+          "id": "agenda",
+          "title": "Mi pregunta pendiente",
+          "span": 1,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "id": "pregunta",
+              "label": "Lo que quiero aclarar en la visita",
+              "type": "text",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "order": [
+        "margen",
+        "entrevista",
+        "cierre",
+        "agenda"
+      ],
+      "primaryFocus": "entrevista",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "trailing",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "serif",
+        "tokens": {
+          "background": "#faf3e5",
+          "text": "#302a23",
+          "accent": "#85421f"
+        }
+      },
+      "responsive": {
+        "breakpoint": 720,
+        "narrowOrder": [
+          "entrevista",
+          "agenda",
+          "margen",
+          "cierre"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "margen",
+          "ruleId": "hierarchy",
+          "rationale": "El asunto identifica el caso; el espacio principal pertenece a las preguntas de la persona."
+        },
+        {
+          "sectionId": "agenda",
+          "ruleId": "adaptive-order",
+          "rationale": "En móvil se pasa de leer una pregunta a preparar la propia sin recorrer el margen."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "lectura-del-testigo",
+      "briefId": "taller-mecanico-3d",
+      "track": "focused",
+      "name": "Al encenderse un testigo",
+      "rationale": "Un prospecto de lectura continua separa el aviso, la lectura electrónica y la decisión de reparar. No obliga a rellenar campos.",
+      "tradeoff": "La ayuda empieza por el tablero; la geometría tras un golpe aparece como contraste, no como punto de entrada.",
+      "sections": [
+        {
+          "kind": "collection",
+          "id": "pasajes",
+          "title": "Cómo leer un aviso del tablero",
+          "span": 1,
+          "emphasis": "primary",
+          "alignment": "start",
+          "items": [
+            {
+              "title": "El aviso",
+              "summary": "Identifica el testigo o el mensaje que viste. Si no lo recuerdas con precisión, dilo así."
+            },
+            {
+              "title": "La lectura",
+              "summary": "El diagnóstico electrónico consulta códigos y señales. Un código orienta qué comprobar; no es el nombre de una reparación."
+            },
+            {
+              "title": "La decisión",
+              "summary": "La revisión del sistema ayuda a valorar si hay algo que reparar. No hace falta que llegues al taller con una pieza elegida."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          }
+        },
+        {
+          "kind": "detail",
+          "id": "bolsillo",
+          "title": "Nota de bolsillo",
+          "span": 1,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "Antes de la consulta",
+              "value": "Apunta qué aviso viste y en qué momento apareció. Añade el vehículo al que corresponde."
+            }
+          ]
+        },
+        {
+          "kind": "narrative",
+          "id": "otro",
+          "title": "Un golpe plantea otra pregunta",
+          "span": 1,
+          "emphasis": "quiet",
+          "alignment": "start",
+          "body": "Si te preocupa la forma de una zona de la carrocería, indícala aparte. La geometría puede examinarse mediante escaneo 3D; no aparece en una lectura de códigos."
+        }
+      ],
+      "order": [
+        "pasajes",
+        "bolsillo",
+        "otro"
+      ],
+      "primaryFocus": "pasajes",
+      "composition": {
+        "layout": "stack",
+        "columns": 1,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "serif",
+        "tokens": {
+          "background": "#fffaf1",
+          "text": "#302724",
+          "accent": "#843943"
+        }
+      },
+      "responsive": {
+        "breakpoint": 720,
+        "narrowOrder": [
+          "pasajes",
+          "bolsillo",
+          "otro"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "pasajes",
+          "ruleId": "hierarchy",
+          "rationale": "Cada pasaje tiene una sola idea: distinguir el aviso de lo que se puede concluir."
+        },
+        {
+          "sectionId": "bolsillo",
+          "ruleId": "task-priority",
+          "rationale": "Una indicación que se puede copiar a mano sustituye a un formulario sin envío."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "banco-de-oficios",
+      "briefId": "taller-mecanico-3d",
+      "track": "focused",
+      "name": "Banco de oficios",
+      "rationale": "Un banco en tres piezas sitúa la medición entre el trabajo mecánico y la lectura del sistema. Cada pieza tiene una función, no un eslogan.",
+      "tradeoff": "La pieza central pesa más que las otras dos; no indica que todos los vehículos necesiten un escaneo.",
+      "sections": [
+        {
+          "kind": "narrative",
+          "id": "revisar",
+          "title": "Revisar piezas",
+          "span": 1,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "body": "Un ruido o un cambio al girar da pie a examinar la dirección o la suspensión."
+        },
+        {
+          "kind": "detail",
+          "id": "medir",
+          "title": "Medir una forma",
+          "span": 2,
+          "emphasis": "primary",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "Dónde",
+              "value": "En la zona que preocupa después de un golpe."
+            },
+            {
+              "label": "Con qué fin",
+              "value": "El escaneo 3D ayuda a examinar referencias geométricas antes de plantear una reparación de carrocería."
+            }
+          ]
+        },
+        {
+          "kind": "narrative",
+          "id": "leer",
+          "title": "Leer señales",
+          "span": 1,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "body": "Ante un testigo, el diagnóstico electrónico ayuda a orientar las comprobaciones del sistema. No mide la carrocería."
+        },
+        {
+          "kind": "form",
+          "id": "pregunta",
+          "title": "¿Qué quieres que se revise?",
+          "span": 4,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "id": "motivo",
+              "label": "Describe el motivo sin elegir una herramienta",
+              "type": "text",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "order": [
+        "revisar",
+        "medir",
+        "leer",
+        "pregunta"
+      ],
+      "primaryFocus": "medir",
+      "composition": {
+        "layout": "grid",
+        "columns": 4,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "system",
+        "tokens": {
+          "background": "#eef3fa",
+          "text": "#192943",
+          "accent": "#264f91"
+        }
+      },
+      "responsive": {
+        "breakpoint": 720,
+        "narrowOrder": [
+          "leer",
+          "medir",
+          "revisar",
+          "pregunta"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "medir",
+          "ruleId": "hierarchy",
+          "rationale": "La pieza central recibe el doble de ancho para explicar el uso del escaneo sin convertirlo en una promesa."
+        },
+        {
+          "sectionId": "leer",
+          "ruleId": "adaptive-order",
+          "rationale": "En una columna las dos evaluaciones se leen seguidas para poder distinguirlas."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "diccionario-de-mostrador",
+      "briefId": "taller-mecanico-3d",
+      "track": "focused",
+      "name": "Diccionario de mostrador",
+      "rationale": "Un índice de dos términos abre sus fichas con retorno al término original. Sirve para consultar una duda sin seguir un itinerario fijo.",
+      "tradeoff": "Las fichas permanecen en la página: el índice mueve el foco, no filtra ni reemplaza el contenido.",
+      "sections": [
+        {
+          "kind": "collection",
+          "id": "indice",
+          "title": "Palabras que oirás en el taller",
+          "span": 1,
+          "emphasis": "primary",
+          "alignment": "start",
+          "items": [
+            {
+              "title": "Escaneo 3D",
+              "summary": "Sobre la forma del vehículo.",
+              "detailTarget": "geometria"
+            },
+            {
+              "title": "Diagnóstico electrónico",
+              "summary": "Sobre las señales de sus sistemas.",
+              "detailTarget": "electronica"
+            }
+          ]
+        },
+        {
+          "kind": "detail",
+          "id": "geometria",
+          "title": "Escaneo 3D",
+          "span": 2,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "En otras palabras",
+              "value": "Medición de la forma de una zona del vehículo."
+            },
+            {
+              "label": "Pregunta útil",
+              "value": "¿Qué zona conviene medir tras el golpe antes de valorar la reparación de carrocería?"
+            }
+          ]
+        },
+        {
+          "kind": "narrative",
+          "id": "consulta",
+          "title": "Una pregunta para llevar",
+          "span": 1,
+          "emphasis": "quiet",
+          "alignment": "start",
+          "body": "Elige el término que te genera dudas. Anota tu vehículo, lo que observaste y la pregunta de la ficha que te sirva. No necesitas pedir ambas pruebas."
+        },
+        {
+          "kind": "detail",
+          "id": "electronica",
+          "title": "Diagnóstico electrónico",
+          "span": 2,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "En otras palabras",
+              "value": "Consulta de códigos o señales de un sistema."
+            },
+            {
+              "label": "Pregunta útil",
+              "value": "Además de leer el aviso, ¿qué se necesita comprobar antes de hablar de reparación?"
+            }
+          ]
+        }
+      ],
+      "order": [
+        "indice",
+        "geometria",
+        "consulta",
+        "electronica"
+      ],
+      "primaryFocus": "indice",
+      "composition": {
+        "layout": "grid",
+        "columns": 3,
+        "ratio": "equal",
+        "strategy": "offset",
+        "density": "balanced",
+        "typography": "system",
+        "tokens": {
+          "background": "#f3f1fa",
+          "text": "#29243e",
+          "accent": "#5d3b85"
+        }
+      },
+      "responsive": {
+        "breakpoint": 720,
+        "narrowOrder": [
+          "indice",
+          "geometria",
+          "electronica",
+          "consulta"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "indice",
+          "ruleId": "accessible-interaction",
+          "rationale": "Cada término enlaza únicamente a la ficha que explica esa misma evaluación."
+        },
+        {
+          "sectionId": "electronica",
+          "ruleId": "adaptive-order",
+          "rationale": "En estrecho las dos definiciones quedan contiguas después del índice."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "anverso-y-reverso",
+      "briefId": "taller-mecanico-3d",
+      "track": "exploratory",
+      "name": "Anverso y reverso",
+      "rationale": "Dos voces se responden en una tarjeta partida: la persona relata un impacto y el taller formula una pregunta. No hay que girar la tarjeta ni activar nada.",
+      "tradeoff": "El diálogo ocupa el espacio principal y deja los nombres técnicos para la letra que sigue.",
+      "sections": [
+        {
+          "kind": "narrative",
+          "id": "voz",
+          "title": "«Aquí fue el golpe».",
+          "span": 1,
+          "emphasis": "primary",
+          "alignment": "center",
+          "body": "Anverso · La persona que conduce señala una zona, no una pieza que haya que cambiar."
+        },
+        {
+          "kind": "narrative",
+          "id": "eco",
+          "title": "«¿Qué cambió desde entonces?»",
+          "span": 1,
+          "emphasis": "secondary",
+          "alignment": "center",
+          "body": "Reverso · La pregunta del taller deja sitio para hablar de la forma de la carrocería, de cómo se siente la dirección o de un aviso en el tablero."
+        },
+        {
+          "kind": "detail",
+          "id": "letra",
+          "title": "Lo que hay detrás de la pregunta",
+          "span": 2,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "La forma",
+              "value": "Si preocupa una deformación, el escaneo 3D ayuda a examinar la geometría de la zona."
+            },
+            {
+              "label": "El comportamiento",
+              "value": "Si cambió la dirección, conviene describirlo para orientar la revisión mecánica."
+            },
+            {
+              "label": "El aviso",
+              "value": "Si se encendió un testigo, la lectura electrónica orienta otras comprobaciones. Por sí sola no decide la reparación."
+            }
+          ]
+        },
+        {
+          "kind": "narrative",
+          "id": "copia",
+          "title": "Lleva las dos caras de tu historia",
+          "span": 2,
+          "emphasis": "quiet",
+          "alignment": "center",
+          "body": "Apunta dónde ocurrió el golpe y qué notaste después. Si una parte no la recuerdas, déjala abierta."
+        }
+      ],
+      "order": [
+        "voz",
+        "eco",
+        "letra",
+        "copia"
+      ],
+      "primaryFocus": "voz",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "spacious",
+        "typography": "serif",
+        "tokens": {
+          "background": "#222d38",
+          "text": "#fff5e5",
+          "accent": "#ffd69a"
+        }
+      },
+      "responsive": {
+        "breakpoint": 720,
+        "narrowOrder": [
+          "eco",
+          "voz",
+          "copia",
+          "letra"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "eco",
+          "ruleId": "adaptive-order",
+          "rationale": "La pregunta abre la lectura estrecha; la cita funciona entonces como una respuesta posible."
+        },
+        {
+          "sectionId": "voz",
+          "ruleId": "truthful-content",
+          "rationale": "Son voces ilustrativas para preparar una conversación, no un testimonio ni una reparación documentada."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "linea-del-tiempo",
+      "briefId": "taller-mecanico-3d",
+      "track": "exploratory",
+      "name": "Antes / durante / después",
+      "rationale": "La consulta se reconstruye como una línea del tiempo: un antecedente breve, el momento que concentra la atención y una observación posterior.",
+      "tradeoff": "La cronología exige más esfuerzo de memoria; quien no recuerde una etapa puede omitirla.",
+      "sections": [
+        {
+          "kind": "detail",
+          "id": "antes",
+          "title": "Antes",
+          "span": 1,
+          "emphasis": "quiet",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "Antecedente",
+              "value": "¿Hubo un golpe o una reparación que recuerdes?"
+            }
+          ]
+        },
+        {
+          "kind": "form",
+          "id": "durante",
+          "title": "Durante el cambio",
+          "span": 1,
+          "emphasis": "primary",
+          "alignment": "start",
+          "fields": [
+            {
+              "id": "instante",
+              "label": "¿Qué ocurre al girar, frenar o circular?",
+              "type": "multiline",
+              "required": false
+            }
+          ]
+        },
+        {
+          "kind": "detail",
+          "id": "despues",
+          "title": "Después",
+          "span": 1,
+          "emphasis": "quiet",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "Al terminar",
+              "value": "¿El ruido, la vibración o el aviso siguen ahí?"
+            }
+          ]
+        },
+        {
+          "kind": "collection",
+          "id": "interpretar",
+          "title": "Para qué sirve reconstruir el momento",
+          "span": 3,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "items": [
+            {
+              "title": "Si recuerdas un impacto",
+              "summary": "Se puede valorar la zona de carrocería y examinar su geometría mediante escaneo 3D."
+            },
+            {
+              "title": "Si recuerdas un aviso",
+              "summary": "El diagnóstico electrónico permite consultar señales del sistema; un aviso no identifica por sí solo la pieza a reparar."
+            },
+            {
+              "title": "Si notas un cambio al conducir",
+              "summary": "El momento en que ocurre ayuda a orientar la revisión de frenos, dirección o suspensión."
+            }
+          ]
+        }
+      ],
+      "order": [
+        "antes",
+        "durante",
+        "despues",
+        "interpretar"
+      ],
+      "primaryFocus": "durante",
+      "composition": {
+        "layout": "grid",
+        "columns": 3,
+        "ratio": "equal",
+        "strategy": "offset",
+        "density": "compact",
+        "typography": "mono",
+        "tokens": {
+          "background": "#f9f1d5",
+          "text": "#2e2b21",
+          "accent": "#6c4512"
+        }
+      },
+      "responsive": {
+        "breakpoint": 720,
+        "narrowOrder": [
+          "durante",
+          "antes",
+          "despues",
+          "interpretar"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "durante",
+          "ruleId": "task-priority",
+          "rationale": "El único campo se reserva al instante que la persona nota; los márgenes son preguntas de apoyo."
+        },
+        {
+          "sectionId": "antes",
+          "ruleId": "adaptive-order",
+          "rationale": "En móvil se empieza por lo más fácil de recordar y luego se recupera el contexto temporal."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "taller-de-edicion",
+      "briefId": "taller-mecanico-3d",
+      "track": "exploratory",
+      "name": "Tacha la conclusión",
+      "rationale": "Un pequeño ejercicio de edición transforma una suposición sobre la avería en una observación útil. Se lee como una corrección, no como una lista de servicios.",
+      "tradeoff": "El contraste entre las dos frases podría parecer un diagnóstico; se dice expresamente que son ejemplos y se devuelve la decisión a la revisión.",
+      "sections": [
+        {
+          "kind": "detail",
+          "id": "borrador",
+          "title": "Borrador · ejemplo",
+          "span": 4,
+          "emphasis": "quiet",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "«Hay que cambiar la suspensión».",
+              "value": "Eso es una conclusión. Todavía no sabemos qué pieza necesita atención."
+            }
+          ]
+        },
+        {
+          "kind": "narrative",
+          "id": "correccion",
+          "title": "Mejor: «El coche vibra al frenar».",
+          "span": 3,
+          "emphasis": "primary",
+          "alignment": "start",
+          "body": "La segunda frase conserva lo que se nota y cuándo sucede. El taller puede partir de ahí para revisar frenos o suspensión sin dar por hecha la reparación."
+        },
+        {
+          "kind": "narrative",
+          "id": "marca",
+          "title": "Qué conservar",
+          "span": 1,
+          "emphasis": "quiet",
+          "alignment": "start",
+          "body": "El cambio que notas. El momento en que aparece. Lo que no sabes también cuenta."
+        },
+        {
+          "kind": "form",
+          "id": "reescritura",
+          "title": "Reescribe tu propia frase",
+          "span": 2,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "id": "version",
+              "label": "En mi vehículo noto… cuando…",
+              "type": "text",
+              "required": false
+            }
+          ]
+        },
+        {
+          "kind": "detail",
+          "id": "matices",
+          "title": "Si quieres añadir contexto",
+          "span": 2,
+          "emphasis": "secondary",
+          "alignment": "start",
+          "fields": [
+            {
+              "label": "Golpe",
+              "value": "Indica la zona. El escaneo 3D puede ayudar a examinar su geometría."
+            },
+            {
+              "label": "Testigo",
+              "value": "Describe el aviso. El diagnóstico electrónico lee códigos y señales, no la forma de la carrocería."
+            }
+          ]
+        }
+      ],
+      "order": [
+        "borrador",
+        "correccion",
+        "marca",
+        "reescritura",
+        "matices"
+      ],
+      "primaryFocus": "correccion",
+      "composition": {
+        "layout": "grid",
+        "columns": 4,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "spacious",
+        "typography": "system",
+        "tokens": {
+          "background": "#21282c",
+          "text": "#faf4e8",
+          "accent": "#f6c99a"
+        }
+      },
+      "responsive": {
+        "breakpoint": 720,
+        "narrowOrder": [
+          "borrador",
+          "correccion",
+          "reescritura",
+          "marca",
+          "matices"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "correccion",
+          "ruleId": "hierarchy",
+          "rationale": "La corrección recibe el peso visual, no la conclusión que se quiere evitar."
+        },
+        {
+          "sectionId": "reescritura",
+          "ruleId": "adaptive-order",
+          "rationale": "En una columna se puede ensayar la nueva frase inmediatamente después de leer el ejemplo."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2184 @@
+{
+  "schemaVersion": "2.0",
+  "brief": {
+    "schemaVersion": "2.0",
+    "context": {
+      "id": "taller-albarracin",
+      "projectName": "Taller Albarracín",
+      "description": "Portada de un taller ficticio de tren delantero y carrocería en Villa Crespo que, después de un golpe, mide la forma de la pieza contra su perfil de referencia antes de decidir si se repara o se cambia, y lee la electrónica del auto en una mesa aparte.",
+      "clientRequests": [
+        "Mostrar con contenido concreto cómo el taller revisa una pieza golpeada: «Después de un golpe, la forma también cuenta.»",
+        "Que las propuestas no se vean genéricas: identidad propia del taller, números reales de la hoja de medición y voz de quien lo atiende."
+      ],
+      "projectNeeds": [
+        "Explicar la revisión en cinco pasos y la regla de la casa para decidir entre dejar, cambiar o estirar y remedir.",
+        "Separar claramente la medición de la forma del diagnóstico electrónico del Banco 2.",
+        "Presentar el taller, su historia y quién hace qué, y cerrar con cómo visitarlo."
+      ],
+      "audience": [
+        "Personas cuyo auto recibió un golpe (cordón, bache, toque al estacionar) y quieren saber si la pieza quedó bien antes de pagar una reparación"
+      ],
+      "tasks": [
+        "Entender cómo se revisa una pieza golpeada",
+        "Saber qué decide el taller según el desvío medido",
+        "Distinguir la medición de la forma del diagnóstico electrónico",
+        "Saber cómo llevar el auto al taller"
+      ],
+      "entities": [
+        "Pieza",
+        "Hoja de medición",
+        "Desvío",
+        "Tolerancia",
+        "Orden",
+        "Código de falla",
+        "Taller",
+        "Persona del taller"
+      ],
+      "views": [
+        "Portada adaptable con secciones y navegación local"
+      ],
+      "constraints": [
+        "Todo el texto en español rioplatense. El taller, las personas, la dirección, el teléfono, las órdenes y las mediciones son ficticios: se avisa una sola vez por propuesta, no en cada bloque.",
+        "Sin imágenes ni fotografías: el renderer no admite gráficos, así que el plano de la pieza se expresa con su lectura en números."
+      ],
+      "successGoals": [
+        "Quien lee entiende que el taller decide con el número medido, sabe qué pasa con su pieza según el desvío y sabe cómo llevar el auto."
+      ],
+      "providedContent": [
+        {
+          "text": "±1,0 mm",
+          "provenance": "illustrative"
+        },
+        {
+          "text": "2",
+          "provenance": "illustrative"
+        },
+        {
+          "text": "48 h",
+          "provenance": "illustrative"
+        },
+        {
+          "text": "4,4 mm",
+          "provenance": "illustrative"
+        },
+        {
+          "text": "1974",
+          "provenance": "illustrative"
+        },
+        {
+          "text": "0",
+          "provenance": "illustrative"
+        },
+        {
+          "text": "6,2 → 0,8 mm",
+          "provenance": "illustrative"
+        },
+        {
+          "text": "1,2 millones",
+          "provenance": "illustrative"
+        }
+      ]
+    }
+  },
+  "proposals": [
+    {
+      "schemaVersion": "2.0",
+      "id": "hoja-4127",
+      "briefId": "taller-albarracin",
+      "track": "focused",
+      "name": "Hoja de medición Nº 4127",
+      "rationale": "La portada es la hoja que el cliente se lleva: titular, tres cifras de la casa y la lectura punto por punto de un brazo golpeado. El método viene después, como explicación de esos números.",
+      "sections": [
+        {
+          "id": "portada",
+          "title": "Después de un golpe, la forma también cuenta.",
+          "kind": "narrative",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "primary",
+          "body": "En el taller Albarracín no decimos «se ve bien». Escaneamos la pieza golpeada, la superponemos sobre su perfil de referencia y leemos cuántos milímetros se movió. Recién ahí se decide si se repara o se cambia.",
+          "action": {
+            "label": "Ver cómo se revisa una pieza",
+            "target": "revision"
+          }
+        },
+        {
+          "id": "casa",
+          "title": "La casa mide así",
+          "kind": "metrics",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "label": "Tolerancia en puntos de unión",
+              "value": "±1,0 mm",
+              "contentIndex": 0
+            },
+            {
+              "label": "Pasadas de escáner por pieza",
+              "value": "2",
+              "contentIndex": 1
+            },
+            {
+              "label": "Hoja de medición firmada en",
+              "value": "48 h",
+              "contentIndex": 2
+            }
+          ]
+        },
+        {
+          "id": "lectura",
+          "title": "Lectura de la hoja · golpe de cordón a 38 km/h",
+          "kind": "collection",
+          "span": 4,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Asiento de la rótula",
+              "summary": "Punto 1 de la hoja 4127."
+            },
+            {
+              "title": "Flexión del brazo inferior",
+              "summary": "Punto 2 de la hoja 4127."
+            },
+            {
+              "title": "Eje del buje trasero",
+              "summary": "Punto 3 de la hoja 4127."
+            },
+            {
+              "title": "Eje del buje delantero",
+              "summary": "Punto 4 de la hoja 4127."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Desvío",
+              "Estado"
+            ],
+            "rows": [
+              {
+                "title": "Asiento de la rótula",
+                "values": [
+                  "4,4 mm",
+                  "Fuera"
+                ]
+              },
+              {
+                "title": "Flexión del brazo inferior",
+                "values": [
+                  "4,3 mm",
+                  "Fuera"
+                ]
+              },
+              {
+                "title": "Eje del buje trasero",
+                "values": [
+                  "1,5 mm",
+                  "Fuera"
+                ]
+              },
+              {
+                "title": "Eje del buje delantero",
+                "values": [
+                  "0,3 mm",
+                  "Dentro"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "revision",
+          "title": "Cómo se revisa una pieza golpeada",
+          "kind": "collection",
+          "span": 3,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se escucha el golpe y se limpia la pieza",
+              "summary": "Antes del escáner, la conversación: qué rueda pegó, a qué velocidad aproximada, qué ruido hizo. Después se quita barro y grasa de las zonas de medición, porque el láser lee la mugre como si fuera metal."
+            },
+            {
+              "title": "Se apoya en tres puntos, A, B y C",
+              "summary": "La pieza se desmonta y se apoya sobre los mismos tres puntos que usa el plano del fabricante. En estructura soldada, el auto se ancla a la bancada por sus puntos de referencia. Todo lo que se mida depende de esta elección."
+            },
+            {
+              "title": "Se escanea dos veces",
+              "summary": "Un brazo articulado con láser barre la pieza en unos 90 s y devuelve alrededor de 1,2 millones de puntos. Se hace una segunda pasada: si las dos difieren más de 0,1 mm, algo se movió durante el escaneo y se repite."
+            },
+            {
+              "title": "Se superpone sobre la referencia por A, B y C",
+              "summary": "La nube de puntos se acomoda al perfil del fabricante apoyándola en los tres puntos, nunca por «mejor ajuste». El mejor ajuste reparte el error por toda la pieza y esconde justo el doblez que hay que encontrar."
+            },
+            {
+              "title": "Se lee punto por punto y se firma",
+              "summary": "Se mide el desvío en cada unión: eje de buje, asiento de rótula, flexión del brazo. Con la tolerancia de ±1,0 mm, cada punto queda dentro o fuera. La hoja sale con la pieza superpuesta y los números, para que el cliente la lea con su propio ojo."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          }
+        },
+        {
+          "id": "regla",
+          "title": "Repara o se cambia: la regla de la casa",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se deja",
+              "summary": "La pieza queda donde está y el cliente se lleva el informe. Si el auto hacía ruido, la causa se busca en otro lado."
+            },
+            {
+              "title": "Se cambia",
+              "summary": "Una pieza de suspensión doblada no se endereza: perdió su temple justo donde se dobló. La nueva se escanea antes de montarla, porque también llegan piezas nuevas fuera de forma."
+            },
+            {
+              "title": "Se estira y se remide",
+              "summary": "Se tracciona en la bancada y se vuelve a escanear. Si no cierra a ≤ 1,0 mm, o aparece una fisura, se cambia el sector. Nunca se entrega sin la segunda hoja."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Cuándo",
+              "Tipo de pieza"
+            ],
+            "rows": [
+              {
+                "title": "Se deja",
+                "values": [
+                  "Δ ≤ 1,0 mm en todos los puntos de unión",
+                  "Cualquiera"
+                ]
+              },
+              {
+                "title": "Se cambia",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Atornillada: brazo, mangueta, barra"
+                ]
+              },
+              {
+                "title": "Se estira y se remide",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Soldada: larguero, torre, cuna"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "visita",
+          "title": "Traé el auto como quedó",
+          "kind": "detail",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            {
+              "label": "Dirección",
+              "value": "Gurruchaga 1840, Villa Crespo, Ciudad de Buenos Aires. Entrada de autos por Gurruchaga, portón verde."
+            },
+            {
+              "label": "Horario",
+              "value": "Lunes a viernes de 8:30 a 17:30. Sábados hasta las 12:30."
+            },
+            {
+              "label": "Teléfono",
+              "value": "(011) 5550-0142"
+            },
+            {
+              "label": "Correo",
+              "value": "taller@albarracin.example"
+            }
+          ]
+        },
+        {
+          "id": "aviso",
+          "title": "Aviso",
+          "kind": "narrative",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "El taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. La lectura de la pieza ilustra el método de trabajo y no representa una medición real."
+        }
+      ],
+      "order": [
+        "portada",
+        "casa",
+        "lectura",
+        "revision",
+        "regla",
+        "visita",
+        "aviso"
+      ],
+      "primaryFocus": "portada",
+      "composition": {
+        "layout": "grid",
+        "columns": 4,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "compact",
+        "typography": "mono",
+        "tokens": {
+          "background": "#f2eee3",
+          "text": "#1b2433",
+          "accent": "#a3241c"
+        }
+      },
+      "responsive": {
+        "breakpoint": 880,
+        "narrowOrder": [
+          "portada",
+          "lectura",
+          "casa",
+          "revision",
+          "regla",
+          "visita",
+          "aviso"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "portada",
+          "ruleId": "task-priority",
+          "rationale": "El titular y la acción hacia la revisión abren la página."
+        },
+        {
+          "sectionId": "lectura",
+          "ruleId": "hierarchy",
+          "rationale": "La lectura ocupa todo el ancho porque es la prueba de lo que promete el titular."
+        },
+        {
+          "sectionId": "lectura",
+          "ruleId": "adaptive-order",
+          "rationale": "En pantalla angosta la lectura sube antes que las cifras de la casa: primero el caso, después la regla general."
+        },
+        {
+          "sectionId": "aviso",
+          "ruleId": "truthful-content",
+          "rationale": "Un único aviso marca que el taller y las mediciones son ficticios, sin repetirlo en cada bloque."
+        }
+      ],
+      "tradeoff": "Sin el plano dibujado, la lectura depende de la tabla; quien no conoce las partes de la suspensión necesita llegar a los pasos."
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "regla-de-la-casa",
+      "briefId": "taller-albarracin",
+      "track": "focused",
+      "name": "La regla de la casa",
+      "rationale": "Quien llega con el auto golpeado quiere saber qué le va a pasar a su pieza. La regla de tres salidas se lee primero; el número medido es lo que la dispara.",
+      "sections": [
+        {
+          "id": "portada",
+          "title": "Con la hoja leída, la decisión no depende de quién esté de turno.",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "body": "Depende de cuánto se corrió la pieza y de qué tipo de pieza es. Después de un golpe, la forma también cuenta.",
+          "action": {
+            "label": "Ver la regla",
+            "target": "regla"
+          }
+        },
+        {
+          "id": "regla",
+          "title": "Repara o se cambia",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "title": "Se deja",
+              "summary": "La pieza queda donde está y el cliente se lleva el informe. Si el auto hacía ruido, la causa se busca en otro lado."
+            },
+            {
+              "title": "Se cambia",
+              "summary": "Una pieza de suspensión doblada no se endereza: perdió su temple justo donde se dobló. La nueva se escanea antes de montarla, porque también llegan piezas nuevas fuera de forma."
+            },
+            {
+              "title": "Se estira y se remide",
+              "summary": "Se tracciona en la bancada y se vuelve a escanear. Si no cierra a ≤ 1,0 mm, o aparece una fisura, se cambia el sector. Nunca se entrega sin la segunda hoja."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Cuándo",
+              "Tipo de pieza"
+            ],
+            "rows": [
+              {
+                "title": "Se deja",
+                "values": [
+                  "Δ ≤ 1,0 mm en todos los puntos de unión",
+                  "Cualquiera"
+                ]
+              },
+              {
+                "title": "Se cambia",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Atornillada: brazo, mangueta, barra"
+                ]
+              },
+              {
+                "title": "Se estira y se remide",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Soldada: larguero, torre, cuna"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "revision",
+          "title": "De dónde sale el número",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se escucha el golpe y se limpia la pieza",
+              "summary": "Antes del escáner, la conversación: qué rueda pegó, a qué velocidad aproximada, qué ruido hizo. Después se quita barro y grasa de las zonas de medición, porque el láser lee la mugre como si fuera metal."
+            },
+            {
+              "title": "Se apoya en tres puntos, A, B y C",
+              "summary": "La pieza se desmonta y se apoya sobre los mismos tres puntos que usa el plano del fabricante. En estructura soldada, el auto se ancla a la bancada por sus puntos de referencia. Todo lo que se mida depende de esta elección."
+            },
+            {
+              "title": "Se escanea dos veces",
+              "summary": "Un brazo articulado con láser barre la pieza en unos 90 s y devuelve alrededor de 1,2 millones de puntos. Se hace una segunda pasada: si las dos difieren más de 0,1 mm, algo se movió durante el escaneo y se repite."
+            },
+            {
+              "title": "Se superpone sobre la referencia por A, B y C",
+              "summary": "La nube de puntos se acomoda al perfil del fabricante apoyándola en los tres puntos, nunca por «mejor ajuste». El mejor ajuste reparte el error por toda la pieza y esconde justo el doblez que hay que encontrar."
+            },
+            {
+              "title": "Se lee punto por punto y se firma",
+              "summary": "Se mide el desvío en cada unión: eje de buje, asiento de rótula, flexión del brazo. Con la tolerancia de ±1,0 mm, cada punto queda dentro o fuera. La hoja sale con la pieza superpuesta y los números, para que el cliente la lea con su propio ojo."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          }
+        },
+        {
+          "id": "banco2",
+          "title": "La electrónica, aparte",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "Medir la forma y leer la electrónica se hacen por separado: un auto bien alineado puede seguir con el testigo encendido."
+        },
+        {
+          "id": "visita",
+          "title": "Traé el auto como quedó",
+          "kind": "detail",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            {
+              "label": "Dirección",
+              "value": "Gurruchaga 1840, Villa Crespo, Ciudad de Buenos Aires. Entrada de autos por Gurruchaga, portón verde."
+            },
+            {
+              "label": "Horario",
+              "value": "Lunes a viernes de 8:30 a 17:30. Sábados hasta las 12:30."
+            },
+            {
+              "label": "Teléfono",
+              "value": "(011) 5550-0142"
+            },
+            {
+              "label": "Correo",
+              "value": "taller@albarracin.example"
+            }
+          ]
+        },
+        {
+          "id": "aviso",
+          "title": "Aviso",
+          "kind": "narrative",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "El taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. La lectura de la pieza ilustra el método de trabajo y no representa una medición real."
+        }
+      ],
+      "order": [
+        "portada",
+        "regla",
+        "revision",
+        "banco2",
+        "visita",
+        "aviso"
+      ],
+      "primaryFocus": "portada",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "leading",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "serif",
+        "tokens": {
+          "background": "#faf7f0",
+          "text": "#22201c",
+          "accent": "#8c2f1b"
+        }
+      },
+      "responsive": {
+        "breakpoint": 760,
+        "narrowOrder": [
+          "portada",
+          "regla",
+          "revision",
+          "banco2",
+          "visita",
+          "aviso"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "portada",
+          "ruleId": "task-priority",
+          "rationale": "La pregunta del cliente —qué pasa con mi pieza— abre la página."
+        },
+        {
+          "sectionId": "regla",
+          "ruleId": "hierarchy",
+          "rationale": "La regla comparte el énfasis principal: es la respuesta directa."
+        },
+        {
+          "sectionId": "aviso",
+          "ruleId": "truthful-content",
+          "rationale": "Un único aviso marca que el taller y las mediciones son ficticios, sin repetirlo en cada bloque."
+        }
+      ],
+      "tradeoff": "Pone la decisión antes que el método: convence a quien quiere certeza, pero el escaneo aparece recién en segundo plano."
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "libro-de-ordenes",
+      "briefId": "taller-albarracin",
+      "track": "focused",
+      "name": "Libro de órdenes",
+      "rationale": "Tres golpes de este año, tal como los medimos. Los casos concretos —incluido uno donde no se cambió nada— prueban el criterio mejor que una lista de servicios.",
+      "sections": [
+        {
+          "id": "portada",
+          "title": "Tres golpes de este año, tal como los medimos.",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "body": "En el taller Albarracín no decimos «se ve bien». Escaneamos la pieza golpeada, la superponemos sobre su perfil de referencia y leemos cuántos milímetros se movió. Recién ahí se decide si se repara o se cambia.",
+          "action": {
+            "label": "Ver las órdenes",
+            "target": "ordenes"
+          }
+        },
+        {
+          "id": "ordenes",
+          "title": "Libro de órdenes",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "title": "Orden 4127",
+              "summary": "Cordón a 38 km/h, rueda delantera izquierda. «Se veía derecho», dijo el dueño."
+            },
+            {
+              "title": "Orden 4093",
+              "summary": "Bache en Juan B. Justo, con ruido seco al doblar. Venía a cambiar la mangueta; el ruido era de la cazoleta del amortiguador."
+            },
+            {
+              "title": "Orden 4061",
+              "summary": "Toque lateral al estacionar, puerta trasera trabada. Dos hojas: antes y después de la bancada."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Pieza",
+              "Desvío máx.",
+              "Resultado"
+            ],
+            "rows": [
+              {
+                "title": "Orden 4127",
+                "values": [
+                  "Brazo de control inferior",
+                  "4,4 mm, asiento de rótula",
+                  "Se cambió"
+                ]
+              },
+              {
+                "title": "Orden 4093",
+                "values": [
+                  "Mangueta delantera derecha",
+                  "0,7 mm, eje de la maza",
+                  "Se dejó"
+                ]
+              },
+              {
+                "title": "Orden 4061",
+                "values": [
+                  "Larguero trasero derecho",
+                  "6,2 → 0,8 mm tras estirar",
+                  "Se estiró y se remidió"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "dicho",
+          "title": "Decimos el número, no «se ve bien».",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "body": "Si la pieza está dentro de ±1,0 mm, lo escribimos aunque no cobremos el cambio. La hoja siempre muestra la pieza superpuesta. Se puede discutir con ella en la mano."
+        },
+        {
+          "id": "revision",
+          "title": "Cómo se revisa una pieza",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se escucha el golpe y se limpia la pieza",
+              "summary": "Antes del escáner, la conversación: qué rueda pegó, a qué velocidad aproximada, qué ruido hizo. Después se quita barro y grasa de las zonas de medición, porque el láser lee la mugre como si fuera metal."
+            },
+            {
+              "title": "Se apoya en tres puntos, A, B y C",
+              "summary": "La pieza se desmonta y se apoya sobre los mismos tres puntos que usa el plano del fabricante. En estructura soldada, el auto se ancla a la bancada por sus puntos de referencia. Todo lo que se mida depende de esta elección."
+            },
+            {
+              "title": "Se escanea dos veces",
+              "summary": "Un brazo articulado con láser barre la pieza en unos 90 s y devuelve alrededor de 1,2 millones de puntos. Se hace una segunda pasada: si las dos difieren más de 0,1 mm, algo se movió durante el escaneo y se repite."
+            },
+            {
+              "title": "Se superpone sobre la referencia por A, B y C",
+              "summary": "La nube de puntos se acomoda al perfil del fabricante apoyándola en los tres puntos, nunca por «mejor ajuste». El mejor ajuste reparte el error por toda la pieza y esconde justo el doblez que hay que encontrar."
+            },
+            {
+              "title": "Se lee punto por punto y se firma",
+              "summary": "Se mide el desvío en cada unión: eje de buje, asiento de rótula, flexión del brazo. Con la tolerancia de ±1,0 mm, cada punto queda dentro o fuera. La hoja sale con la pieza superpuesta y los números, para que el cliente la lea con su propio ojo."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          }
+        },
+        {
+          "id": "visita",
+          "title": "Visitarnos",
+          "kind": "detail",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            {
+              "label": "Dirección",
+              "value": "Gurruchaga 1840, Villa Crespo, Ciudad de Buenos Aires. Entrada de autos por Gurruchaga, portón verde."
+            },
+            {
+              "label": "Horario",
+              "value": "Lunes a viernes de 8:30 a 17:30. Sábados hasta las 12:30."
+            },
+            {
+              "label": "Teléfono",
+              "value": "(011) 5550-0142"
+            },
+            {
+              "label": "Correo",
+              "value": "taller@albarracin.example"
+            }
+          ]
+        },
+        {
+          "id": "aviso",
+          "title": "Aviso",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "El taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. La lectura de la pieza ilustra el método de trabajo y no representa una medición real."
+        }
+      ],
+      "order": [
+        "portada",
+        "ordenes",
+        "dicho",
+        "revision",
+        "visita",
+        "aviso"
+      ],
+      "primaryFocus": "portada",
+      "composition": {
+        "layout": "stack",
+        "columns": 1,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "system",
+        "tokens": {
+          "background": "#ffffff",
+          "text": "#111418",
+          "accent": "#0b5394"
+        }
+      },
+      "responsive": {
+        "breakpoint": 640,
+        "narrowOrder": [
+          "portada",
+          "ordenes",
+          "dicho",
+          "revision",
+          "visita",
+          "aviso"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "portada",
+          "ruleId": "task-priority",
+          "rationale": "El titular presenta los casos como prueba."
+        },
+        {
+          "sectionId": "ordenes",
+          "ruleId": "truthful-content",
+          "rationale": "Cada orden incluye su resultado, también la que se dejó sin cambiar."
+        },
+        {
+          "sectionId": "aviso",
+          "ruleId": "truthful-content",
+          "rationale": "Un único aviso marca que el taller y las mediciones son ficticios, sin repetirlo en cada bloque."
+        }
+      ],
+      "tradeoff": "El método queda resumido; quien quiera saber cómo se mide tiene que bajar."
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "dos-mesas",
+      "briefId": "taller-albarracin",
+      "track": "focused",
+      "name": "Dos mesas, dos informes",
+      "rationale": "La forma y la electrónica se miden en mesas distintas y salen en informes distintos. Las dos columnas iguales hacen visible esa separación antes de leer nada.",
+      "sections": [
+        {
+          "id": "portada",
+          "title": "Después de un golpe, la forma también cuenta.",
+          "kind": "narrative",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "primary",
+          "body": "Medir la forma y leer la electrónica se hacen por separado: un auto bien alineado puede seguir con el testigo encendido.",
+          "action": {
+            "label": "Ver cómo se revisa una pieza",
+            "target": "mesa1"
+          }
+        },
+        {
+          "id": "mesa1",
+          "title": "Mesa 1 · La forma: hoja 4127",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Asiento de la rótula",
+              "summary": "Punto 1 de la hoja 4127."
+            },
+            {
+              "title": "Flexión del brazo inferior",
+              "summary": "Punto 2 de la hoja 4127."
+            },
+            {
+              "title": "Eje del buje trasero",
+              "summary": "Punto 3 de la hoja 4127."
+            },
+            {
+              "title": "Eje del buje delantero",
+              "summary": "Punto 4 de la hoja 4127."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Desvío",
+              "Estado"
+            ],
+            "rows": [
+              {
+                "title": "Asiento de la rótula",
+                "values": [
+                  "4,4 mm",
+                  "Fuera"
+                ]
+              },
+              {
+                "title": "Flexión del brazo inferior",
+                "values": [
+                  "4,3 mm",
+                  "Fuera"
+                ]
+              },
+              {
+                "title": "Eje del buje trasero",
+                "values": [
+                  "1,5 mm",
+                  "Fuera"
+                ]
+              },
+              {
+                "title": "Eje del buje delantero",
+                "values": [
+                  "0,3 mm",
+                  "Dentro"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "banco2",
+          "title": "Banco 2 · La electrónica: orden 4127",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "C0051",
+              "summary": "Sensor de ángulo de dirección: centro corrido 3,2°."
+            },
+            {
+              "title": "C0035",
+              "summary": "Sensor de rueda delantera izquierda: señal intermitente a 40 km/h."
+            },
+            {
+              "title": "U0121",
+              "summary": "Módulo ABS: comunicación perdida, histórico."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Módulo",
+              "Lectura",
+              "Acción"
+            ],
+            "rows": [
+              {
+                "title": "C0051",
+                "values": [
+                  "Sensor de ángulo de dirección",
+                  "Centro corrido 3,2°",
+                  "Recalibrado, 0,0°"
+                ]
+              },
+              {
+                "title": "C0035",
+                "values": [
+                  "Sensor de rueda delantera izq.",
+                  "Señal intermitente a 40 km/h",
+                  "Conector reemplazado"
+                ]
+              },
+              {
+                "title": "U0121",
+                "values": [
+                  "Módulo ABS",
+                  "Comunicación perdida, histórico",
+                  "Borrado, sin reaparición"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "lucia",
+          "title": "Lucía Albarracín · dirección y medición",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "Lee cada hoja de medición antes de que salga."
+        },
+        {
+          "id": "tomas",
+          "title": "Tomás Ferreyra · Banco 2",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "Otra mesa, otra persona y otro informe. Después de medir, Tomás conecta el auto y le pregunta a sus módulos qué registraron en el golpe y si siguen interpretando bien lo que sienten."
+        },
+        {
+          "id": "visita",
+          "title": "Traé el auto como quedó",
+          "kind": "detail",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            {
+              "label": "Dirección",
+              "value": "Gurruchaga 1840, Villa Crespo, Ciudad de Buenos Aires. Entrada de autos por Gurruchaga, portón verde."
+            },
+            {
+              "label": "Horario",
+              "value": "Lunes a viernes de 8:30 a 17:30. Sábados hasta las 12:30."
+            },
+            {
+              "label": "Teléfono",
+              "value": "(011) 5550-0142"
+            },
+            {
+              "label": "Correo",
+              "value": "taller@albarracin.example"
+            }
+          ]
+        },
+        {
+          "id": "aviso",
+          "title": "Aviso",
+          "kind": "narrative",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "El taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. La lectura de la pieza ilustra el método de trabajo y no representa una medición real."
+        }
+      ],
+      "order": [
+        "portada",
+        "mesa1",
+        "banco2",
+        "lucia",
+        "tomas",
+        "visita",
+        "aviso"
+      ],
+      "primaryFocus": "portada",
+      "composition": {
+        "layout": "grid",
+        "columns": 2,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "system",
+        "tokens": {
+          "background": "#eef1ec",
+          "text": "#14211b",
+          "accent": "#1f5f3f"
+        }
+      },
+      "responsive": {
+        "breakpoint": 820,
+        "narrowOrder": [
+          "portada",
+          "mesa1",
+          "lucia",
+          "banco2",
+          "tomas",
+          "visita",
+          "aviso"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "portada",
+          "ruleId": "task-priority",
+          "rationale": "La frase que separa forma y electrónica funciona como titular secundario."
+        },
+        {
+          "sectionId": "banco2",
+          "ruleId": "hierarchy",
+          "rationale": "Cada mesa lleva su informe y su responsable en la misma columna."
+        },
+        {
+          "sectionId": "mesa1",
+          "ruleId": "adaptive-order",
+          "rationale": "En pantalla angosta cada informe queda pegado a la persona que lo firma."
+        },
+        {
+          "sectionId": "aviso",
+          "ruleId": "truthful-content",
+          "rationale": "Un único aviso marca que el taller y las mediciones son ficticios, sin repetirlo en cada bloque."
+        }
+      ],
+      "tradeoff": "La simetría da el mismo peso a las dos mesas aunque el oficio central del taller es la forma."
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "traelo-como-quedo",
+      "briefId": "taller-albarracin",
+      "track": "focused",
+      "name": "Traelo como quedó",
+      "rationale": "Para quien ya decidió venir: la instrucción contraintuitiva —no lo laves— y los datos de visita abren la página, y el método explica por qué.",
+      "sections": [
+        {
+          "id": "portada",
+          "title": "Traé el auto como quedó.",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "body": "No lo laves ni lo muevas más de lo necesario: la forma del golpe es parte de la información. La medición de una pieza se presupuesta antes y se descuenta si la reparación la hacemos acá.",
+          "action": {
+            "label": "Por qué importa la forma",
+            "target": "revision"
+          }
+        },
+        {
+          "id": "visita",
+          "title": "Gurruchaga 1840, portón verde",
+          "kind": "detail",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "fields": [
+            {
+              "label": "Dirección",
+              "value": "Gurruchaga 1840, Villa Crespo, Ciudad de Buenos Aires. Entrada de autos por Gurruchaga, portón verde."
+            },
+            {
+              "label": "Horario",
+              "value": "Lunes a viernes de 8:30 a 17:30. Sábados hasta las 12:30."
+            },
+            {
+              "label": "Teléfono",
+              "value": "(011) 5550-0142"
+            },
+            {
+              "label": "Correo",
+              "value": "taller@albarracin.example"
+            }
+          ]
+        },
+        {
+          "id": "golpe",
+          "title": "Después de un golpe, la forma también cuenta.",
+          "kind": "narrative",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "body": "En el taller Albarracín no decimos «se ve bien». Escaneamos la pieza golpeada, la superponemos sobre su perfil de referencia y leemos cuántos milímetros se movió. Recién ahí se decide si se repara o se cambia."
+        },
+        {
+          "id": "revision",
+          "title": "Qué hacemos con la pieza",
+          "kind": "collection",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se escucha el golpe y se limpia la pieza",
+              "summary": "Antes del escáner, la conversación: qué rueda pegó, a qué velocidad aproximada, qué ruido hizo. Después se quita barro y grasa de las zonas de medición, porque el láser lee la mugre como si fuera metal."
+            },
+            {
+              "title": "Se apoya en tres puntos, A, B y C",
+              "summary": "La pieza se desmonta y se apoya sobre los mismos tres puntos que usa el plano del fabricante. En estructura soldada, el auto se ancla a la bancada por sus puntos de referencia. Todo lo que se mida depende de esta elección."
+            },
+            {
+              "title": "Se escanea dos veces",
+              "summary": "Un brazo articulado con láser barre la pieza en unos 90 s y devuelve alrededor de 1,2 millones de puntos. Se hace una segunda pasada: si las dos difieren más de 0,1 mm, algo se movió durante el escaneo y se repite."
+            },
+            {
+              "title": "Se superpone sobre la referencia por A, B y C",
+              "summary": "La nube de puntos se acomoda al perfil del fabricante apoyándola en los tres puntos, nunca por «mejor ajuste». El mejor ajuste reparte el error por toda la pieza y esconde justo el doblez que hay que encontrar."
+            },
+            {
+              "title": "Se lee punto por punto y se firma",
+              "summary": "Se mide el desvío en cada unión: eje de buje, asiento de rótula, flexión del brazo. Con la tolerancia de ±1,0 mm, cada punto queda dentro o fuera. La hoja sale con la pieza superpuesta y los números, para que el cliente la lea con su propio ojo."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          }
+        },
+        {
+          "id": "regla",
+          "title": "Qué decidimos después",
+          "kind": "collection",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se deja",
+              "summary": "La pieza queda donde está y el cliente se lleva el informe. Si el auto hacía ruido, la causa se busca en otro lado."
+            },
+            {
+              "title": "Se cambia",
+              "summary": "Una pieza de suspensión doblada no se endereza: perdió su temple justo donde se dobló. La nueva se escanea antes de montarla, porque también llegan piezas nuevas fuera de forma."
+            },
+            {
+              "title": "Se estira y se remide",
+              "summary": "Se tracciona en la bancada y se vuelve a escanear. Si no cierra a ≤ 1,0 mm, o aparece una fisura, se cambia el sector. Nunca se entrega sin la segunda hoja."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Cuándo",
+              "Tipo de pieza"
+            ],
+            "rows": [
+              {
+                "title": "Se deja",
+                "values": [
+                  "Δ ≤ 1,0 mm en todos los puntos de unión",
+                  "Cualquiera"
+                ]
+              },
+              {
+                "title": "Se cambia",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Atornillada: brazo, mangueta, barra"
+                ]
+              },
+              {
+                "title": "Se estira y se remide",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Soldada: larguero, torre, cuna"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "aviso",
+          "title": "Aviso",
+          "kind": "narrative",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "El taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. La lectura de la pieza ilustra el método de trabajo y no representa una medición real."
+        }
+      ],
+      "order": [
+        "portada",
+        "visita",
+        "golpe",
+        "revision",
+        "regla",
+        "aviso"
+      ],
+      "primaryFocus": "portada",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "trailing",
+        "strategy": "aligned",
+        "density": "compact",
+        "typography": "system",
+        "tokens": {
+          "background": "#fdfaf3",
+          "text": "#1d1d1b",
+          "accent": "#2d6a2e"
+        }
+      },
+      "responsive": {
+        "breakpoint": 700,
+        "narrowOrder": [
+          "portada",
+          "visita",
+          "golpe",
+          "revision",
+          "regla",
+          "aviso"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "portada",
+          "ruleId": "task-priority",
+          "rationale": "La instrucción de visita es la tarea principal de esta dirección."
+        },
+        {
+          "sectionId": "visita",
+          "ruleId": "accessible-interaction",
+          "rationale": "Los datos de contacto se leen como pares etiqueta–valor, sin depender de un mapa."
+        },
+        {
+          "sectionId": "aviso",
+          "ruleId": "truthful-content",
+          "rationale": "Un único aviso marca que el taller y las mediciones son ficticios, sin repetirlo en cada bloque."
+        }
+      ],
+      "tradeoff": "Convierte la portada en una ficha práctica; el criterio del taller se descubre al bajar."
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "cinco-pasos",
+      "briefId": "taller-albarracin",
+      "track": "focused",
+      "name": "Cinco pasos y una firma",
+      "rationale": "La revisión es el producto. Los cinco pasos ocupan el centro y el número de cada uno —A, B, C, dos pasadas, ±1,0 mm— explica por qué se mide antes de opinar.",
+      "sections": [
+        {
+          "id": "portada",
+          "title": "Medir sin un punto de partida compartido es opinar con números.",
+          "kind": "narrative",
+          "span": 3,
+          "alignment": "start",
+          "emphasis": "primary",
+          "body": "Un brazo, una mangueta o un larguero pueden verse derechos y estar corridos cuatro milímetros. Por eso la revisión no empieza mirando: empieza fijando de dónde se mide.",
+          "action": {
+            "label": "Ver cómo se revisa una pieza",
+            "target": "revision"
+          }
+        },
+        {
+          "id": "revision",
+          "title": "Cómo se revisa una pieza golpeada",
+          "kind": "collection",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "title": "Se escucha el golpe y se limpia la pieza",
+              "summary": "Antes del escáner, la conversación: qué rueda pegó, a qué velocidad aproximada, qué ruido hizo. Después se quita barro y grasa de las zonas de medición, porque el láser lee la mugre como si fuera metal."
+            },
+            {
+              "title": "Se apoya en tres puntos, A, B y C",
+              "summary": "La pieza se desmonta y se apoya sobre los mismos tres puntos que usa el plano del fabricante. En estructura soldada, el auto se ancla a la bancada por sus puntos de referencia. Todo lo que se mida depende de esta elección."
+            },
+            {
+              "title": "Se escanea dos veces",
+              "summary": "Un brazo articulado con láser barre la pieza en unos 90 s y devuelve alrededor de 1,2 millones de puntos. Se hace una segunda pasada: si las dos difieren más de 0,1 mm, algo se movió durante el escaneo y se repite."
+            },
+            {
+              "title": "Se superpone sobre la referencia por A, B y C",
+              "summary": "La nube de puntos se acomoda al perfil del fabricante apoyándola en los tres puntos, nunca por «mejor ajuste». El mejor ajuste reparte el error por toda la pieza y esconde justo el doblez que hay que encontrar."
+            },
+            {
+              "title": "Se lee punto por punto y se firma",
+              "summary": "Se mide el desvío en cada unión: eje de buje, asiento de rótula, flexión del brazo. Con la tolerancia de ±1,0 mm, cada punto queda dentro o fuera. La hoja sale con la pieza superpuesta y los números, para que el cliente la lea con su propio ojo."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          }
+        },
+        {
+          "id": "cifras",
+          "title": "Las cifras del método",
+          "kind": "metrics",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "label": "Puntos por pasada",
+              "value": "1,2 millones",
+              "contentIndex": 7
+            },
+            {
+              "label": "Pasadas por pieza",
+              "value": "2",
+              "contentIndex": 1
+            },
+            {
+              "label": "Tolerancia",
+              "value": "±1,0 mm",
+              "contentIndex": 0
+            }
+          ]
+        },
+        {
+          "id": "regla",
+          "title": "Y después, la regla",
+          "kind": "collection",
+          "span": 3,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se deja",
+              "summary": "La pieza queda donde está y el cliente se lleva el informe. Si el auto hacía ruido, la causa se busca en otro lado."
+            },
+            {
+              "title": "Se cambia",
+              "summary": "Una pieza de suspensión doblada no se endereza: perdió su temple justo donde se dobló. La nueva se escanea antes de montarla, porque también llegan piezas nuevas fuera de forma."
+            },
+            {
+              "title": "Se estira y se remide",
+              "summary": "Se tracciona en la bancada y se vuelve a escanear. Si no cierra a ≤ 1,0 mm, o aparece una fisura, se cambia el sector. Nunca se entrega sin la segunda hoja."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Cuándo",
+              "Tipo de pieza"
+            ],
+            "rows": [
+              {
+                "title": "Se deja",
+                "values": [
+                  "Δ ≤ 1,0 mm en todos los puntos de unión",
+                  "Cualquiera"
+                ]
+              },
+              {
+                "title": "Se cambia",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Atornillada: brazo, mangueta, barra"
+                ]
+              },
+              {
+                "title": "Se estira y se remide",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Soldada: larguero, torre, cuna"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "banco2",
+          "title": "Banco 2",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "Medir la forma y leer la electrónica se hacen por separado: un auto bien alineado puede seguir con el testigo encendido."
+        },
+        {
+          "id": "visita",
+          "title": "Visitarnos",
+          "kind": "detail",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            {
+              "label": "Dirección",
+              "value": "Gurruchaga 1840, Villa Crespo, Ciudad de Buenos Aires. Entrada de autos por Gurruchaga, portón verde."
+            },
+            {
+              "label": "Horario",
+              "value": "Lunes a viernes de 8:30 a 17:30. Sábados hasta las 12:30."
+            },
+            {
+              "label": "Teléfono",
+              "value": "(011) 5550-0142"
+            },
+            {
+              "label": "Correo",
+              "value": "taller@albarracin.example"
+            }
+          ]
+        },
+        {
+          "id": "aviso",
+          "title": "Aviso",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "El taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. La lectura de la pieza ilustra el método de trabajo y no representa una medición real."
+        }
+      ],
+      "order": [
+        "portada",
+        "revision",
+        "cifras",
+        "regla",
+        "banco2",
+        "visita",
+        "aviso"
+      ],
+      "primaryFocus": "portada",
+      "composition": {
+        "layout": "grid",
+        "columns": 3,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "spacious",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f7f4ec",
+          "text": "#1e2630",
+          "accent": "#1f4f8a"
+        }
+      },
+      "responsive": {
+        "breakpoint": 900,
+        "narrowOrder": [
+          "portada",
+          "revision",
+          "cifras",
+          "regla",
+          "banco2",
+          "visita",
+          "aviso"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "portada",
+          "ruleId": "task-priority",
+          "rationale": "La frase de la casa encabeza y la acción baja directo a los pasos."
+        },
+        {
+          "sectionId": "revision",
+          "ruleId": "hierarchy",
+          "rationale": "Los pasos ocupan dos tercios; las cifras quedan al costado como referencia."
+        },
+        {
+          "sectionId": "aviso",
+          "ruleId": "truthful-content",
+          "rationale": "Un único aviso marca que el taller y las mediciones son ficticios, sin repetirlo en cada bloque."
+        }
+      ],
+      "tradeoff": "Lectura larga y lineal; los casos y el Banco 2 quedan como cierre."
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "banco-2",
+      "briefId": "taller-albarracin",
+      "track": "exploratory",
+      "name": "Banco 2, de noche",
+      "rationale": "Toma la estética del panel de diagnóstico para toda la página: fondo oscuro, monoespaciada, ámbar. Empieza por la pregunta que el resto de los talleres no hace: la pieza volvió a su forma, ¿lo sabe el auto?",
+      "sections": [
+        {
+          "id": "portada",
+          "title": "La pieza volvió a su forma. ¿Lo sabe el auto?",
+          "kind": "narrative",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "primary",
+          "body": "Otra mesa, otra persona y otro informe. Después de medir, Tomás conecta el auto y le pregunta a sus módulos qué registraron en el golpe y si siguen interpretando bien lo que sienten.",
+          "action": {
+            "label": "Ver la lectura",
+            "target": "codigos"
+          }
+        },
+        {
+          "id": "estado",
+          "title": "Estado final",
+          "kind": "metrics",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "label": "Códigos activos",
+              "value": "0",
+              "contentIndex": 5
+            }
+          ]
+        },
+        {
+          "id": "codigos",
+          "title": "Banco 2 · Orden 4127 · lectura tras el cambio de brazo",
+          "kind": "collection",
+          "span": 3,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "title": "C0051",
+              "summary": "Sensor de ángulo de dirección: centro corrido 3,2°."
+            },
+            {
+              "title": "C0035",
+              "summary": "Sensor de rueda delantera izquierda: señal intermitente a 40 km/h."
+            },
+            {
+              "title": "U0121",
+              "summary": "Módulo ABS: comunicación perdida, histórico."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Módulo",
+              "Lectura",
+              "Acción"
+            ],
+            "rows": [
+              {
+                "title": "C0051",
+                "values": [
+                  "Sensor de ángulo de dirección",
+                  "Centro corrido 3,2°",
+                  "Recalibrado, 0,0°"
+                ]
+              },
+              {
+                "title": "C0035",
+                "values": [
+                  "Sensor de rueda delantera izq.",
+                  "Señal intermitente a 40 km/h",
+                  "Conector reemplazado"
+                ]
+              },
+              {
+                "title": "U0121",
+                "values": [
+                  "Módulo ABS",
+                  "Comunicación perdida, histórico",
+                  "Borrado, sin reaparición"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "que-se-lee",
+          "title": "Qué se le pregunta al auto",
+          "kind": "collection",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Sensores de rueda (ABS)",
+              "summary": "Se mira la señal de cada rueda en marcha; un conector golpeado pierde pulsos a ciertas velocidades."
+            },
+            {
+              "title": "Sensor de ángulo de dirección",
+              "summary": "Con una geometría nueva, el cero del volante cambia. Si no se recalibra, el testigo vuelve a encender."
+            },
+            {
+              "title": "Memoria de eventos de airbag",
+              "summary": "Se lee qué desaceleración registró el módulo, aunque no haya habido despliegue."
+            },
+            {
+              "title": "Cámara y radar de asistencia",
+              "summary": "Si se tocó el eje o el parabrisas, se calibran contra un blanco a distancia fija."
+            }
+          ]
+        },
+        {
+          "id": "antes",
+          "title": "Antes, la forma",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "Medir la forma y leer la electrónica se hacen por separado: un auto bien alineado puede seguir con el testigo encendido. Después de un golpe, la forma también cuenta.",
+          "action": {
+            "label": "Ver la regla de la forma",
+            "target": "regla"
+          }
+        },
+        {
+          "id": "regla",
+          "title": "La regla de la Mesa 1",
+          "kind": "collection",
+          "span": 3,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se deja",
+              "summary": "La pieza queda donde está y el cliente se lleva el informe. Si el auto hacía ruido, la causa se busca en otro lado."
+            },
+            {
+              "title": "Se cambia",
+              "summary": "Una pieza de suspensión doblada no se endereza: perdió su temple justo donde se dobló. La nueva se escanea antes de montarla, porque también llegan piezas nuevas fuera de forma."
+            },
+            {
+              "title": "Se estira y se remide",
+              "summary": "Se tracciona en la bancada y se vuelve a escanear. Si no cierra a ≤ 1,0 mm, o aparece una fisura, se cambia el sector. Nunca se entrega sin la segunda hoja."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Cuándo",
+              "Tipo de pieza"
+            ],
+            "rows": [
+              {
+                "title": "Se deja",
+                "values": [
+                  "Δ ≤ 1,0 mm en todos los puntos de unión",
+                  "Cualquiera"
+                ]
+              },
+              {
+                "title": "Se cambia",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Atornillada: brazo, mangueta, barra"
+                ]
+              },
+              {
+                "title": "Se estira y se remide",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Soldada: larguero, torre, cuna"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "aviso",
+          "title": "Aviso",
+          "kind": "narrative",
+          "span": 3,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "El taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. La lectura de la pieza ilustra el método de trabajo y no representa una medición real."
+        }
+      ],
+      "order": [
+        "portada",
+        "estado",
+        "codigos",
+        "que-se-lee",
+        "antes",
+        "regla",
+        "aviso"
+      ],
+      "primaryFocus": "portada",
+      "composition": {
+        "layout": "grid",
+        "columns": 3,
+        "ratio": "equal",
+        "strategy": "offset",
+        "density": "compact",
+        "typography": "mono",
+        "tokens": {
+          "background": "#0e1714",
+          "text": "#d9f2e3",
+          "accent": "#f2b33d"
+        }
+      },
+      "responsive": {
+        "breakpoint": 780,
+        "narrowOrder": [
+          "portada",
+          "codigos",
+          "estado",
+          "que-se-lee",
+          "antes",
+          "regla",
+          "aviso"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "portada",
+          "ruleId": "task-priority",
+          "rationale": "La pregunta del Banco 2 reemplaza al titular de la forma."
+        },
+        {
+          "sectionId": "codigos",
+          "ruleId": "hierarchy",
+          "rationale": "La tabla de códigos es el instrumento central, a todo el ancho."
+        },
+        {
+          "sectionId": "estado",
+          "ruleId": "accessible-interaction",
+          "rationale": "El estado final se expresa en texto y número, no solo con color."
+        },
+        {
+          "sectionId": "aviso",
+          "ruleId": "truthful-content",
+          "rationale": "Un único aviso marca que el taller y las mediciones son ficticios, sin repetirlo en cada bloque."
+        }
+      ],
+      "tradeoff": "Invierte el orden del oficio: la electrónica abre y la medición de la forma queda como antecedente. Arriesga confundir al cliente que viene por chapa."
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "un-numero",
+      "briefId": "taller-albarracin",
+      "track": "exploratory",
+      "name": "Un solo número",
+      "rationale": "Toda la página gira alrededor de 4,4 mm: el desvío que tenía un brazo que «se veía derecho». La cifra, centrada y sola, hace el trabajo que antes hacía el plano.",
+      "sections": [
+        {
+          "id": "numero",
+          "title": "«Se veía derecho», dijo el dueño.",
+          "kind": "metrics",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            {
+              "label": "Asiento de la rótula, orden 4127",
+              "value": "4,4 mm",
+              "contentIndex": 3
+            }
+          ]
+        },
+        {
+          "id": "portada",
+          "title": "Después de un golpe, la forma también cuenta.",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "center",
+          "emphasis": "secondary",
+          "body": "En el taller Albarracín no decimos «se ve bien». Escaneamos la pieza golpeada, la superponemos sobre su perfil de referencia y leemos cuántos milímetros se movió. Recién ahí se decide si se repara o se cambia.",
+          "action": {
+            "label": "Ver cómo se revisa una pieza",
+            "target": "revision"
+          }
+        },
+        {
+          "id": "regla",
+          "title": "Más de ±1,0 mm en una pieza atornillada: se cambia.",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se deja",
+              "summary": "La pieza queda donde está y el cliente se lleva el informe. Si el auto hacía ruido, la causa se busca en otro lado."
+            },
+            {
+              "title": "Se cambia",
+              "summary": "Una pieza de suspensión doblada no se endereza: perdió su temple justo donde se dobló. La nueva se escanea antes de montarla, porque también llegan piezas nuevas fuera de forma."
+            },
+            {
+              "title": "Se estira y se remide",
+              "summary": "Se tracciona en la bancada y se vuelve a escanear. Si no cierra a ≤ 1,0 mm, o aparece una fisura, se cambia el sector. Nunca se entrega sin la segunda hoja."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Cuándo",
+              "Tipo de pieza"
+            ],
+            "rows": [
+              {
+                "title": "Se deja",
+                "values": [
+                  "Δ ≤ 1,0 mm en todos los puntos de unión",
+                  "Cualquiera"
+                ]
+              },
+              {
+                "title": "Se cambia",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Atornillada: brazo, mangueta, barra"
+                ]
+              },
+              {
+                "title": "Se estira y se remide",
+                "values": [
+                  "Δ > 1,0 mm",
+                  "Soldada: larguero, torre, cuna"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "revision",
+          "title": "Cómo se llegó a ese número",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se escucha el golpe y se limpia la pieza",
+              "summary": "Antes del escáner, la conversación: qué rueda pegó, a qué velocidad aproximada, qué ruido hizo. Después se quita barro y grasa de las zonas de medición, porque el láser lee la mugre como si fuera metal."
+            },
+            {
+              "title": "Se apoya en tres puntos, A, B y C",
+              "summary": "La pieza se desmonta y se apoya sobre los mismos tres puntos que usa el plano del fabricante. En estructura soldada, el auto se ancla a la bancada por sus puntos de referencia. Todo lo que se mida depende de esta elección."
+            },
+            {
+              "title": "Se escanea dos veces",
+              "summary": "Un brazo articulado con láser barre la pieza en unos 90 s y devuelve alrededor de 1,2 millones de puntos. Se hace una segunda pasada: si las dos difieren más de 0,1 mm, algo se movió durante el escaneo y se repite."
+            },
+            {
+              "title": "Se superpone sobre la referencia por A, B y C",
+              "summary": "La nube de puntos se acomoda al perfil del fabricante apoyándola en los tres puntos, nunca por «mejor ajuste». El mejor ajuste reparte el error por toda la pieza y esconde justo el doblez que hay que encontrar."
+            },
+            {
+              "title": "Se lee punto por punto y se firma",
+              "summary": "Se mide el desvío en cada unión: eje de buje, asiento de rótula, flexión del brazo. Con la tolerancia de ±1,0 mm, cada punto queda dentro o fuera. La hoja sale con la pieza superpuesta y los números, para que el cliente la lea con su propio ojo."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          }
+        },
+        {
+          "id": "visita",
+          "title": "Traé el auto como quedó",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "center",
+          "emphasis": "quiet",
+          "body": "No lo laves ni lo muevas más de lo necesario: la forma del golpe es parte de la información. La medición de una pieza se presupuesta antes y se descuenta si la reparación la hacemos acá. Gurruchaga 1840, Villa Crespo. (011) 5550-0142."
+        },
+        {
+          "id": "aviso",
+          "title": "Aviso",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "El taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. La lectura de la pieza ilustra el método de trabajo y no representa una medición real."
+        }
+      ],
+      "order": [
+        "numero",
+        "portada",
+        "regla",
+        "revision",
+        "visita",
+        "aviso"
+      ],
+      "primaryFocus": "numero",
+      "composition": {
+        "layout": "stack",
+        "columns": 1,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "spacious",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f4efe6",
+          "text": "#1a1a1a",
+          "accent": "#9e2a1f"
+        }
+      },
+      "responsive": {
+        "breakpoint": 600,
+        "narrowOrder": [
+          "numero",
+          "portada",
+          "regla",
+          "revision",
+          "visita",
+          "aviso"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "numero",
+          "ruleId": "hierarchy",
+          "rationale": "Un único dato con el máximo énfasis; todo lo demás lo explica."
+        },
+        {
+          "sectionId": "numero",
+          "ruleId": "truthful-content",
+          "rationale": "El número es de una orden ilustrativa y está marcado como tal en el aviso."
+        },
+        {
+          "sectionId": "aviso",
+          "ruleId": "truthful-content",
+          "rationale": "Un único aviso marca que el taller y las mediciones son ficticios, sin repetirlo en cada bloque."
+        }
+      ],
+      "tradeoff": "Muy memorable y muy poco explicativo arriba; si el número no se entiende, el lector tiene que bajar hasta la regla."
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "hilo-y-plomada",
+      "briefId": "taller-albarracin",
+      "track": "exploratory",
+      "name": "De hilo y plomada a láser",
+      "rationale": "Cuenta el método como herencia: de 1974 a 2023 cambia el instrumento, no la pregunta. La voz de Lucía y la línea de tiempo abren, desfasadas como un cuaderno.",
+      "sections": [
+        {
+          "id": "cita",
+          "title": "Medimos como se medía antes, con instrumentos de ahora.",
+          "kind": "narrative",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "primary",
+          "body": "Mi viejo alineaba con hilo y plomada. Yo mido con láser. La pregunta es la misma: ¿dónde debería estar esto? — Lucía Albarracín",
+          "action": {
+            "label": "Ver cómo se revisa una pieza",
+            "target": "revision"
+          }
+        },
+        {
+          "id": "historia",
+          "title": "Cincuenta años en Gurruchaga",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "1974 · Un garaje en Gurruchaga",
+              "summary": "Ernesto Albarracín abre un taller de alineación con un banco de hilos, una plomada y paciencia."
+            },
+            {
+              "title": "1991 · Primera bancada de estirado",
+              "summary": "El taller pasa del tren delantero a la carrocería: las estructuras también se miden."
+            },
+            {
+              "title": "2016 · Lucía toma la dirección",
+              "summary": "Ingeniera mecánica de la UTN, llevaba diez años midiendo en una planta de autopartes."
+            },
+            {
+              "title": "2021 · Entra el brazo de escaneo",
+              "summary": "La hoja de medición deja de ser una planilla y pasa a ser la pieza superpuesta."
+            },
+            {
+              "title": "2023 · Se abre el Banco 2",
+              "summary": "El diagnóstico electrónico ocupa su propia mesa y su propio informe."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          }
+        },
+        {
+          "id": "gente",
+          "title": "Quién hace qué",
+          "kind": "collection",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Lucía Albarracín",
+              "summary": "Dirección. Lee cada hoja de medición antes de que salga."
+            },
+            {
+              "title": "Ernesto Albarracín",
+              "summary": "Fundador. Los martes hace la primera mirada de los autos que llegan."
+            },
+            {
+              "title": "Tomás Ferreyra",
+              "summary": "Electrónica y calibración de asistencias, en el Banco 2."
+            },
+            {
+              "title": "Marcela Duarte",
+              "summary": "Recepción y presupuestos. Explica la hoja a quien la recibe."
+            }
+          ]
+        },
+        {
+          "id": "portada",
+          "title": "Después de un golpe, la forma también cuenta.",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "body": "En el taller Albarracín no decimos «se ve bien». Escaneamos la pieza golpeada, la superponemos sobre su perfil de referencia y leemos cuántos milímetros se movió. Recién ahí se decide si se repara o se cambia."
+        },
+        {
+          "id": "revision",
+          "title": "La pregunta de siempre, medida hoy",
+          "kind": "collection",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Se escucha el golpe y se limpia la pieza",
+              "summary": "Antes del escáner, la conversación: qué rueda pegó, a qué velocidad aproximada, qué ruido hizo. Después se quita barro y grasa de las zonas de medición, porque el láser lee la mugre como si fuera metal."
+            },
+            {
+              "title": "Se apoya en tres puntos, A, B y C",
+              "summary": "La pieza se desmonta y se apoya sobre los mismos tres puntos que usa el plano del fabricante. En estructura soldada, el auto se ancla a la bancada por sus puntos de referencia. Todo lo que se mida depende de esta elección."
+            },
+            {
+              "title": "Se escanea dos veces",
+              "summary": "Un brazo articulado con láser barre la pieza en unos 90 s y devuelve alrededor de 1,2 millones de puntos. Se hace una segunda pasada: si las dos difieren más de 0,1 mm, algo se movió durante el escaneo y se repite."
+            },
+            {
+              "title": "Se superpone sobre la referencia por A, B y C",
+              "summary": "La nube de puntos se acomoda al perfil del fabricante apoyándola en los tres puntos, nunca por «mejor ajuste». El mejor ajuste reparte el error por toda la pieza y esconde justo el doblez que hay que encontrar."
+            },
+            {
+              "title": "Se lee punto por punto y se firma",
+              "summary": "Se mide el desvío en cada unión: eje de buje, asiento de rótula, flexión del brazo. Con la tolerancia de ±1,0 mm, cada punto queda dentro o fuera. La hoja sale con la pieza superpuesta y los números, para que el cliente la lea con su propio ojo."
+            }
+          ],
+          "presentation": {
+            "type": "reading-list"
+          }
+        },
+        {
+          "id": "ordenes",
+          "title": "Del libro de órdenes",
+          "kind": "collection",
+          "span": 3,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            {
+              "title": "Orden 4127",
+              "summary": "Cordón a 38 km/h, rueda delantera izquierda. «Se veía derecho», dijo el dueño."
+            },
+            {
+              "title": "Orden 4093",
+              "summary": "Bache en Juan B. Justo, con ruido seco al doblar. Venía a cambiar la mangueta; el ruido era de la cazoleta del amortiguador."
+            },
+            {
+              "title": "Orden 4061",
+              "summary": "Toque lateral al estacionar, puerta trasera trabada. Dos hojas: antes y después de la bancada."
+            }
+          ],
+          "presentation": {
+            "type": "comparison",
+            "columns": [
+              "Pieza",
+              "Desvío máx.",
+              "Resultado"
+            ],
+            "rows": [
+              {
+                "title": "Orden 4127",
+                "values": [
+                  "Brazo de control inferior",
+                  "4,4 mm, asiento de rótula",
+                  "Se cambió"
+                ]
+              },
+              {
+                "title": "Orden 4093",
+                "values": [
+                  "Mangueta delantera derecha",
+                  "0,7 mm, eje de la maza",
+                  "Se dejó"
+                ]
+              },
+              {
+                "title": "Orden 4061",
+                "values": [
+                  "Larguero trasero derecho",
+                  "6,2 → 0,8 mm tras estirar",
+                  "Se estiró y se remidió"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "visita",
+          "title": "Visitarnos",
+          "kind": "detail",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            {
+              "label": "Dirección",
+              "value": "Gurruchaga 1840, Villa Crespo, Ciudad de Buenos Aires. Entrada de autos por Gurruchaga, portón verde."
+            },
+            {
+              "label": "Horario",
+              "value": "Lunes a viernes de 8:30 a 17:30. Sábados hasta las 12:30."
+            },
+            {
+              "label": "Teléfono",
+              "value": "(011) 5550-0142"
+            },
+            {
+              "label": "Correo",
+              "value": "taller@albarracin.example"
+            }
+          ]
+        },
+        {
+          "id": "aviso",
+          "title": "Aviso",
+          "kind": "narrative",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "quiet",
+          "body": "El taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. La lectura de la pieza ilustra el método de trabajo y no representa una medición real."
+        }
+      ],
+      "order": [
+        "cita",
+        "historia",
+        "gente",
+        "portada",
+        "revision",
+        "ordenes",
+        "visita",
+        "aviso"
+      ],
+      "primaryFocus": "cita",
+      "composition": {
+        "layout": "grid",
+        "columns": 3,
+        "ratio": "equal",
+        "strategy": "offset",
+        "density": "balanced",
+        "typography": "serif",
+        "tokens": {
+          "background": "#efe6d2",
+          "text": "#2a2117",
+          "accent": "#6b3a12"
+        }
+      },
+      "responsive": {
+        "breakpoint": 860,
+        "narrowOrder": [
+          "cita",
+          "portada",
+          "revision",
+          "historia",
+          "gente",
+          "ordenes",
+          "visita",
+          "aviso"
+        ]
+      },
+      "decisions": [
+        {
+          "sectionId": "cita",
+          "ruleId": "hierarchy",
+          "rationale": "La voz de quien dirige el taller ocupa el lugar del titular comercial."
+        },
+        {
+          "sectionId": "portada",
+          "ruleId": "adaptive-order",
+          "rationale": "En pantalla angosta el método sube antes que la historia para no demorar la tarea."
+        },
+        {
+          "sectionId": "aviso",
+          "ruleId": "truthful-content",
+          "rationale": "Un único aviso marca que el taller y las mediciones son ficticios, sin repetirlo en cada bloque."
+        }
+      ],
+      "tradeoff": "Prioriza la identidad sobre la tarea: quien llega apurado con un golpe tiene que atravesar la historia antes de ver la regla."
+    }
+  ]
+}
