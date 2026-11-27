@@ -25,6 +25,17 @@ describe("conversation request", () => {
     expect(result.request).toBeNull();
     expect(result.issues.map((issue) => issue.field)).toContain("audience");
   });
+  it("includes optional collection presentations in request schema and truthful guidance", () => {
+    const request = createConversationRequest(context).request!;
+    const schema = JSON.stringify(request.bundleSchema);
+    expect(schema).toContain("reading-list");
+    expect(schema).toContain("comparison");
+    expect(schema).toContain("columns");
+    expect(schema).toContain("detailTarget");
+    expect(JSON.stringify(request.guidance)).toContain(
+      "Never infer attributes",
+    );
+  });
   it("preserves client context and provides a versioned schema and guidance", () => {
     const result = createConversationRequest(context);
     expect(result.request?.brief.context).toEqual(context);

@@ -5,7 +5,9 @@
     "Read the full manual when available. Use the supplied client context and ask about missing critical facts instead of inventing them.",
     "Author six focused directions that support the user's tasks, and three exploratory directions that take justified composition, hierarchy or typography risks. Explain the tradeoffs and obey the same manual and accessibility constraints.",
     "Return a complete schemaVersion 2.0 bundle for review. Illustrative data must be marked; do not invent metrics, client claims or backend capabilities.",
-    "The JSON Schema describes shape; runtime validation additionally checks cross-references, readiness, counts, contrast and distinct composition. Distinct geometry does not prove design quality."
+    "The JSON Schema describes shape; runtime validation additionally checks cross-references, readiness, counts, contrast and distinct composition. Distinct geometry does not prove design quality.",
+    "Collection presentation is optional: use reading-list for actual reading collections. Use comparison only when multiple items have explicitly supplied values for the same shared columns, in matching item order. Never infer attributes or invent data; otherwise omit presentation.",
+    "An item may set detailTarget to the ID of an existing detail section in the same proposal only when supplied content explicitly supports that relationship. Do not invent item details or infer links; omit it otherwise."
   ],
   "principles": {
     "task-priority": "Place the current task and useful action ahead of decoration.",

@@ -174,6 +174,64 @@ export function fixture(
       proposal.primaryFocus = "intro";
     }
   }
+  if (
+    variant === "reading-list" ||
+    variant === "comparison" ||
+    variant.startsWith("item-detail")
+  ) {
+    for (const proposal of bundle.proposals) {
+      const collection = proposal.sections.find(
+        (section) => section.kind === "collection",
+      );
+      if (!collection || collection.kind !== "collection")
+        throw new Error("Missing collection");
+      if (variant === "reading-list" || variant === "item-detail-reading-list")
+        collection.presentation = { type: "reading-list" };
+      if (variant === "comparison" || variant === "item-detail-comparison") {
+        collection.items.push({
+          title: "Synthetic second",
+          summary: "Synthetic summary",
+        });
+        collection.presentation = {
+          type: "comparison",
+          columns: ["Synthetic material"],
+          rows: [
+            { title: collection.items[0]!.title, values: ["Wood"] },
+            { title: "Synthetic second", values: ["Metal"] },
+          ],
+        };
+      }
+      if (variant.startsWith("item-detail")) {
+        if (collection.items.length === 1)
+          collection.items.push({
+            title: "Synthetic second",
+            summary: "Synthetic summary",
+          });
+        collection.items[0]!.detailTarget = "detail";
+        collection.items[1]!.detailTarget = "detail-two";
+        collection.items.push(
+          { title: "Shared", summary: "Shared detail", detailTarget: "detail" },
+          { title: "Ordinary", summary: "No detail" },
+        );
+        if (collection.presentation?.type === "comparison")
+          collection.presentation.rows.push(
+            { title: "Shared", values: ["Wood"] },
+            { title: "Ordinary", values: ["Unknown"] },
+          );
+        proposal.sections.push({
+          id: "detail-two",
+          kind: "detail",
+          title: "Second details",
+          span: 1,
+          alignment: "start",
+          emphasis: "secondary",
+          fields: [{ label: "Scope", value: "Second example" }],
+        });
+        proposal.order.push("detail-two");
+        proposal.responsive.narrowOrder.push("detail-two");
+      }
+    }
+  }
   const checked = validateAdaptiveBundle(bundle);
   if (!checked.success) throw checked.error;
   return { brief: checked.data.brief, spec: checked.data.proposals[0]! };

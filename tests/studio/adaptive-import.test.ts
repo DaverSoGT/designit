@@ -37,6 +37,54 @@ describe("untrusted bundle import", () => {
       ).toHaveLength(3);
     }
   });
+  it("round-trips explicit item detail references and rejects invalid targets", () => {
+    const bundle = validBundle();
+    const collection = bundle.proposals[0]!.sections.find(
+      (section) => section.kind === "collection",
+    )!;
+    if (collection.kind !== "collection") throw new Error("Missing collection");
+    collection.items[0]!.detailTarget = "detail";
+    const imported = importAdaptiveBundle(JSON.stringify(bundle));
+    const importedCollection = imported.proposals[0]!.sections.find(
+      (section) => section.kind === "collection",
+    )!;
+    expect(
+      importedCollection.kind === "collection" &&
+        importedCollection.items[0]!.detailTarget,
+    ).toBe("detail");
+    for (const target of ["missing", "intro", "https://example.com", ""]) {
+      collection.items[0]!.detailTarget = target;
+      expect(() => importAdaptiveBundle(JSON.stringify(bundle))).toThrow(
+        /Invalid bundle/i,
+      );
+    }
+  });
+  it("round-trips collection presentation and rejects a misaligned import", () => {
+    const bundle = validBundle();
+    const comparison = fixture("archive", "comparison").spec.sections.find(
+      (section) => section.kind === "collection",
+    )!;
+    for (const proposal of bundle.proposals) {
+      const index = proposal.sections.findIndex(
+        (section) => section.kind === "collection",
+      );
+      proposal.sections[index] = structuredClone(comparison);
+    }
+    const imported = importAdaptiveBundle(JSON.stringify(bundle));
+    expect(importAdaptiveBundle(JSON.stringify(imported))).toEqual(imported);
+    const collection = bundle.proposals[0]!.sections.find(
+      (section) => section.kind === "collection",
+    )!;
+    if (
+      collection.kind !== "collection" ||
+      collection.presentation?.type !== "comparison"
+    )
+      throw new Error("Missing comparison");
+    collection.presentation.rows[0]!.title = "Wrong";
+    expect(() => importAdaptiveBundle(JSON.stringify(bundle))).toThrow(
+      /Invalid bundle/i,
+    );
+  });
   it("accepts nine distinct profiles and rejects recolored duplicates", () => {
     const bundle = validBundle();
     expect(importAdaptiveBundle(JSON.stringify(bundle)).proposals).toHaveLength(

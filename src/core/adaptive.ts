@@ -79,8 +79,34 @@ const section = z.discriminatedUnion("kind", [
     .object({
       ...common,
       kind: z.literal("collection"),
+      presentation: z
+        .discriminatedUnion("type", [
+          z.object({ type: z.literal("reading-list") }).strict(),
+          z
+            .object({
+              type: z.literal("comparison"),
+              columns: z.array(text).min(1).max(5),
+              rows: z
+                .array(
+                  z
+                    .object({
+                      title: text,
+                      values: z.array(text).min(1).max(5),
+                    })
+                    .strict(),
+                )
+                .min(2)
+                .max(20),
+            })
+            .strict(),
+        ])
+        .optional(),
       items: z
-        .array(z.object({ title: text, summary: text }).strict())
+        .array(
+          z
+            .object({ title: text, summary: text, detailTarget: id.optional() })
+            .strict(),
+        )
         .min(1)
         .max(20),
     })
@@ -226,6 +252,40 @@ export const AdaptiveSpecSchema = z
       )
     )
       issue("Form field ids must be unique");
+    for (const item of spec.sections) {
+      if (
+        item.kind === "collection" &&
+        item.items.some(
+          (entry) =>
+            entry.detailTarget !== undefined &&
+            !spec.sections.some(
+              (target) =>
+                target.id === entry.detailTarget && target.kind === "detail",
+            ),
+        )
+      )
+        issue("Item detail target must be a detail section in the same spec");
+      if (
+        item.kind !== "collection" ||
+        item.presentation?.type !== "comparison"
+      )
+        continue;
+      const { columns, rows } = item.presentation;
+      if (!unique(columns.map((column) => column.toLocaleLowerCase())))
+        issue("Comparison columns must be unique");
+      if (
+        item.items.length < 2 ||
+        rows.length !== item.items.length ||
+        rows.some(
+          (row, index) =>
+            row.title !== item.items[index]?.title ||
+            row.values.length !== columns.length,
+        )
+      )
+        issue("Comparison rows must align with items and columns");
+      if (!unique(item.items.map((entry) => entry.title)))
+        issue("Comparison item titles must be unique");
+    }
     if (spec.track === "exploratory" && !spec.tradeoff)
       issue("Exploratory proposals require a tradeoff");
   });

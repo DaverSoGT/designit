@@ -20,6 +20,184 @@ const archive = JSON.parse(
   readFileSync("design/generated/reading-archive/bundle.json", "utf8"),
 ) as typeof import("../../design/generated/reading-archive/bundle.json");
 
+test("control expectations on the actual mobile workshop form", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?workspace=adaptive&bundle=shared-workshop");
+  const cards = page.locator(".aw-cards button");
+  await expect(cards).toHaveCount(9);
+  await cards.nth(3).click();
+  const preview = page.locator(".adaptive-preview");
+  const form = preview.locator("form").first();
+  const helper = "Try editing these fields. Nothing is sent or saved.";
+  for (const view of ["Use view", "Review view"]) {
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await expect(form.getByText(helper)).toBeVisible();
+    await expect(form).toHaveAccessibleDescription(helper);
+    expect(
+      await form.evaluate((element) => {
+        const notice = element.querySelector(
+          "[id='" + element.getAttribute("aria-describedby") + "']",
+        )!;
+        return Boolean(
+          notice.compareDocumentPosition(
+            element.querySelector("input, textarea")!,
+          ) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      }),
+    ).toBe(true);
+  }
+  const required = form.locator("[required]").first();
+  await form.getByRole("button", { name: "Preview inputs" }).click();
+  await expect(required).toBeFocused();
+  await expect(form.getByRole("status")).toBeEmpty();
+  for (const input of await form.locator("[required]").all())
+    await input.fill("Example");
+  await form.getByRole("button", { name: "Preview inputs" }).click();
+  await expect(form.getByRole("status")).toHaveText("Nothing sent or saved.");
+});
+
+test("control expectations distinguish an ambiguous local action from submission", async ({
+  page,
+}) => {
+  const bundle = structuredClone(workshop);
+  const proposal = bundle.proposals[0]!;
+  const source = proposal.sections[0]!;
+  const target = proposal.sections[1]!;
+  Object.assign(source, { action: { label: "Reserve", target: target.id } });
+  await page.route("**/design/generated/shared-workshop/bundle.json", (route) =>
+    route.fulfill({ json: bundle }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?workspace=adaptive&bundle=shared-workshop");
+  const preview = page.locator(".adaptive-preview");
+  const action = preview.getByRole("button", {
+    name: `Reserve — Go to ${target.title}`,
+  });
+  await expect(action).toBeVisible();
+  await expect(action).not.toHaveAccessibleDescription(/sent|saved|simulat/i);
+  await action.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    preview.locator(`section[id$='-section-${target.id}']`),
+  ).toBeFocused();
+});
+
+test("mobile use and review views preserve authored content and controls", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [slug, artifact] of [
+    ["shared-workshop", workshop],
+    ["reading-archive", archive],
+  ] as const) {
+    await page.goto(`/?workspace=adaptive&bundle=${slug}`);
+    const cards = page.locator(".aw-cards button");
+    await expect(cards).toHaveCount(9);
+    await expect(
+      page.getByRole("button", { name: "Use view", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    for (let i = 0; i < artifact.proposals.length; i++) {
+      const proposal = artifact.proposals[i]!;
+      await cards.nth(i).click();
+      const use = page.getByRole("button", { name: "Use view", exact: true });
+      const review = page.getByRole("button", {
+        name: "Review view",
+        exact: true,
+      });
+      await use.click();
+      await expect(use).toHaveAttribute("aria-pressed", "true");
+      const preview = page.locator(".adaptive-preview");
+      await expect(preview).toContainText("Not live");
+      await expect(preview).toContainText(artifact.brief.context.audience[0]!);
+      await expect(preview).not.toContainText(proposal.name);
+      await expect(preview).not.toContainText(proposal.rationale);
+      await expect(preview.locator(".adaptive-section details")).toHaveCount(0);
+      expect(proposal.responsive.narrowOrder[0]).toBe(proposal.primaryFocus);
+      expect(
+        await preview
+          .locator(".adaptive-section")
+          .evaluateAll((sections) =>
+            sections.map((section) => section.querySelector("h2")?.textContent),
+          ),
+      ).toEqual(
+        proposal.responsive.narrowOrder.map(
+          (id) => proposal.sections.find((section) => section.id === id)!.title,
+        ),
+      );
+      const input = preview
+        .locator("input:not([type=number]), textarea")
+        .first();
+      if (await input.count()) await input.fill("kept locally");
+      await review.focus();
+      await page.keyboard.press("Enter");
+      await expect(review).toHaveAttribute("aria-pressed", "true");
+      await expect(preview).toContainText(proposal.name);
+      await expect(preview).toContainText(proposal.rationale);
+      if ("tradeoff" in proposal && proposal.tradeoff)
+        await expect(preview).toContainText(proposal.tradeoff);
+      await expect(preview.locator(".adaptive-section details")).toHaveCount(
+        proposal.decisions.length,
+      );
+      for (const decision of proposal.decisions) {
+        const sectionIndex = proposal.responsive.narrowOrder.indexOf(
+          decision.sectionId,
+        );
+        const section = preview.locator(".adaptive-section").nth(sectionIndex);
+        await expect(
+          section.locator("details").filter({ hasText: decision.ruleId }),
+        ).toContainText(decision.rationale);
+      }
+      await expect(preview).toContainText("Not live");
+      if (await input.count()) await expect(input).toHaveValue("kept locally");
+      await use.click();
+      if (await input.count()) await expect(input).toHaveValue("kept locally");
+    }
+  }
+});
+
+test("primary task hierarchy distinguishes workshop use views", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?workspace=adaptive&bundle=shared-workshop");
+  const cards = page.locator(".aw-cards button");
+  await expect(cards).toHaveCount(9);
+  const preview = page.locator(".adaptive-preview");
+  for (const [index, heading, content] of [
+    [1, "Tools to compare", "Wood lathe"],
+    [3, "Request preparation", "Intended use"],
+  ] as const) {
+    const proposal = workshop.proposals[index]!;
+    await cards.nth(index).click();
+    await expect(preview.getByRole("heading", { level: 1 })).toHaveText(
+      workshop.brief.context.projectName,
+    );
+    await expect(
+      preview.getByText(workshop.brief.context.projectName, { exact: true }),
+    ).toHaveCount(1);
+    await expect(preview).not.toContainText(workshop.brief.context.description);
+    await expect(preview).not.toContainText(proposal.name);
+    await expect(preview).not.toContainText(proposal.rationale);
+    const primary = preview.locator(".adaptive-primary");
+    await expect(primary.getByRole("heading", { level: 2 })).toHaveText(
+      heading,
+    );
+    await expect(primary).toContainText(content);
+    const sizes = await preview.evaluate((element) => ({
+      project: parseFloat(
+        getComputedStyle(element.querySelector("h1")!).fontSize,
+      ),
+      primary: parseFloat(
+        getComputedStyle(element.querySelector(".adaptive-primary h2")!)
+          .fontSize,
+      ),
+    }));
+    expect(sizes.primary).toBeGreaterThan(sizes.project);
+  }
+});
+
 test("adaptive workspace asks for missing project context", async ({
   page,
 }) => {

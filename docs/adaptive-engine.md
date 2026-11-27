@@ -7,7 +7,7 @@ The conversation workspace imports and reviews a complete local adaptive bundle.
 1. Open `/?workspace=adaptive`, edit the empty context JSON and select **Review context**. Resolve each missing question; invalid or incomplete drafts cannot produce a ready request.
 2. Download the `adaptive-conversation-request` version `1.0` pack and give it to your conversation agent. It embeds curated `adaptive-manual-1` guidance, supported primitives and the bundle JSON Schema; the agent should also read `docs/ui-ux-manual.md` when available. The request is input, not generated output. No separate API key is needed.
 3. Ask the agent to author a full version `2.0` bundle using the supplied client facts and to ask about missing critical facts. Import it by paste or file. The workspace validates the whole artifact, all palette pairs and unique structural profiles before replacing the accepted preview. A rejection preserves the previous bundle and selection.
-4. Compare six focused and three exploratory cards and inspect their rationales and manual decisions. The selected preview is local only. Export the full bundle for round-trip import, or export `adaptive-proposal-handoff` version `1.0` containing the selected proposal and brief; the handoff is not a full bundle. Use it for agent-assisted implementation only with human permission; nothing modifies another repository automatically.
+4. Compare six focused and three exploratory cards. The selected preview defaults to **Use view**, showing the project, audience and authored sections without design explanations. Switch to **Review view** for the direction rationale, tradeoff and section-local manual decisions; switching preserves local form inputs. Both views are simulations, not live products, and retain the authored desktop or narrow section order. Export the full bundle for round-trip import, or export `adaptive-proposal-handoff` version `1.0` containing the selected proposal and brief; the handoff is not a full bundle. Use it for agent-assisted implementation only with human permission; nothing modifies another repository automatically.
 
 Inputs are limited to 1 MiB UTF-8 before parsing; file sizes and streamed fetches are bounded. Example links use strict local slugs only, reject redirects, and resolve to `/design/generated/<slug>/bundle.json`. Context draft and accepted preview remain separate. The two [fictional examples](../design/generated/README.md) are agent-authored data, not a live API benchmark or UX proof. JSON Schema omits some cross-reference and semantic refinements: runtime validation remains mandatory. Geometry uniqueness does not establish creativity or quality.
 
@@ -45,7 +45,7 @@ if (result.success) consumeValidatedBundle(result.data);
 
 ## Local renderer API
 
-Import `AdaptivePreview` from `src/studio/AdaptivePreview.tsx` and render `<AdaptivePreview brief={brief} spec={spec} />`. Supply only the brief and one of its proposals from the successful result of `validateAdaptiveBundle`; the component does not validate the bundle itself. `adaptiveAppearanceIssues(tokens)` in `src/studio/adaptive-rendering.ts` returns `{ pair, ratio }[]` for text/background and accent/background ratios below 4.5 without changing tokens; the preview refuses these pairs. This check is not accessibility certification.
+Import `AdaptivePreview` from `src/studio/AdaptivePreview.tsx` and render `<AdaptivePreview brief={brief} spec={spec} />`. Its optional `view` prop accepts `"use"` or `"review"` and defaults to `"review"` for existing callers. Supply only the brief and one of its proposals from the successful result of `validateAdaptiveBundle`; the component does not validate the bundle itself. `adaptiveAppearanceIssues(tokens)` in `src/studio/adaptive-rendering.ts` returns `{ pair, ratio }[]` for text/background and accent/background ratios below 4.5 without changing tokens; the preview refuses these pairs. This check is not accessibility certification.
 
 | Field                                                   | Observable effect                                                                                                 |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -53,10 +53,51 @@ Import `AdaptivePreview` from `src/studio/AdaptivePreview.tsx` and render `<Adap
 | `layout`, `columns`, `ratio`, `strategy`                | Grid tracks, relative split widths, and alternating offset; layout combinations are constrained by the validator. |
 | `density`, `typography`, `tokens`                       | Spacing, font family, and checked colors.                                                                         |
 | Section `span`, `alignment`, `emphasis`, `primaryFocus` | Grid span, text alignment, border weight, and enlarged focus heading.                                             |
-| `decisions`                                             | Section-local expandable rationale and rule identifier.                                                           |
+| `decisions`                                             | Section-local expandable rationale and rule identifier in review view.                                            |
 | `action`                                                | Local focus on the referenced section.                                                                            |
 
-The local harness at `/tests/fixtures/adaptive-preview.html` uses deterministic validated test fixtures, not model-generated proposals. Focused Chromium tests exercise representative geometry, 700px breakpoint order, resize focus, two instances, controls, 200% root text sizing, overflow, and axe critical/serious results; they are not cross-browser, assistive-technology, usability, or WCAG conformance evidence. Section content other than sourced metrics has no per-record provenance in the schema; its origin cannot be inferred. Inputs are local only. There is no search, filtering, persistence, or backend. Responsive selection uses viewport width and initially renders desktop order until the client effect runs; the host must validate the bundle and appearance before importing state. The workspace uses these same renderer and validation boundaries.
+Use view keeps the project name, audience and simulation notice compact, then renders the authored sections in their specified order. The `primaryFocus` section retains its authored heading and content in place, with a larger heading than the project name; it is not moved to the front. Review view retains the full direction introduction. In both views, forms explain before the fields that they are editable practice and nothing is sent or saved; the explanation also describes the form for assistive technology. Required-field validation and local submit feedback still work. Section actions move focus locally; labels that do not already say “Go to” include the destination so they are distinguishable from submission.
+
+The local harness at `/tests/fixtures/adaptive-preview.html` uses deterministic validated test fixtures, not model-generated proposals. Focused Chromium tests exercise representative geometry, 700px breakpoint order, resize focus, two instances, controls, 200% root text sizing, overflow, and axe critical/serious results; they are not cross-browser, assistive-technology, usability, or WCAG conformance evidence. Section content other than sourced metrics has no per-record provenance in the schema; its origin cannot be inferred. Inputs are local only. There is no search, filtering, persistence, or backend. Responsive selection measures each preview's border-box width, using narrow order at or below its breakpoint; it initially renders desktop order until client measurement. Resizing the preview preserves local form state and focus. The host must validate the bundle and appearance before importing state. The workspace uses these same renderer and validation boundaries.
+
+## Item detail references
+
+A collection item may optionally specify `detailTarget`, the ID of an existing `detail` section in the same proposal. Only use it when the supplied content explicitly establishes the item-to-detail relationship; never infer a relationship or manufacture details. Omit it for ordinary text. The preview offers a local keyboard-operable control and a return to the exact originating item; no external navigation is performed. For example, with an existing detail section whose ID is `lathe-detail`:
+
+```json
+{
+  "title": "Example lathe",
+  "summary": "Illustrative entry",
+  "detailTarget": "lathe-detail"
+}
+```
+
+The conversation request schema includes this optional field. Runtime validation additionally requires its target to be a detail section in the same proposal. Existing bundles without it remain valid.
+
+## Collection presentations
+
+A v2 collection may omit `presentation` (the original list), or explicitly use `{ "type": "reading-list" }` for a reading collection. The reading list groups each title as a heading with its summary in authored order. No prose or author is generated.
+
+For genuinely comparable records, supply shared attributes explicitly, for example this synthetic test-only fragment:
+
+```json
+{
+  "items": [
+    { "title": "A", "summary": "First" },
+    { "title": "B", "summary": "Second" }
+  ],
+  "presentation": {
+    "type": "comparison",
+    "columns": ["Material"],
+    "rows": [
+      { "title": "A", "values": ["Wood"] },
+      { "title": "B", "values": ["Metal"] }
+    ]
+  }
+}
+```
+
+There must be 2–20 distinct-titled items, 1–5 nonblank unique columns, and exactly one row per item in the same order, each with one nonblank value per column. Runtime validation enforces alignment in addition to JSON Schema shape. Column headings and row headings are native table headers; a keyboard-focusable horizontal scroll region keeps the table available in narrow panels. The real workshop example has no supplied shared attributes and remains a list. Attributes, availability and authors must never be inferred; there is no free HTML or template creation. Validation cannot verify that supplied values are truthful or meaningfully comparable.
 
 ## Contract and rendering obligations
 

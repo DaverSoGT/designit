@@ -111,6 +111,7 @@
         {
           "id": "catalog",
           "kind": "collection",
+          "presentation": { "type": "reading-list" },
           "title": "Selected writing",
           "span": 1,
           "alignment": "start",
@@ -183,6 +184,7 @@
         {
           "id": "catalog",
           "kind": "collection",
+          "presentation": { "type": "reading-list" },
           "title": "Writing in this lens",
           "span": 1,
           "alignment": "start",

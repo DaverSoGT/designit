@@ -65,6 +65,7 @@ export function AdaptiveWorkspace() {
   const [paste, setPaste] = useState("");
   const [bundle, setBundle] = useState<AdaptiveBundle | null>(null);
   const [selected, setSelected] = useState("");
+  const [view, setView] = useState<"use" | "review">("use");
   const [message, setMessage] = useState("");
   const [questions, setQuestions] = useState<string[]>([]);
   const [request, setRequest] =
@@ -297,19 +298,31 @@ export function AdaptiveWorkspace() {
             {proposal && (
               <>
                 <h3>Selected: {proposal.name}</h3>
-                <p>{proposal.rationale}</p>
-                {proposal.tradeoff && <p>Tradeoff: {proposal.tradeoff}</p>}
-                <details>
-                  <summary>Manual decisions</summary>
-                  <ul>
-                    {proposal.decisions.map((decision, i) => (
-                      <li key={i}>
-                        {decision.ruleId} — {decision.rationale}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-                <AdaptivePreview brief={bundle.brief} spec={proposal} />
+                <div
+                  className="aw-actions"
+                  role="group"
+                  aria-label="Preview view"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={view === "use"}
+                    onClick={() => setView("use")}
+                  >
+                    Use view
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={view === "review"}
+                    onClick={() => setView("review")}
+                  >
+                    Review view
+                  </button>
+                </div>
+                <AdaptivePreview
+                  brief={bundle.brief}
+                  spec={proposal}
+                  view={view}
+                />
               </>
             )}
           </section>

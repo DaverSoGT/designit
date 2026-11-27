@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -21,12 +20,14 @@ function PreviewForm({
   prefix: string;
 }) {
   const [feedback, setFeedback] = useState(false);
+  const helperId = `${prefix}-form-help-${section.id}`;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFeedback(true);
   }
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} aria-describedby={helperId}>
+      <p id={helperId}>Try editing these fields. Nothing is sent or saved.</p>
       {section.fields.map((field) => {
         const id = `${prefix}-field-${section.id.length}-${section.id}-${field.id}`;
         return (
@@ -53,12 +54,21 @@ function PreviewForm({
 export function AdaptivePreview({
   brief,
   spec,
+  view = "review",
 }: {
   brief: AdaptiveBrief;
   spec: AdaptiveSpec;
+  view?: "use" | "review";
 }) {
   const prefix = `adaptive-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [narrow, setNarrow] = useState(false);
+  const [returnInfo, setReturnInfo] = useState<{
+    spec: AdaptiveSpec;
+    target: string;
+    title: string;
+    origin: HTMLButtonElement;
+  } | null>(null);
+  if (returnInfo && returnInfo.spec !== spec) setReturnInfo(null);
   const root = useRef<HTMLElement>(null);
   const pendingFocus = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -71,23 +81,32 @@ export function AdaptivePreview({
     )
       element.focus({ preventScroll: true });
   }, [narrow]);
-  useEffect(() => {
-    const query = window.matchMedia(
-      `(max-width: ${spec.responsive.breakpoint}px)`,
-    );
+  const issues = adaptiveAppearanceIssues(spec.composition.tokens);
+  const available = issues.length === 0;
+  const narrowRef = useRef(narrow);
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element) return;
     const update = () => {
+      const next =
+        element.getBoundingClientRect().width <= spec.responsive.breakpoint;
+      if (next === narrowRef.current) return;
+      narrowRef.current = next;
       const active = document.activeElement;
       pendingFocus.current =
-        active instanceof HTMLElement && root.current?.contains(active)
+        active instanceof HTMLElement && element.contains(active)
           ? active
           : null;
-      setNarrow(query.matches);
+      setNarrow(next);
     };
+    const observer = new ResizeObserver(update);
+    observer.observe(element, { box: "border-box" });
     update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, [spec.responsive.breakpoint]);
-  const issues = adaptiveAppearanceIssues(spec.composition.tokens);
+    return () => {
+      observer.disconnect();
+      pendingFocus.current = null;
+    };
+  }, [available, spec.responsive.breakpoint]);
   if (issues.length)
     return (
       <div role="alert">
@@ -116,23 +135,56 @@ export function AdaptivePreview({
       className={`adaptive-preview adaptive-layout-${composition.layout} adaptive-${composition.density} adaptive-type-${composition.typography}`}
       style={style}
     >
-      <header className="adaptive-header">
-        <strong>{brief.context.projectName}</strong>
+      <header
+        className={`adaptive-header ${view === "use" ? "adaptive-use-header" : ""}`}
+      >
+        {view === "use" ? (
+          <div>
+            <h1>{brief.context.projectName}</h1>
+            <p>For: {brief.context.audience.join(", ")}</p>
+          </div>
+        ) : (
+          <strong>{brief.context.projectName}</strong>
+        )}
         <span>Preview · Not live</span>
       </header>
-      <div className="adaptive-intro">
-        <p>Design direction · {spec.track}</p>
-        <h1>{spec.name}</h1>
-        <p>{brief.context.description}</p>
-        <p>{spec.rationale}</p>
-        {spec.tradeoff && <p>Tradeoff: {spec.tradeoff}</p>}
-      </div>
+      {view === "review" && (
+        <div className="adaptive-intro">
+          <p>Design direction · {spec.track}</p>
+          <h1>{spec.name}</h1>
+          <p>{brief.context.description}</p>
+          <p>{spec.rationale}</p>
+          {spec.tradeoff && <p>Tradeoff: {spec.tradeoff}</p>}
+        </div>
+      )}
       <div
         className={`adaptive-grid ${!narrow && composition.strategy === "offset" ? "adaptive-offset" : ""}`}
       >
         {order.map((id) => {
           const section = spec.sections.find((item) => item.id === id)!;
           const targetId = `${prefix}-section-${id}`;
+          const itemDetail = (item: {
+            title: string;
+            detailTarget?: string;
+          }) =>
+            item.detailTarget ? (
+              <button
+                type="button"
+                onClick={(event) => {
+                  setReturnInfo({
+                    spec,
+                    target: item.detailTarget!,
+                    title: item.title,
+                    origin: event.currentTarget,
+                  });
+                  document
+                    .getElementById(`${prefix}-section-${item.detailTarget}`)
+                    ?.focus();
+                }}
+              >
+                View details for {item.title}
+              </button>
+            ) : null;
           return (
             <section
               id={targetId}
@@ -143,16 +195,67 @@ export function AdaptivePreview({
             >
               <h2>{section.title}</h2>
               {section.kind === "narrative" && <p>{section.body}</p>}
-              {section.kind === "collection" && (
-                <ul>
-                  {section.items.map((item, index) => (
-                    <li key={index}>
-                      <strong>{item.title}</strong>
-                      <p>{item.summary}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {section.kind === "collection" &&
+                (section.presentation?.type === "comparison" ? (
+                  <div
+                    className="adaptive-table-scroll"
+                    tabIndex={0}
+                    role="region"
+                    aria-label={`${section.title} comparison`}
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Title and summary</th>
+                          {section.presentation.columns.map((column) => (
+                            <th scope="col" key={column}>
+                              {column}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {section.items.map((item, index) => (
+                          <tr key={index}>
+                            <th scope="row">
+                              {item.title}
+                              <p>{item.summary}</p>
+                              {itemDetail(item)}
+                            </th>
+                            {section.presentation?.type === "comparison" &&
+                              section.presentation.rows[index]!.values.map(
+                                (value, column) => (
+                                  <td key={column}>{value}</td>
+                                ),
+                              )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : section.presentation?.type === "reading-list" ? (
+                  <ol className="adaptive-reading-list">
+                    {section.items.map((item, index) => (
+                      <li key={index}>
+                        <article>
+                          <h3>{item.title}</h3>
+                          <p>{item.summary}</p>
+                          {itemDetail(item)}
+                        </article>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <ul>
+                    {section.items.map((item, index) => (
+                      <li key={index}>
+                        <strong>{item.title}</strong>
+                        <p>{item.summary}</p>
+                        {itemDetail(item)}
+                      </li>
+                    ))}
+                  </ul>
+                ))}
               {section.kind === "detail" && (
                 <dl>
                   {section.fields.map((field, index) => (
@@ -163,6 +266,20 @@ export function AdaptivePreview({
                   ))}
                 </dl>
               )}
+              {section.kind === "detail" &&
+                returnInfo?.spec === spec &&
+                returnInfo.target === id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const origin = returnInfo.origin;
+                      setReturnInfo(null);
+                      if (origin.isConnected) origin.focus();
+                    }}
+                  >
+                    Return to {returnInfo.title}
+                  </button>
+                )}
               {section.kind === "metrics" && (
                 <dl>
                   {section.items.map((item, index) => (
@@ -196,16 +313,19 @@ export function AdaptivePreview({
                   }
                 >
                   {section.action.label}
+                  {!/^go to\b/i.test(section.action.label) &&
+                    ` — Go to ${spec.sections.find((target) => target.id === section.action!.target)!.title}`}
                 </button>
               )}
-              {spec.decisions
-                .filter((decision) => decision.sectionId === id)
-                .map((decision, index) => (
-                  <details key={index}>
-                    <summary>Design rationale · {decision.ruleId}</summary>
-                    <p>{decision.rationale}</p>
-                  </details>
-                ))}
+              {view === "review" &&
+                spec.decisions
+                  .filter((decision) => decision.sectionId === id)
+                  .map((decision, index) => (
+                    <details key={index}>
+                      <summary>Design rationale · {decision.ruleId}</summary>
+                      <p>{decision.rationale}</p>
+                    </details>
+                  ))}
             </section>
           );
         })}

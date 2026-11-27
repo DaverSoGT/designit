@@ -72,6 +72,56 @@ const bundle = () => ({
   proposals: Array.from({ length: 9 }, (_, n) => proposal(n)),
 });
 
+describe("adaptive collection presentations", () => {
+  it("accepts bounded aligned comparison data and rejects malformed tables", async () => {
+    const { validateAdaptiveBundle } = await import("../../src/core/adaptive");
+    const make = (presentation: unknown) => {
+      const data = bundle();
+      for (const proposal of data.proposals) {
+        proposal.sections = [
+          {
+            id: "intro",
+            title: "Welcome",
+            span: 1,
+            alignment: "start",
+            emphasis: "primary",
+            kind: "collection",
+            items: [
+              { title: "A", summary: "First" },
+              { title: "B", summary: "Second" },
+            ],
+            presentation,
+          } as unknown as typeof section,
+        ];
+      }
+      return data;
+    };
+    const comparison = {
+      type: "comparison",
+      columns: ["Material"],
+      rows: [
+        { title: "A", values: ["Wood"] },
+        { title: "B", values: ["Metal"] },
+      ],
+    };
+    expect(validateAdaptiveBundle(make(comparison)).success).toBe(true);
+    expect(validateAdaptiveBundle(make({ type: "reading-list" })).success).toBe(
+      true,
+    );
+    for (const invalid of [
+      { ...comparison, columns: ["Material", "material"] },
+      { ...comparison, columns: [" "] },
+      { ...comparison, columns: ["a", "b", "c", "d", "e", "f"] },
+      { ...comparison, rows: [comparison.rows[0]] },
+      { ...comparison, rows: [comparison.rows[1], comparison.rows[0]] },
+      { ...comparison, rows: [{ title: "A", values: [] }, comparison.rows[1]] },
+      { ...comparison, rows: "wrong" },
+      { type: "reading-list", html: "<b>bad</b>" },
+    ])
+      expect(validateAdaptiveBundle(make(invalid)).success).toBe(false);
+  });
+});
+
 describe("adaptive foundation", () => {
   it("asks about missing context instead of inventing employee data", async () => {
     const { buildAdaptiveBrief } = await import("../../src/core/adaptive");

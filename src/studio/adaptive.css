@@ -36,6 +36,18 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.adaptive-use-header {
+  margin-bottom: var(--space);
+}
+.adaptive-use-header h1 {
+  font-size: 1rem;
+  margin: 0;
+}
+.adaptive-use-header p {
+  margin: 0;
+  letter-spacing: normal;
+  text-transform: none;
+}
 .adaptive-intro {
   padding: calc(var(--space) * 2) 0;
   max-width: 70ch;
@@ -107,6 +119,39 @@
 .adaptive-section dl > div {
   border-top: 1px solid;
   padding: 12px 0;
+}
+.adaptive-reading-list {
+  padding-inline-start: 2em;
+}
+.adaptive-reading-list li {
+  padding-inline-start: 0.5em;
+}
+.adaptive-reading-list h3 {
+  margin: 0;
+}
+.adaptive-reading-list p {
+  margin-block: 0.5em 0;
+}
+.adaptive-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  text-align: start;
+}
+.adaptive-table-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 32rem;
+}
+.adaptive-table-scroll th,
+.adaptive-table-scroll td {
+  border: 1px solid;
+  padding: 0.6em;
+  text-align: start;
+  vertical-align: top;
+}
+.adaptive-table-scroll th p {
+  font-weight: normal;
+  margin-bottom: 0;
 }
 .adaptive-section dd {
   margin: 0;

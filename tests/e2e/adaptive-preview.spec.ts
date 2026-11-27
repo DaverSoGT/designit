@@ -1,10 +1,217 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+test("adaptive collection semantics and narrow comparison scrolling", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto(
+    "/tests/fixtures/adaptive-preview.html?single=1&domain=archive&variant=comparison",
+  );
+  const panel = page.getByTestId("preview-panel");
+  await panel.evaluate((element) => {
+    element.style.width = "320px";
+  });
+  const table = page.getByRole("table");
+  await expect(
+    table.getByRole("columnheader", { name: "Synthetic material" }),
+  ).toBeVisible();
+  await expect(
+    table.getByRole("rowheader", { name: /A short essay/ }),
+  ).toContainText("Illustrative entry");
+  await expect(
+    table.getByRole("rowheader", { name: /Synthetic second/ }),
+  ).toBeVisible();
+  const region = page.getByRole("region", { name: "Collection comparison" });
+  await expect(region).toHaveAttribute("tabindex", "0");
+  expect(
+    await region.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBe(true);
+  await region.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(() => region.evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(0);
+  const accessibility = await new AxeBuilder({ page })
+    .include(".adaptive-preview")
+    .analyze();
+  expect(
+    accessibility.violations.filter((violation) =>
+      ["critical", "serious"].includes(violation.impact ?? ""),
+    ),
+  ).toEqual([]);
+  await page.goto(
+    "/tests/fixtures/adaptive-preview.html?single=1&domain=archive&variant=reading-list",
+  );
+  await expect(
+    page.getByRole("heading", { name: "A short essay", level: 3 }),
+  ).toBeVisible();
+  await expect(page.locator("ol article")).toContainText("Illustrative entry");
+});
+
+test("item detail targets and keyboard return stay scoped across presentations and selection", async ({
+  page,
+}) => {
+  for (const variant of [
+    "item-detail",
+    "item-detail-reading-list",
+    "item-detail-comparison",
+  ]) {
+    await page.goto(
+      `/tests/fixtures/adaptive-preview.html?variant=${variant}&controls=1`,
+    );
+    const first = page.locator(".adaptive-preview").first();
+    const second = page.locator(".adaptive-preview").nth(1);
+    const firstSource = first.getByRole("button", {
+      name: "View details for Example lathe",
+    });
+    await expect(
+      first.getByRole("button", { name: "View details for Ordinary" }),
+    ).toHaveCount(0);
+    await firstSource.focus();
+    await page.keyboard.press("Enter");
+    await expect(first.locator("section[id$='-section-detail']")).toBeFocused();
+    await expect(second.getByRole("button", { name: /Return to/ })).toHaveCount(
+      0,
+    );
+    await first
+      .getByRole("button", { name: "Return to Example lathe" })
+      .focus();
+    await page.keyboard.press("Enter");
+    await expect(firstSource).toBeFocused();
+    const secondSource = first.getByRole("button", {
+      name: "View details for Synthetic second",
+    });
+    await secondSource.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      first.locator("section[id$='-section-detail-two']"),
+    ).toBeFocused();
+    await first
+      .getByRole("button", { name: "Return to Synthetic second" })
+      .focus();
+    await page.keyboard.press("Enter");
+    await expect(secondSource).toBeFocused();
+    await first
+      .getByRole("button", { name: "View details for Shared" })
+      .click();
+    await expect(first.locator("section[id$='-section-detail']")).toBeFocused();
+    await first.getByRole("button", { name: "Return to Shared" }).click();
+    await expect(
+      first.getByRole("button", { name: "View details for Shared" }),
+    ).toBeFocused();
+    await firstSource.click();
+    await page
+      .getByTestId("preview-panel")
+      .first()
+      .evaluate((element) => {
+        element.style.width = "320px";
+      });
+    await expect(first.locator("section[id$='-section-detail']")).toBeFocused();
+    await first
+      .getByRole("button", { name: "Return to Example lathe" })
+      .click();
+    await expect(firstSource).toBeFocused();
+    await firstSource.click();
+    await page.getByRole("button", { name: "Switch selection" }).click();
+    await expect(first.getByRole("button", { name: /Return to/ })).toHaveCount(
+      0,
+    );
+    await page.getByRole("button", { name: "Switch selection" }).click();
+    await expect(first.getByRole("button", { name: /Return to/ })).toHaveCount(
+      0,
+    );
+  }
+});
+
 const url = "/tests/fixtures/adaptive-preview.html";
 const preview = ".adaptive-preview";
 const firstSection = (page: import("@playwright/test").Page) =>
   page.locator(preview).first().locator(".adaptive-section").first();
+
+test("panel width independently controls order, columns and focus at the inclusive boundary", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(url);
+  const first = page.locator(preview).first();
+  const second = page.locator(preview).nth(1);
+  const resize = async (width: number) => {
+    await page
+      .getByTestId("preview-panel")
+      .first()
+      .evaluate((el, value) => {
+        el.style.width = `${value}px`;
+      }, width);
+    await expect
+      .poll(() => first.evaluate((el) => el.getBoundingClientRect().width))
+      .toBe(width);
+  };
+  const order = (el: typeof first) =>
+    el
+      .locator(".adaptive-section")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.id.split("-section-")[1]),
+      );
+  const tracks = (el: typeof first) =>
+    el
+      .locator(".adaptive-grid")
+      .evaluate(
+        (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length,
+      );
+  await resize(701);
+  await expect
+    .poll(() => order(first))
+    .toEqual(["intro", "collection", "detail", "inputs", "metrics"]);
+  await expect.poll(() => tracks(first)).toBe(3);
+  const input = first.getByLabel("Your note (required)");
+  await input.fill("preserve me");
+  await resize(700);
+  await expect
+    .poll(() => order(first))
+    .toEqual(["inputs", "metrics", "detail", "collection", "intro"]);
+  await expect.poll(() => tracks(first)).toBe(1);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("preserve me");
+  await expect
+    .poll(() => order(second))
+    .toEqual(["intro", "collection", "detail", "inputs", "metrics"]);
+  const other = second.getByLabel("Your note (required)");
+  await other.fill("sibling");
+  await resize(701);
+  await expect
+    .poll(() => order(first))
+    .toEqual(["intro", "collection", "detail", "inputs", "metrics"]);
+  await expect.poll(() => tracks(first)).toBe(3);
+  await expect(other).toBeFocused();
+  await expect(other).toHaveValue("sibling");
+  await expect(input).toHaveValue("preserve me");
+});
+
+test("remeasures changed breakpoints and after contrast recovery", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`${url}?single=1&controls=1`);
+  await page
+    .getByTestId("preview-panel")
+    .first()
+    .evaluate((el) => {
+      el.style.width = "800px";
+    });
+  await expect(firstSection(page)).toHaveAttribute("id", /section-intro$/);
+  await page.getByRole("button", { name: "Toggle breakpoint" }).click();
+  await expect(firstSection(page)).toHaveAttribute("id", /section-inputs$/);
+  await page.getByRole("button", { name: "Toggle contrast" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "Toggle breakpoint" }).click();
+  await page.getByRole("button", { name: "Toggle contrast" }).click();
+  await expect(firstSection(page)).toHaveAttribute("id", /section-intro$/);
+  await page.getByRole("button", { name: "Toggle breakpoint" }).click();
+  await expect(firstSection(page)).toHaveAttribute("id", /section-inputs$/);
+});
 
 test("responsive order preserves focus and values without stealing focus", async ({
   page,
@@ -50,7 +257,7 @@ test("responsive order preserves focus and values without stealing focus", async
 });
 
 test("exact breakpoint and untrusted text remain bounded", async ({ page }) => {
-  await page.setViewportSize({ width: 701, height: 900 });
+  await page.setViewportSize({ width: 717, height: 900 });
   await page.goto(`${url}?single=1&variant=escape`);
   await expect(firstSection(page)).toHaveAttribute("id", /section-intro$/);
   await expect(page.locator(preview)).toContainText(
@@ -62,7 +269,7 @@ test("exact breakpoint and untrusted text remain bounded", async ({ page }) => {
     ),
   ).toBeUndefined();
   expect(await page.locator(`${preview} script`).count()).toBe(0);
-  await page.setViewportSize({ width: 700, height: 900 });
+  await page.setViewportSize({ width: 716, height: 900 });
   await expect(firstSection(page)).toHaveAttribute("id", /section-inputs$/);
   await page.goto(`${url}?single=1&variant=unsafe`);
   await expect(page.getByRole("alert")).toContainText("insufficient contrast");
@@ -80,7 +287,12 @@ test("local actions, forms, unique IDs and keyboard order", async ({
     .locator("[id]")
     .evaluateAll((nodes) => nodes.map((n) => n.id));
   expect(new Set(ids).size).toBe(ids.length);
-  await first.getByRole("button", { name: "Go to inputs" }).click();
+  const navigation = first.getByRole("button", { name: "Go to inputs" });
+  await expect(navigation).toBeVisible();
+  await expect(navigation).not.toHaveAccessibleDescription(
+    /sent|saved|simulat/i,
+  );
+  await navigation.click();
   await expect(first.locator("section[id$='section-inputs']")).toBeFocused();
   await second.getByRole("button", { name: "Go to inputs" }).click();
   await expect(second.locator("section[id$='section-inputs']")).toBeFocused();
