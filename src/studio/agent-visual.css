@@ -1,0 +1,19 @@
+.agent-visual .av-status,
+.agent-visual .av-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.agent-visual .av-preview-heading button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.agent-visual .av-selection {
+  font-weight: 700;
+  border-left: 4px solid currentColor;
+  padding-left: 1rem;
+}
