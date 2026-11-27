@@ -28,6 +28,21 @@ function adaptiveExampleAssets(): Plugin {
 
 export default defineConfig({
   plugins: [react(), adaptiveExampleAssets()],
+  // Pin React and its consumers in one optimizer batch. Dependency discovery
+  // crawls every HTML file under the root (including nested evaluation
+  // checkouts with their own node_modules) and can split React into
+  // duplicated copies, which breaks hooks on a cold cache.
+  optimizeDeps: {
+    noDiscovery: true,
+    include: [
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime",
+      "zod",
+    ],
+  },
   server: {
     host: "127.0.0.1",
     port: 5173,
