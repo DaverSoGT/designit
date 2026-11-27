@@ -7,7 +7,9 @@
     "Return a complete schemaVersion 2.0 bundle for review. Illustrative data must be marked; do not invent metrics, client claims or backend capabilities.",
     "The JSON Schema describes shape; runtime validation additionally checks cross-references, readiness, counts, contrast and distinct composition. Distinct geometry does not prove design quality.",
     "Collection presentation is optional: use reading-list for actual reading collections. Use comparison only when multiple items have explicitly supplied values for the same shared columns, in matching item order. Never infer attributes or invent data; otherwise omit presentation.",
-    "An item may set detailTarget to the ID of an existing detail section in the same proposal only when supplied content explicitly supports that relationship. Do not invent item details or infer links; omit it otherwise."
+    "An item may set detailTarget to the ID of an existing detail section in the same proposal only when supplied content explicitly supports that relationship. Do not invent item details or infer links; omit it otherwise.",
+    "A proposal may optionally add a free object: a full HTML document (starting with <!doctype html>, at most 64 KiB) with its own CSS and JavaScript plus a manifest of local assets. It never replaces the structured spec: rationale, decisions, sections, order and composition stay required (tradeoff stays required for exploratory proposals, as before) and are the source of truth for copy, review and distinctness; keep the document's text consistent with the sections. Today a free proposal is only stored and validated, and the workspace shows its structured proposal. Any renderer of a free document MUST render it only inside an iframe sandbox with allow-scripts and without allow-same-origin, with no network and no access to the tool or its tokens, never in the tool's own page.",
+    "Free assets are referenced in the document as asset:<id> (for example src=\"asset:hero\" or url(asset:grain)) and declared in free.assets with id, mediaType (image/svg+xml, image/png, image/jpeg, image/webp or font/woff2), provenance (generated-code, generated-model or provided) and declared bytes (at most 2 MiB each, 12 assets, 8 MiB total). Every referenced id must be declared and every declared id referenced. Asset bytes are never embedded in the bundle. generated-code assets must be SVG drawn from supplied data; generated-model assets must be raster images and must set illustrative: true; provided assets are material the project supplied. Images need alt text, or decorative: true with no alt; fonts take neither. Do not reference any other URL: a valid manifest does not prove that the document's URLs are local, and the renderer must block external requests."
   ],
   "principles": {
     "task-priority": "Place the current task and useful action ahead of decoration.",
@@ -29,6 +31,6 @@
     ],
     "sectionPresentation": ["span", "alignment", "emphasis", "primaryFocus"],
     "responsive": ["breakpoint", "narrowOrder"],
-    "limitations": "Actions only focus sections; forms are local previews. No arbitrary HTML, CSS, assets, free layout, search or backend behavior."
+    "limitations": "Actions only focus sections; forms are local previews. Structured proposals are escaped data: no arbitrary HTML, CSS, assets, free layout, search or backend behavior."
   }
 }

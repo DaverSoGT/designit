@@ -236,3 +236,30 @@ export function fixture(
   if (!checked.success) throw checked.error;
   return { brief: checked.data.brief, spec: checked.data.proposals[0]! };
 }
+
+/** A valid free-mode artifact: one code-generated SVG and one illustrative model image. */
+export function freeArtifact() {
+  return {
+    document:
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Free</title>' +
+      "<style>body{background:url(asset:grain)}</style></head>" +
+      '<body><img src="asset:hero-photo" alt="Hand-drawn lathe"></body></html>',
+    assets: [
+      {
+        id: "grain",
+        mediaType: "image/svg+xml",
+        provenance: "generated-code",
+        decorative: true,
+        bytes: 1200,
+      },
+      {
+        id: "hero-photo",
+        mediaType: "image/png",
+        provenance: "generated-model",
+        illustrative: true,
+        alt: "Hand-drawn lathe",
+        bytes: 250000,
+      },
+    ],
+  };
+}

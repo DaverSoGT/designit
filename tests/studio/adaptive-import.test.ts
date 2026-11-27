@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fixture } from "../fixtures/adaptive-cases";
+import { fixture, freeArtifact } from "../fixtures/adaptive-cases";
 import workshop from "../../design/generated/shared-workshop/bundle.json";
 import archive from "../../design/generated/reading-archive/bundle.json";
 import {
@@ -152,5 +152,50 @@ describe("untrusted bundle import", () => {
     );
     for (const invalid of ["../secret", "https://example.org", "a/b", "A", ""])
       expect(generatedBundlePath(invalid)).toBeNull();
+  });
+  it("imports a free proposal, round-trips it and keeps structured proposals unchanged", () => {
+    const bundle = validBundle();
+    const structured = importAdaptiveBundle(JSON.stringify(bundle));
+    (bundle.proposals[3] as Record<string, unknown>).free = freeArtifact();
+    const imported = importAdaptiveBundle(JSON.stringify(bundle));
+    expect(imported.proposals[3]!.free?.assets.map((a) => a.id)).toEqual([
+      "grain",
+      "hero-photo",
+    ]);
+    expect(imported.proposals.filter((spec) => spec.free)).toHaveLength(1);
+    expect(imported.proposals[3]!.sections).toEqual(
+      structured.proposals[3]!.sections,
+    );
+    expect(importAdaptiveBundle(JSON.stringify(imported))).toEqual(imported);
+  });
+  it("imports nothing when a free proposal breaks a rule", () => {
+    const base = freeArtifact();
+    const broken: Record<string, unknown>[] = [
+      {
+        ...base,
+        assets: [
+          { ...base.assets[0]!, mediaType: "text/html" },
+          base.assets[1],
+        ],
+      },
+      {
+        ...base,
+        assets: [base.assets[0], { ...base.assets[1]!, alt: undefined }],
+      },
+      { ...base, document: base.document + "<i>asset:ghost</i>" },
+      { ...base, assets: [base.assets[0]] },
+      { ...base, document: base.document + "x".repeat(70000) },
+      {
+        ...base,
+        assets: [base.assets[0], { ...base.assets[1]!, illustrative: false }],
+      },
+    ];
+    for (const free of broken) {
+      const bundle = validBundle();
+      (bundle.proposals[3] as Record<string, unknown>).free = free;
+      expect(() => importAdaptiveBundle(JSON.stringify(bundle))).toThrow(
+        /Invalid bundle: proposals\.3\.free\./,
+      );
+    }
   });
 });

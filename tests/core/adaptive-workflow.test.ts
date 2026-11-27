@@ -48,4 +48,19 @@ describe("conversation request", () => {
     expect(guidance).toContain("narrative");
     expect(guidance).toContain("narrowOrder");
   });
+  it("states the free-mode contract and no longer promises no HTML at all", () => {
+    const request = createConversationRequest(context).request!;
+    const guidance = JSON.stringify(request.guidance);
+    expect(guidance).toContain("Structured proposals are escaped data");
+    expect(guidance).toContain("allow-scripts");
+    expect(guidance).toContain("without allow-same-origin");
+    expect(guidance).toContain("only stored and validated");
+    expect(guidance).toContain("tradeoff stays required for exploratory");
+    expect(guidance).not.toContain("is only ever rendered");
+    expect(guidance).not.toContain("external requests are blocked");
+    expect(guidance).toContain("asset:<id>");
+    expect(guidance).toContain("generated-model");
+    expect(guidance).toContain("illustrative: true");
+    expect(JSON.stringify(request.bundleSchema)).toContain("generated-code");
+  });
 });

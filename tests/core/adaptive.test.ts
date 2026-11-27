@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DesignSpecSchema, ProjectBriefSchema } from "../../src/core/contracts";
 import { demoSpecs, employeeBrief } from "../../src/core/fixtures";
+import { freeArtifact } from "../fixtures/adaptive-cases";
 
 const context = {
   id: "workshop",
@@ -333,5 +334,330 @@ describe("adaptive foundation", () => {
         (spec) => DesignSpecSchema.safeParse(spec).success,
       ),
     ).toBe(true);
+  });
+});
+
+describe("adaptive free-mode artifact", () => {
+  const withFree = (free: unknown, index = 0) => {
+    const data = bundle();
+    (data.proposals[index] as Record<string, unknown>).free = free;
+    return data;
+  };
+  const errors = async (free: unknown) => {
+    const { validateAdaptiveBundle } = await import("../../src/core/adaptive");
+    const result = validateAdaptiveBundle(withFree(free));
+    return result.success
+      ? []
+      : result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+  };
+  it("accepts one free proposal beside structured ones and keeps the structured spec", async () => {
+    const { validateAdaptiveBundle } = await import("../../src/core/adaptive");
+    const result = validateAdaptiveBundle(withFree(freeArtifact()));
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.proposals[0]!.free?.assets).toHaveLength(2);
+    expect(result.data.proposals[0]!.sections).toHaveLength(1);
+    expect(result.data.proposals[1]!.free).toBeUndefined();
+  });
+  it("accepts a free proposal without assets", async () => {
+    const { validateAdaptiveBundle } = await import("../../src/core/adaptive");
+    const free = {
+      document: "<!DOCTYPE html><html><body>Type only</body></html>",
+      assets: [],
+    };
+    expect(validateAdaptiveBundle(withFree(free)).success).toBe(true);
+  });
+  it("lists referenced asset ids with one stable syntax", async () => {
+    const { adaptiveFreeAssetReferences } =
+      await import("../../src/core/adaptive");
+    expect(
+      adaptiveFreeAssetReferences(
+        "url(asset:a-1) <img src='asset:b'> asset:a-1, asset:b.png",
+      ),
+    ).toEqual(["a-1", "b", "a-1", "b"]);
+  });
+  it("rejects any alt key on a decorative image but accepts none", async () => {
+    const { validateAdaptiveBundle } = await import("../../src/core/adaptive");
+    const base = freeArtifact();
+    const decorative = (alt?: string) => ({
+      ...base,
+      assets: [
+        {
+          ...base.assets[0]!,
+          ...(alt === undefined ? {} : { alt }),
+        },
+        base.assets[1],
+      ],
+    });
+    expect(validateAdaptiveBundle(withFree(decorative())).success).toBe(true);
+    for (const alt of ["", "  "]) {
+      const found = await errors(decorative(alt));
+      expect(found.join(" | "), JSON.stringify(alt)).toMatch(
+        /free\.assets\.0\.alt: Decorative images must not have alt text/,
+      );
+    }
+  });
+  it("parses the example documented in docs/adaptive-engine.md", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { AdaptiveFreeSchema } = await import("../../src/core/adaptive");
+    const doc = readFileSync("docs/adaptive-engine.md", "utf8");
+    const match = doc.match(/```json\n"free": (\{[\s\S]*?\n\})\n```/);
+    expect(match).not.toBeNull();
+    expect(AdaptiveFreeSchema.safeParse(JSON.parse(match![1]!)).success).toBe(
+      true,
+    );
+  });
+  it("still requires the structured spec for a free proposal", async () => {
+    const { validateAdaptiveBundle } = await import("../../src/core/adaptive");
+    const data = withFree(freeArtifact());
+    delete (data.proposals[0] as Record<string, unknown>).rationale;
+    expect(validateAdaptiveBundle(data).success).toBe(false);
+  });
+  it("rejects each broken rule with a precise error", async () => {
+    const base = freeArtifact();
+    const cases: [string, unknown, RegExp][] = [
+      [
+        "unknown media type",
+        {
+          ...base,
+          assets: [
+            { ...base.assets[0]!, mediaType: "text/html" },
+            base.assets[1],
+          ],
+        },
+        /free\.assets\.0\.mediaType/,
+      ],
+      [
+        "missing alt on an image",
+        {
+          ...base,
+          assets: [base.assets[0], { ...base.assets[1]!, alt: undefined }],
+        },
+        /free\.assets\.1\.alt: Images need alt text/,
+      ],
+      [
+        "blank alt on an image",
+        {
+          ...base,
+          assets: [base.assets[0], { ...base.assets[1]!, alt: "  " }],
+        },
+        /free\.assets\.1\.alt: Images need alt text/,
+      ],
+      [
+        "decorative image with alt text",
+        {
+          ...base,
+          assets: [{ ...base.assets[0]!, alt: "Texture" }, base.assets[1]],
+        },
+        /free\.assets\.0\.alt: Decorative images must not have alt text/,
+      ],
+      [
+        "alt on a font",
+        {
+          document:
+            "<!doctype html><style>@font-face{src:url(asset:f)}</style>",
+          assets: [
+            {
+              id: "f",
+              mediaType: "font/woff2",
+              provenance: "provided",
+              alt: "Font",
+              bytes: 100,
+            },
+          ],
+        },
+        /free\.assets\.0\.alt: Fonts must not have alt text/,
+      ],
+      [
+        "undeclared asset reference",
+        {
+          ...base,
+          document: base.document + "<img src='asset:ghost' alt='x'>",
+        },
+        /free\.document: Document references undeclared asset "ghost"/,
+      ],
+      [
+        "declared asset never referenced",
+        {
+          ...base,
+          assets: [
+            ...base.assets,
+            {
+              id: "unused",
+              mediaType: "image/jpeg",
+              provenance: "provided",
+              alt: "Unused",
+              bytes: 10,
+            },
+          ],
+        },
+        /free\.assets\.2\.id: Asset "unused" is declared but never referenced/,
+      ],
+      [
+        "oversize document",
+        { ...base, document: base.document + "é".repeat(40000) },
+        /free\.document/,
+      ],
+      [
+        "not a full html document",
+        { ...base, document: "<p>asset:grain asset:hero-photo</p>" },
+        /free\.document: Document must start with <!doctype html>/,
+      ],
+      [
+        "too many assets",
+        {
+          document:
+            "<!doctype html>" +
+            Array.from({ length: 13 }, (_, n) => `asset:a${n} `).join(""),
+          assets: Array.from({ length: 13 }, (_, n) => ({
+            id: `a${n}`,
+            mediaType: "image/svg+xml",
+            provenance: "generated-code",
+            decorative: true,
+            bytes: 10,
+          })),
+        },
+        /free\.assets/,
+      ],
+      [
+        "duplicate asset ids",
+        {
+          ...base,
+          assets: [base.assets[0], { ...base.assets[1]!, id: "grain" }],
+        },
+        /free\.assets\.1\.id: Asset ids must be unique/,
+      ],
+      [
+        "model asset not marked illustrative",
+        {
+          ...base,
+          assets: [
+            base.assets[0],
+            { ...base.assets[1]!, illustrative: undefined },
+          ],
+        },
+        /free\.assets\.1\.illustrative: Model-generated assets must be marked illustrative/,
+      ],
+      [
+        "model asset explicitly not illustrative",
+        {
+          ...base,
+          assets: [base.assets[0], { ...base.assets[1]!, illustrative: false }],
+        },
+        /Model-generated assets must be marked illustrative/,
+      ],
+      [
+        "illustrative flag on a non-model asset",
+        {
+          ...base,
+          assets: [{ ...base.assets[0]!, illustrative: true }, base.assets[1]],
+        },
+        /free\.assets\.0\.illustrative: Only model-generated assets may be marked illustrative/,
+      ],
+      [
+        "generated-code raster",
+        {
+          ...base,
+          assets: [
+            { ...base.assets[0]!, mediaType: "image/png" },
+            base.assets[1],
+          ],
+        },
+        /free\.assets\.0\.mediaType: Code-generated assets must be SVG/,
+      ],
+      [
+        "model-generated svg",
+        {
+          ...base,
+          assets: [
+            base.assets[0],
+            { ...base.assets[1]!, mediaType: "image/svg+xml" },
+          ],
+        },
+        /free\.assets\.1\.mediaType: Model-generated assets must be raster images/,
+      ],
+      [
+        "unknown provenance",
+        {
+          ...base,
+          assets: [{ ...base.assets[0]!, provenance: "stock" }, base.assets[1]],
+        },
+        /free\.assets\.0\.provenance/,
+      ],
+      [
+        "oversize asset",
+        {
+          ...base,
+          assets: [
+            base.assets[0],
+            { ...base.assets[1]!, bytes: 2 * 1024 * 1024 + 1 },
+          ],
+        },
+        /free\.assets\.1\.bytes/,
+      ],
+      [
+        "zero-byte or fractional asset",
+        {
+          ...base,
+          assets: [{ ...base.assets[0]!, bytes: 0 }, base.assets[1]],
+        },
+        /free\.assets\.0\.bytes/,
+      ],
+      [
+        "assets over the total budget",
+        {
+          document:
+            "<!doctype html>" +
+            Array.from({ length: 5 }, (_, n) => `asset:a${n} `).join(""),
+          assets: Array.from({ length: 5 }, (_, n) => ({
+            id: `a${n}`,
+            mediaType: "image/png",
+            provenance: "provided",
+            alt: "Photo",
+            bytes: 2 * 1024 * 1024,
+          })),
+        },
+        /free\.assets: Assets exceed the 8 MiB total limit/,
+      ],
+      ["unknown key on free", { ...base, url: "https://example.com" }, /free/],
+      [
+        "unknown key on asset",
+        {
+          ...base,
+          assets: [
+            { ...base.assets[0]!, src: "https://x.test/a.svg" },
+            base.assets[1],
+          ],
+        },
+        /free\.assets\.0/,
+      ],
+      [
+        "embedded bytes on asset",
+        {
+          ...base,
+          assets: [{ ...base.assets[0]!, data: "AAAA" }, base.assets[1]],
+        },
+        /free\.assets\.0/,
+      ],
+    ];
+    for (const [name, free, expected] of cases) {
+      const found = await errors(free);
+      expect(found.join(" | "), name).toMatch(expected);
+    }
+  });
+  it("still rejects html and url keys on the proposal itself", async () => {
+    const { validateAdaptiveBundle } = await import("../../src/core/adaptive");
+    for (const key of ["html", "url", "document"]) {
+      const data = withFree(freeArtifact());
+      (data.proposals[0] as Record<string, unknown>)[key] = "x";
+      expect(validateAdaptiveBundle(data).success, key).toBe(false);
+    }
+  });
+  it("describes the free artifact in the request JSON Schema", async () => {
+    const { AdaptiveBundleSchema } = await import("../../src/core/adaptive");
+    const { z } = await import("zod");
+    const schema = JSON.stringify(z.toJSONSchema(AdaptiveBundleSchema));
+    expect(schema).toContain("generated-model");
+    expect(schema).toContain("image/svg+xml");
   });
 });

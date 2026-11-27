@@ -173,6 +173,134 @@ const sameIds = (order: string[], ids: string[]) =>
   unique(order) &&
   order.every((value) => ids.includes(value));
 
+// Free mode: an optional, model-authored document for one proposal. It is data
+// until a sandbox renders it; the structured spec stays the source of truth for
+// copy, Review and the duplicate-composition check. Asset bytes never travel in
+// the bundle (1 MiB import cap): the manifest declares them by id and a side
+// channel supplies them later.
+export const FREE_DOCUMENT_MAX_BYTES = 64 * 1024;
+export const FREE_ASSET_MAX_COUNT = 12;
+export const FREE_ASSET_MAX_BYTES = 2 * 1024 * 1024;
+export const FREE_ASSETS_MAX_TOTAL_BYTES = 8 * 1024 * 1024;
+export const FREE_ASSET_MEDIA_TYPES = [
+  "image/svg+xml",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "font/woff2",
+] as const;
+export const FREE_ASSET_PROVENANCE = [
+  "generated-code",
+  "generated-model",
+  "provided",
+] as const;
+
+/**
+ * Placeholder syntax: the document references an asset as `asset:<id>` (for
+ * example `src="asset:hero"` or `url(asset:grain)`). A reference is the literal
+ * `asset:` followed by the longest run of [A-Za-z0-9_-] starting with a letter
+ * or digit; anything after it (a dot, quote, parenthesis, space) is not part of
+ * the id. Every consumer must tokenize with this same function.
+ */
+export function adaptiveFreeAssetReferences(document: string): string[] {
+  return Array.from(
+    document.matchAll(/asset:([A-Za-z0-9][A-Za-z0-9_-]*)/g),
+    (match) => match[1]!,
+  );
+}
+
+const utf8Bytes = (value: string) => new TextEncoder().encode(value).byteLength;
+const freeAssetSchema = z
+  .object({
+    id,
+    mediaType: z.enum(FREE_ASSET_MEDIA_TYPES),
+    provenance: z.enum(FREE_ASSET_PROVENANCE),
+    // Required text alternative for images; a decorative image sets
+    // `decorative: true` and carries no alt text. Fonts take neither.
+    alt: z.string().trim().max(500).optional(),
+    decorative: z.boolean().optional(),
+    // Only model-generated assets are marked illustrative (and must be).
+    illustrative: z.boolean().optional(),
+    // Declared size of the bytes supplied later; not the bytes themselves.
+    bytes: z.number().int().min(1).max(FREE_ASSET_MAX_BYTES),
+  })
+  .strict()
+  .superRefine((asset, ctx) => {
+    const issue = (key: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: [key], message });
+    const image = asset.mediaType !== "font/woff2";
+    if (!image) {
+      if (asset.alt !== undefined) issue("alt", "Fonts must not have alt text");
+      if (asset.decorative !== undefined)
+        issue("decorative", "Fonts cannot be decorative images");
+    } else if (asset.decorative === true) {
+      if (asset.alt !== undefined)
+        issue("alt", "Decorative images must not have alt text");
+    } else if (!asset.alt) issue("alt", "Images need alt text or decorative");
+    if (
+      asset.provenance === "generated-code" &&
+      asset.mediaType !== "image/svg+xml"
+    )
+      issue("mediaType", "Code-generated assets must be SVG");
+    if (
+      asset.provenance === "generated-model" &&
+      (asset.mediaType === "image/svg+xml" || !image)
+    )
+      issue("mediaType", "Model-generated assets must be raster images");
+    if (asset.provenance === "generated-model") {
+      if (asset.illustrative !== true)
+        issue(
+          "illustrative",
+          "Model-generated assets must be marked illustrative",
+        );
+    } else if (asset.illustrative !== undefined)
+      issue(
+        "illustrative",
+        "Only model-generated assets may be marked illustrative",
+      );
+  });
+export const AdaptiveFreeSchema = z
+  .object({
+    document: z
+      .string()
+      .min(1)
+      .refine((value) => utf8Bytes(value) <= FREE_DOCUMENT_MAX_BYTES, {
+        message: "Document exceeds the 64 KiB UTF-8 limit",
+      })
+      .refine((value) => /^\uFEFF?\s*<!doctype html>/i.test(value), {
+        message: "Document must start with <!doctype html>",
+      }),
+    assets: z.array(freeAssetSchema).max(FREE_ASSET_MAX_COUNT),
+  })
+  .strict()
+  .superRefine((free, ctx) => {
+    const issue = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: "custom", path, message });
+    const declared = new Set<string>();
+    free.assets.forEach((asset, index) => {
+      if (declared.has(asset.id))
+        issue(["assets", index, "id"], "Asset ids must be unique");
+      declared.add(asset.id);
+    });
+    if (
+      free.assets.reduce((sum, asset) => sum + asset.bytes, 0) >
+      FREE_ASSETS_MAX_TOTAL_BYTES
+    )
+      issue(["assets"], "Assets exceed the 8 MiB total limit");
+    const referenced = new Set(adaptiveFreeAssetReferences(free.document));
+    for (const ref of referenced)
+      if (!declared.has(ref))
+        issue(["document"], `Document references undeclared asset "${ref}"`);
+    free.assets.forEach((asset, index) => {
+      if (!referenced.has(asset.id))
+        issue(
+          ["assets", index, "id"],
+          `Asset "${asset.id}" is declared but never referenced`,
+        );
+    });
+  });
+export type AdaptiveFree = z.infer<typeof AdaptiveFreeSchema>;
+
 export const AdaptiveSpecSchema = z
   .object({
     schemaVersion: z.literal("2.0"),
@@ -182,6 +310,7 @@ export const AdaptiveSpecSchema = z
     name: text,
     rationale: text,
     tradeoff: text.optional(),
+    free: AdaptiveFreeSchema.optional(),
     sections: z.array(section).min(1).max(12),
     order: z.array(id).min(1).max(12),
     primaryFocus: id,
