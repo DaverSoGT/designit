@@ -267,7 +267,11 @@ export const AdaptiveFreeSchema = z
       .refine((value) => utf8Bytes(value) <= FREE_DOCUMENT_MAX_BYTES, {
         message: "Document exceeds the 64 KiB UTF-8 limit",
       })
-      .refine((value) => /^\uFEFF?\s*<!doctype html>/i.test(value), {
+      // The HTML parser skips one BOM (decoder) and then only TAB, LF, FF, CR
+      // and SPACE before the doctype; any other prefix (NBSP, U+2028, VT, a
+      // BOM after a space, ...) puts the document in quirks mode and moves a
+      // CSP meta into <body>, so it is rejected rather than normalized.
+      .refine((value) => /^\uFEFF?[\t\n\f\r ]*<!doctype html>/i.test(value), {
         message: "Document must start with <!doctype html>",
       }),
     assets: z.array(freeAssetSchema).max(FREE_ASSET_MAX_COUNT),

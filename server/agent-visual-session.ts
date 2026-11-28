@@ -3,12 +3,17 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer, type Plugin } from "vite";
+import { createServer, searchForWorkspaceRoot, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import {
   importAdaptiveBundle,
   MAX_BUNDLE_BYTES,
 } from "../src/studio/adaptive-import";
+import {
+  composeFreeDocument,
+  FreeDocumentError,
+  resolveAssetsDir,
+} from "./free-document";
 
 const prefix = "/__agent_visual/";
 const limit = MAX_BUNDLE_BYTES + 4096;
@@ -66,9 +71,28 @@ function reply(res: ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
+export interface VisualSessionOptions {
+  /**
+   * Directory with free-mode asset bytes at `<dir>/<proposalId>/<assetId>`. It
+   * must lie outside the Vite project root so the dev server never serves it.
+   */
+  assetsDir?: string | undefined;
+}
+
 /** An isolated, ephemeral session. No plugin is registered in the normal Vite configuration. */
-export async function startVisualSession(input: string) {
+export async function startVisualSession(
+  input: string,
+  options: VisualSessionOptions = {},
+) {
   let bundle = importAdaptiveBundle(input);
+  const root = process.cwd();
+  const assetsRoot =
+    options.assetsDir === undefined
+      ? undefined
+      : await resolveAssetsDir(options.assetsDir, [
+          root,
+          searchForWorkspaceRoot(root),
+        ]);
   let selectedId: string | null = null;
   let version = 0;
   const browserToken = randomBytes(32).toString("base64url");
@@ -91,14 +115,19 @@ export async function startVisualSession(input: string) {
           reply(res, 403, { error: "Forbidden host." });
           return;
         }
-        const path = (req.url ?? "").split("?")[0];
+        const target = req.url ?? "";
+        const mark = target.indexOf("?");
+        const path = mark < 0 ? target : target.slice(0, mark);
+        const query = mark < 0 ? "" : target.slice(mark + 1);
         if (!path?.startsWith(prefix)) {
           next();
           return;
         }
         void (async () => {
           const browserRoute =
-            path === `${prefix}snapshot` || path === `${prefix}choose`;
+            path === `${prefix}snapshot` ||
+            path === `${prefix}document` ||
+            path === `${prefix}choose`;
           const agentRoute =
             path === `${prefix}status` || path === `${prefix}replace`;
           if (!browserRoute && !agentRoute) {
@@ -110,9 +139,44 @@ export async function startVisualSession(input: string) {
             return;
           }
           const isRead =
-            path === `${prefix}snapshot` || path === `${prefix}status`;
+            path === `${prefix}snapshot` ||
+            path === `${prefix}document` ||
+            path === `${prefix}status`;
           if (req.method !== (isRead ? "GET" : "POST")) {
             reply(res, 405, { error: "Method not allowed." });
+            return;
+          }
+          if (path === `${prefix}document`) {
+            const params = new URLSearchParams(query);
+            const id = params.get("id");
+            if (id === null || [...params.keys()].length !== 1) {
+              reply(res, 400, { error: "Expected exactly one id parameter." });
+              return;
+            }
+            // Capture one consistent view before any await: a concurrent
+            // replace must not mix its version with another document.
+            const proposal = bundle.proposals.find((item) => item.id === id);
+            const current = version;
+            if (!proposal) {
+              reply(res, 404, { error: "Unknown proposal." });
+              return;
+            }
+            if (!proposal.free) {
+              reply(res, 404, { error: "Proposal has no free document." });
+              return;
+            }
+            try {
+              const document = await composeFreeDocument({
+                proposalId: proposal.id,
+                free: proposal.free,
+                assetsRoot,
+              });
+              reply(res, 200, { id: proposal.id, version: current, document });
+            } catch (error) {
+              if (error instanceof FreeDocumentError)
+                reply(res, error.status, { error: error.message });
+              else throw error;
+            }
             return;
           }
           if (isRead) {

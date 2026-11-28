@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { createConversationRequest } from "../src/core/adaptive-workflow";
 import {
   readBounded,
@@ -5,21 +6,33 @@ import {
 } from "../server/agent-visual-session";
 import { MAX_BUNDLE_BYTES } from "../src/studio/adaptive-import";
 
-async function main() {
-  const command = process.argv[2];
+const usage =
+  "Usage: tsx scripts/agent-visual-session.ts request|serve [--assets <dir>] < input.json";
+
+function parseArguments(args: string[]) {
+  const [command, ...rest] = args;
+  if (!["request", "serve"].includes(command ?? "")) throw new Error(usage);
+  if (rest.length === 0) return { command, assetsDir: undefined };
+  // Only `serve` takes one optional `--assets <dir>`; the directory is
+  // resolved against the working directory by the session.
   if (
-    process.argv.length !== 3 ||
-    !["request", "serve"].includes(command ?? "")
+    command !== "serve" ||
+    rest.length !== 2 ||
+    rest[0] !== "--assets" ||
+    !rest[1]
   )
-    throw new Error(
-      "Usage: tsx scripts/agent-visual-session.ts request|serve < input.json",
-    );
+    throw new Error(usage);
+  return { command, assetsDir: resolve(rest[1]) };
+}
+
+async function main() {
+  const { command, assetsDir } = parseArguments(process.argv.slice(2));
   const input = await readBounded(process.stdin, MAX_BUNDLE_BYTES);
   if (command === "request") {
     const result = createConversationRequest(JSON.parse(input));
     console.log(JSON.stringify(result));
   } else {
-    const session = await startVisualSession(input);
+    const session = await startVisualSession(input, { assetsDir });
     console.log(
       JSON.stringify({
         previewUrl: session.previewUrl,

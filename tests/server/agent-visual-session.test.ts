@@ -6,12 +6,18 @@ import {
   writeFile,
   readdir,
   rm,
+  symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { get as httpGet, request as httpRequest } from "node:http";
 import { startVisualSession } from "../../server/agent-visual-session";
+import {
+  FREE_COMPOSED_MAX_BYTES,
+  FREE_DOCUMENT_CSP,
+} from "../../server/free-document";
+import { freeArtifact } from "../fixtures/adaptive-cases";
 
 const bundleText = await readFile(
   "design/generated/shared-workshop/bundle.json",
@@ -398,6 +404,529 @@ describe("agent visual session public protocol", () => {
       );
     } finally {
       await session.close();
+    }
+  });
+});
+
+describe("agent visual session free-mode documents", () => {
+  const fixture = (name: string) =>
+    readFile(resolve(projectRoot, "tests/fixtures/free-assets", name));
+  const parsed = JSON.parse(bundleText);
+  const freeId: string = parsed.proposals[0].id;
+  const otherId: string = parsed.proposals[1].id;
+  const withFree = (free: unknown) => {
+    const data = structuredClone(parsed);
+    data.proposals[0].free = free;
+    return data;
+  };
+  const dirs: string[] = [];
+  const sessions: { close: () => Promise<void> }[] = [];
+  afterAll(async () => {
+    await Promise.all(sessions.map((session) => session.close()));
+    await Promise.all(
+      dirs.map((dir) => rm(dir, { recursive: true, force: true })),
+    );
+  });
+  async function assetsDir(files: Record<string, Buffer | string> = {}) {
+    const dir = await mkdtemp(join(tmpdir(), "free-assets-"));
+    dirs.push(dir);
+    await mkdir(join(dir, freeId));
+    for (const [name, bytes] of Object.entries(files))
+      await writeFile(join(dir, freeId, name), bytes);
+    return dir;
+  }
+  const goodFiles = async () => ({
+    grain: await fixture("grain.svg"),
+    "hero-photo": await fixture("pixel.png"),
+  });
+  async function open(free: unknown, dir?: string) {
+    const session = await startVisualSession(
+      JSON.stringify(withFree(free)),
+      dir === undefined ? {} : { assetsDir: dir },
+    );
+    sessions.push(session);
+    const browser = { Authorization: `Bearer ${session.browserToken}` };
+    const agent = { Authorization: `Bearer ${session.agentToken}` };
+    const document = (id: string = freeId) =>
+      fetch(
+        `${session.origin}/__agent_visual/document?id=${encodeURIComponent(id)}`,
+        { headers: browser },
+      );
+    return { session, browser, agent, document };
+  }
+
+  it("serves the composed document with data URIs and the CSP meta first in head", async () => {
+    const dir = await assetsDir(await goodFiles());
+    const { document, session } = await open(freeArtifact(), dir);
+    const response = await document();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+    const body = await response.json();
+    expect(Object.keys(body).sort()).toEqual(["document", "id", "version"]);
+    expect(body.id).toBe(freeId);
+    expect(body.version).toBe(0);
+    const svg = (await fixture("grain.svg")).toString("base64");
+    const png = (await fixture("pixel.png")).toString("base64");
+    expect(body.document).toContain(`url(data:image/svg+xml;base64,${svg})`);
+    expect(body.document).toContain(`src="data:image/png;base64,${png}"`);
+    expect(body.document).not.toContain("asset:");
+    expect(body.document).toContain(
+      `<head><meta http-equiv="Content-Security-Policy" content="${FREE_DOCUMENT_CSP}"><meta charset="utf-8">`,
+    );
+    expect(FREE_DOCUMENT_CSP).toBe(
+      "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'",
+    );
+    // The snapshot keeps the manifest and the placeholders, never the bytes.
+    const snapshot = await (
+      await fetch(session.origin + "/__agent_visual/snapshot", {
+        headers: { Authorization: `Bearer ${session.browserToken}` },
+      })
+    ).json();
+    expect(JSON.stringify(snapshot)).not.toContain(png);
+    expect(snapshot.bundle.proposals[0].free.document).toContain(
+      "asset:hero-photo",
+    );
+  });
+
+  it("serves a free document without assets and needs no assets directory", async () => {
+    const { document } = await open({
+      document: "<!doctype html><html><body><p>Hi</p></body></html>",
+      assets: [],
+    });
+    const body = await (await document()).json();
+    expect(body.document).toBe(
+      `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${FREE_DOCUMENT_CSP}"></head><body><p>Hi</p></body></html>`,
+    );
+  });
+
+  it("guards the route like snapshot and keeps existing routes unchanged", async () => {
+    const dir = await assetsDir(await goodFiles());
+    const { session, browser, agent, document } = await open(
+      freeArtifact(),
+      dir,
+    );
+    const url = `${session.origin}/__agent_visual/document?id=${freeId}`;
+    expect((await fetch(url)).status).toBe(401);
+    expect((await fetch(url, { headers: agent })).status).toBe(401);
+    expect(
+      (
+        await fetch(url, {
+          headers: { Authorization: `Bearer ${session.browserToken}x` },
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (await fetch(url, { method: "POST", headers: browser })).status,
+    ).toBe(405);
+    const badHost = await new Promise<number | undefined>((resolve, reject) => {
+      httpGet(url, { headers: { ...browser, Host: "evil.test" } }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }).on("error", reject);
+    });
+    expect(badHost).toBe(403);
+    const missing = await fetch(session.origin + "/__agent_visual/document", {
+      headers: browser,
+    });
+    expect(missing.status).toBe(400);
+    expect(
+      (
+        await fetch(url + "&extra=1", {
+          headers: browser,
+        })
+      ).status,
+    ).toBe(400);
+    for (const id of ["nope", "../x", "", `${freeId}?junk`, `${freeId}#x`])
+      expect((await document(id)).status).toBe(404);
+    // A second "?" is part of the id value, never silently dropped.
+    expect(
+      (
+        await fetch(`${url}?junk`, {
+          headers: browser,
+        })
+      ).status,
+    ).toBe(404);
+    const structured = await document(otherId);
+    expect(structured.status).toBe(404);
+    expect((await structured.json()).error).toMatch(/no free document/i);
+    expect(
+      (
+        await fetch(session.origin + "/__agent_visual/documents", {
+          headers: browser,
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      await (
+        await fetch(session.origin + "/__agent_visual/status", {
+          headers: agent,
+        })
+      ).json(),
+    ).toEqual({ selectedId: null, version: 0 });
+  });
+
+  describe("rejects bad assets with a clear error and no partial document", () => {
+    const hero = (bytes: number) => ({
+      ...freeArtifact(),
+      assets: [
+        freeArtifact().assets[0]!,
+        { ...freeArtifact().assets[1]!, bytes },
+      ],
+    });
+    const failure = async (
+      files: Record<string, Buffer | string>,
+      status: number,
+      message: RegExp,
+      free: unknown = freeArtifact(),
+      prepare?: (dir: string) => Promise<void>,
+    ) => {
+      const dir = await assetsDir(files);
+      await prepare?.(dir);
+      const { document } = await open(free, dir);
+      const response = await document();
+      expect(response.status).toBe(status);
+      const text = await response.text();
+      const body = JSON.parse(text);
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(body.error).toMatch(message);
+      expect(text).not.toContain("data:");
+      expect(text).not.toContain(dir);
+    };
+
+    it("missing file", async () => {
+      const files = await goodFiles();
+      await failure(
+        { grain: files.grain },
+        422,
+        /asset "hero-photo".*missing/i,
+      );
+    });
+    it("proposal directory missing", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "free-assets-"));
+      dirs.push(dir);
+      const { document } = await open(freeArtifact(), dir);
+      const response = await document();
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toMatch(/missing/i);
+    });
+    it("no assets directory configured", async () => {
+      const { document } = await open(freeArtifact());
+      const response = await document();
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toMatch(/--assets/);
+    });
+    it("magic bytes do not match the media type", async () => {
+      const files = await goodFiles();
+      await failure(
+        { ...files, "hero-photo": await fixture("pixel.jpg") },
+        422,
+        /asset "hero-photo".*png/i,
+      );
+      await failure(
+        { ...files, grain: await fixture("pixel.png") },
+        422,
+        /asset "grain".*svg/i,
+      );
+    });
+    it("malformed SVG", async () => {
+      const files = await goodFiles();
+      for (const bad of [
+        "<svg xmlns='http://www.w3.org/2000/svg'><g></svg>",
+        "<div><svg></svg></div>",
+        "<svg></svg><svg></svg>",
+        "<svg>&nbsp;</svg>",
+        "<!DOCTYPE svg><svg></svg>",
+        "<svg>",
+        "<svg>&#0;</svg>",
+        "<svg>&#xFFFE;</svg>",
+        '<svg a="&#x1;"/>',
+        "<svg>\u0001</svg>",
+      ])
+        await failure({ ...files, grain: bad }, 422, /asset "grain".*svg/i);
+    });
+    it("empty or larger than declared", async () => {
+      const files = await goodFiles();
+      await failure({ ...files, grain: "" }, 422, /asset "grain".*empty/i);
+      await failure(
+        {
+          ...files,
+          "hero-photo": Buffer.concat([files["hero-photo"], Buffer.alloc(200)]),
+        },
+        422,
+        /asset "hero-photo".*larger than/i,
+        hero(files["hero-photo"].byteLength + 100),
+      );
+    });
+    it("symlinked file or directory, never followed", async () => {
+      const files = await goodFiles();
+      const outside = await mkdtemp(join(tmpdir(), "free-outside-"));
+      dirs.push(outside);
+      await writeFile(join(outside, "secret"), files["hero-photo"]);
+      await failure(
+        { grain: files.grain },
+        422,
+        /asset "hero-photo".*symbolic link/i,
+        freeArtifact(),
+        (dir) =>
+          symlink(join(outside, "secret"), join(dir, freeId, "hero-photo")),
+      );
+      await mkdir(join(outside, "as-dir"));
+      await writeFile(join(outside, "as-dir", "grain"), files.grain);
+      await writeFile(
+        join(outside, "as-dir", "hero-photo"),
+        files["hero-photo"],
+      );
+      const dir = await mkdtemp(join(tmpdir(), "free-assets-"));
+      dirs.push(dir);
+      await symlink(join(outside, "as-dir"), join(dir, freeId));
+      const { document } = await open(freeArtifact(), dir);
+      const response = await document();
+      expect(response.status).toBe(422);
+      expect(await response.text()).not.toContain("data:");
+    });
+    it("a directory where a file is expected", async () => {
+      const files = await goodFiles();
+      await failure(
+        { grain: files.grain },
+        422,
+        /asset "hero-photo"/i,
+        freeArtifact(),
+        (dir) => mkdir(join(dir, freeId, "hero-photo")),
+      );
+    });
+    it("composed document over the cap", async () => {
+      const big = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.alloc(2 * 1024 * 1024 - 8, 1),
+      ]);
+      const refs = Array.from(
+        { length: 9 },
+        () => '<img src="asset:big" alt="Big">',
+      ).join("");
+      const free = {
+        document: `<!doctype html><html><body>${refs}</body></html>`,
+        assets: [
+          {
+            id: "big",
+            mediaType: "image/png",
+            provenance: "provided",
+            alt: "Big",
+            bytes: 2 * 1024 * 1024,
+          },
+        ],
+      };
+      expect(FREE_COMPOSED_MAX_BYTES).toBe(16 * 1024 * 1024);
+      await failure({ big }, 413, /composed.*16 MiB/i, free);
+      // A single use of the same asset is within the cap.
+      const dir = await assetsDir({ big });
+      const { document } = await open(
+        {
+          ...free,
+          document: `<!doctype html><html><body>${refs.slice(0, 31)}</body></html>`,
+        },
+        dir,
+      );
+      expect((await document()).status).toBe(200);
+    });
+  });
+
+  it("reads assets lazily and picks up replacements", async () => {
+    const dir = await assetsDir();
+    const { session, browser, agent, document } = await open(
+      freeArtifact(),
+      dir,
+    );
+    const post = (
+      path: string,
+      headers: Record<string, string>,
+      body: unknown,
+    ) =>
+      fetch(session.origin + path, {
+        method: "POST",
+        headers: {
+          ...headers,
+          Origin: session.origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    expect((await document()).status).toBe(422);
+    const files = await goodFiles();
+    await writeFile(join(dir, freeId, "grain"), files.grain);
+    await writeFile(join(dir, freeId, "hero-photo"), files["hero-photo"]);
+    const first = await (await document()).json();
+    expect(first.document).toContain(files.grain.toString("base64"));
+    // The agent rewrites a file; the next request sees it.
+    const changed = "<svg xmlns='http://www.w3.org/2000/svg'><g/></svg>";
+    await writeFile(join(dir, freeId, "grain"), changed);
+    expect((await (await document()).json()).document).toContain(
+      Buffer.from(changed).toString("base64"),
+    );
+    // Replace the selected free proposal with new assets that appear on disk afterwards.
+    const snapshot = await (
+      await fetch(session.origin + "/__agent_visual/snapshot", {
+        headers: browser,
+      })
+    ).json();
+    expect(
+      (
+        await post("/__agent_visual/choose", browser, {
+          id: freeId,
+          version: 0,
+        })
+      ).status,
+    ).toBe(200);
+    const next = structuredClone(snapshot.bundle);
+    next.proposals[0].free = {
+      document:
+        '<!doctype html><html><head><title>v2</title></head><body><img src="asset:second" alt="Second"></body></html>',
+      assets: [
+        {
+          id: "second",
+          mediaType: "image/jpeg",
+          provenance: "provided",
+          alt: "Second",
+          bytes: 5000,
+        },
+      ],
+    };
+    expect(
+      (
+        await post("/__agent_visual/replace", agent, {
+          id: freeId,
+          version: 1,
+          bundle: next,
+        })
+      ).status,
+    ).toBe(200);
+    const pending = await document();
+    expect(pending.status).toBe(422);
+    expect((await pending.json()).error).toMatch(/asset "second".*missing/i);
+    await writeFile(join(dir, freeId, "second"), await fixture("pixel.jpg"));
+    const after = await (await document()).json();
+    expect(after.version).toBe(2);
+    expect(after.document).toContain(
+      `data:image/jpeg;base64,${(await fixture("pixel.jpg")).toString("base64")}`,
+    );
+    expect(after.document).toContain(
+      `<head><meta http-equiv="Content-Security-Policy" content="${FREE_DOCUMENT_CSP}"><title>v2</title>`,
+    );
+    // Replacing with a structured-only proposal removes the document.
+    const plain = structuredClone(snapshot.bundle);
+    delete plain.proposals[0].free;
+    expect(
+      (
+        await post("/__agent_visual/replace", agent, {
+          id: freeId,
+          version: 2,
+          bundle: plain,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await document()).status).toBe(404);
+  });
+
+  it("validates the assets directory at startup and keeps it out of Vite", async () => {
+    const missing = join(tmpdir(), "free-assets-does-not-exist");
+    await expect(
+      startVisualSession(bundleText, { assetsDir: missing }),
+    ).rejects.toThrow(/assets directory/i);
+    const file = join(scratch, "not-a-dir");
+    await writeFile(file, "x");
+    await expect(
+      startVisualSession(bundleText, { assetsDir: file }),
+    ).rejects.toThrow(/assets directory/i);
+    // Inside the Vite root (the working directory) it would be served tokenless.
+    const inside = join(scratch, "assets-inside-root");
+    await mkdir(inside);
+    await expect(
+      startVisualSession(bundleText, { assetsDir: inside }),
+    ).rejects.toThrow(/outside/i);
+    await expect(
+      startVisualSession(bundleText, { assetsDir: scratch }),
+    ).rejects.toThrow(/outside/i);
+    await expect(
+      startVisualSession(bundleText, { assetsDir: join(scratch, "..") }),
+    ).rejects.toThrow(/outside/i);
+    const dir = await assetsDir(await goodFiles());
+    const png = await fixture("pixel.png");
+    const { session } = await open(freeArtifact(), dir);
+    for (const path of [
+      `/${freeId}/hero-photo`,
+      `/@fs${dir}/${freeId}/hero-photo`,
+      `/@fs/${dir}/${freeId}/hero-photo`,
+      `/@fs${dir}/${freeId}/hero-photo?raw`,
+    ]) {
+      const response = await fetch(session.origin + path);
+      expect(Buffer.from(await response.arrayBuffer()).equals(png)).toBe(false);
+    }
+  });
+
+  it("accepts --assets on the CLI and rejects bad arguments", async () => {
+    const dir = await assetsDir(await goodFiles());
+    const input = JSON.stringify(withFree(freeArtifact()));
+    const run = (args: string[]) => {
+      const child = spawn(
+        resolve(projectRoot, "node_modules/.bin/tsx"),
+        [resolve(projectRoot, "scripts/agent-visual-session.ts"), ...args],
+        {
+          stdio: "pipe",
+          cwd: scratch,
+          env: { ...process.env, TMPDIR: tempRoot },
+        },
+      );
+      child.stdin.end(input);
+      let stdout = "",
+        stderr = "";
+      child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
+      child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+      const exit = new Promise<{
+        code: number | null;
+        stdout: string;
+        stderr: string;
+      }>((done) => child.on("close", (code) => done({ code, stdout, stderr })));
+      const line = new Promise<string>((done) =>
+        child.stdout.on("data", () => {
+          if (stdout.includes("\n")) done(stdout.split("\n")[0]!);
+        }),
+      );
+      return { child, exit, line };
+    };
+    const served = run(["serve", "--assets", dir]);
+    try {
+      const output = JSON.parse(await served.line);
+      expect(Object.keys(output).sort()).toEqual([
+        "agentEndpoint",
+        "agentToken",
+        "previewUrl",
+      ]);
+      const url = new URL(output.previewUrl);
+      const response = await fetch(
+        `${url.origin}/__agent_visual/document?id=${freeId}`,
+        { headers: { Authorization: `Bearer ${url.hash.slice(1)}` } },
+      );
+      expect(response.status).toBe(200);
+      expect((await response.json()).document).toContain(
+        "data:image/png;base64,",
+      );
+    } finally {
+      served.child.kill("SIGTERM");
+      await served.exit;
+    }
+    for (const args of [
+      ["serve", "--assets"],
+      ["serve", "--assets", dir, "--assets", dir],
+      ["serve", "--other", dir],
+      ["request", "--assets", dir],
+      ["serve", "--assets", join(dir, "nope")],
+      ["serve", "--assets", join(scratch, "assets-inside-root")],
+    ]) {
+      const result = await run(args).exit;
+      expect(result.code, args.join(" ")).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(JSON.parse(result.stderr).error).toBeTruthy();
     }
   });
 });

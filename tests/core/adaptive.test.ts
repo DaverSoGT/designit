@@ -413,6 +413,18 @@ describe("adaptive free-mode artifact", () => {
     delete (data.proposals[0] as Record<string, unknown>).rationale;
     expect(validateAdaptiveBundle(data).success).toBe(false);
   });
+  it("accepts only the preludes the HTML parser skips before the doctype", async () => {
+    const { AdaptiveFreeSchema } = await import("../../src/core/adaptive");
+    const base = freeArtifact();
+    for (const prefix of ["", "\ufeff", " \t\n\f\r", "\ufeff \n\t"])
+      expect(
+        AdaptiveFreeSchema.safeParse({
+          ...base,
+          document: prefix + base.document,
+        }).success,
+        JSON.stringify(prefix),
+      ).toBe(true);
+  });
   it("rejects each broken rule with a precise error", async () => {
     const base = freeArtifact();
     const cases: [string, unknown, RegExp][] = [
@@ -493,6 +505,22 @@ describe("adaptive free-mode artifact", () => {
         },
         /free\.assets\.2\.id: Asset "unused" is declared but never referenced/,
       ],
+      ...[
+        ["NBSP", "\u00a0"],
+        ["line separator", "\u2028"],
+        ["vertical tab", "\v"],
+        ["ideographic space", "\u3000"],
+        ["space then BOM", " \ufeff"],
+        ["two BOMs", "\ufeff\ufeff"],
+        ["BOM, NBSP", "\ufeff\u00a0"],
+      ].map(
+        ([name, prefix]) =>
+          [
+            `prelude the HTML parser does not skip (${name})`,
+            { ...base, document: prefix + base.document },
+            /free\.document: Document must start with <!doctype html>/,
+          ] as [string, unknown, RegExp],
+      ),
       [
         "oversize document",
         { ...base, document: base.document + "é".repeat(40000) },
