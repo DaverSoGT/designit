@@ -210,6 +210,56 @@ describe("verifyAssetBytes", () => {
         JSON.stringify(text.slice(0, 40)),
       ).toMatch(/svg/i);
   });
+  it("accepts XML 1.0 (5th ed.) names outside ASCII and rejects code points outside the name ranges", () => {
+    for (const text of [
+      "<svg><日本語 数量='1'/></svg>",
+      "<svg><é a·b='1'/><𐀀/><:a/></svg>",
+      "<svg><g ñ:ü='1'/></svg>",
+    ])
+      expect(
+        verifyAssetBytes("image/svg+xml", Buffer.from(text)),
+        text,
+      ).toBeNull();
+    for (const text of [
+      "<svg><×/></svg>",
+      "<svg><a×b/></svg>",
+      "<svg><g a\u2000b='1'/></svg>",
+      "<svg><·/></svg>",
+      "<svg><1a/></svg>",
+      "<svg><g -a='1'/></svg>",
+      "<svg><\u{F0000}/></svg>",
+    ])
+      expect(
+        verifyAssetBytes("image/svg+xml", Buffer.from(text)),
+        text,
+      ).toMatch(/svg/i);
+  });
+  it('requires version="1.x" as the first pseudo-attribute of an XML declaration', () => {
+    for (const decl of [
+      '<?xml version="1.0"?>',
+      "<?xml version='1.1' encoding=\"UTF-8\" standalone='yes'?>",
+      '<?xml  version = "1.0" ?>',
+    ])
+      expect(
+        verifyAssetBytes("image/svg+xml", Buffer.from(`${decl}<svg/>`)),
+        decl,
+      ).toBeNull();
+    for (const decl of [
+      "<?xml?>",
+      "<?xml ?>",
+      '<?xml encoding="UTF-8"?>',
+      '<?xml standalone="yes" version="1.0"?>',
+      '<?xml version="2.0"?>',
+      '<?xml version="1."?>',
+      "<?xml version=1.0?>",
+      "<?xml version=\"1.0'?>",
+      '<?xml version="1.0"encoding="UTF-8"?>',
+    ])
+      expect(
+        verifyAssetBytes("image/svg+xml", Buffer.from(`${decl}<svg/>`)),
+        decl,
+      ).toMatch(/svg/i);
+  });
   it("rejects malformed or non-SVG text", () => {
     const bad = [
       "",
@@ -393,6 +443,31 @@ describe("composeFreeDocument", () => {
     // The id ends at the first character outside [A-Za-z0-9_-]: the rest stays text.
     expect(out).toContain(`${uri}.png ${uri} (${uri}) '${uri}' \`${uri}\``);
     expect(out).toContain(`x='${uri}'</script>${uri}</body>`);
+  });
+  it("injects the CSP into the inlined document, whose tokenization a data URI can change", async () => {
+    // 8 bytes encode to base64 ending in a single "=": in the attribute name
+    // `asset:a` it starts an unquoted value, so the `>` in title="x>y" now
+    // ends the head start tag, earlier than in the source.
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const dir = await root({ a: png });
+    const out = await composeFreeDocument({
+      proposalId: "p1",
+      free: {
+        document:
+          '<!doctype html><html><head asset:a title="x>y"><title>t</title></head><body></body></html>',
+        assets: [
+          {
+            id: "a",
+            mediaType: "image/png",
+            provenance: "provided",
+            decorative: true,
+            bytes: 8,
+          },
+        ],
+      },
+      assetsRoot: dir,
+    });
+    expect(out).toContain(`iVBORw0KGgo= title="x>${meta}y">`);
   });
   it("treats a longer lexical token as its own (undeclared) id, never as a prefix match", async () => {
     const dir = await root({ a: svg });

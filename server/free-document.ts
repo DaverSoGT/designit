@@ -72,15 +72,26 @@ const badReference = (text: string) => {
   }
   return false;
 };
-const xmlName = "[A-Za-z_][A-Za-z0-9_.:-]*";
+/** XML 1.0 (5th ed.) NameStartChar / NameChar as code point ranges (regexes using it need the `u` flag). */
+const nameStart =
+  ":A-Z_a-z\\u{C0}-\\u{D6}\\u{D8}-\\u{F6}\\u{F8}-\\u{2FF}\\u{370}-\\u{37D}\\u{37F}-\\u{1FFF}\\u{200C}-\\u{200D}\\u{2070}-\\u{218F}\\u{2C00}-\\u{2FEF}\\u{3001}-\\u{D7FF}\\u{F900}-\\u{FDCF}\\u{FDF0}-\\u{FFFD}\\u{10000}-\\u{EFFFF}";
+const xmlName = `[${nameStart}][${nameStart}\\-.0-9\\u{B7}\\u{300}-\\u{36F}\\u{203F}-\\u{2040}]*`;
 /** XML whitespace (TAB, LF, CR, SPACE), not JavaScript's `\s`: it separates names inside tags. */
 const ws = "[\\t\\n\\r ]";
 const startTag = new RegExp(
   `<(${xmlName})((?:${ws}+${xmlName}${ws}*=${ws}*(?:"[^"<]*"|'[^'<]*'))*)${ws}*(/?)>`,
+  "yu",
+);
+const endTag = new RegExp(`</(${xmlName})${ws}*>`, "yu");
+const attribute = new RegExp(
+  `(${xmlName})${ws}*=${ws}*("[^"]*"|'[^']*')`,
+  "gu",
+);
+/** Optional XML declaration; `version` must be its first pseudo-attribute (`1.` and digits). */
+const xmlDeclaration = new RegExp(
+  `<\\?xml${ws}+version${ws}*=${ws}*(?:"1\\.[0-9]+"|'1\\.[0-9]+')(?:${ws}[^?]*)?\\?>${ws}*`,
   "y",
 );
-const endTag = new RegExp(`</(${xmlName})${ws}*>`, "y");
-const attribute = new RegExp(`(${xmlName})${ws}*=${ws}*("[^"]*"|'[^']*')`, "g");
 
 /** Lightweight XML well-formedness check for an SVG root; no DTDs, no PIs, no entities beyond the five. */
 function svgProblem(bytes: Uint8Array): string | null {
@@ -93,9 +104,9 @@ function svgProblem(bytes: Uint8Array): string | null {
   const bad = (why: string) => `SVG is not well-formed (${why})`;
   if (invalidXmlChar.test(text)) return bad("invalid XML character");
   // XML whitespace is only TAB, LF, CR and SPACE (not JavaScript's `\s`).
-  let pos = /^\uFEFF?[\t\n\r ]*(?:<\?xml[\t\n\r ][^?]*\?>[\t\n\r ]*)?/.exec(
-    text,
-  )![0].length;
+  let pos = /^\uFEFF?[\t\n\r ]*/.exec(text)![0].length;
+  xmlDeclaration.lastIndex = pos;
+  if (xmlDeclaration.test(text)) pos = xmlDeclaration.lastIndex;
   if (!/^<svg(?=[\t\n\r >/])/.test(text.slice(pos, pos + 5)))
     return "SVG must start with an optional XML declaration and then <svg";
   const stack: string[] = [];
@@ -420,19 +431,18 @@ export async function composeFreeDocument(
       `data:${asset.mediaType};base64,${bytes.toString("base64")}`,
     );
   }
-  const base = injectFreeCsp(free.document);
   // Repeated references expand the document: bound it before building it.
   const tooLarge = () =>
     new FreeDocumentError(
       `Composed document exceeds the ${FREE_COMPOSED_MAX_BYTES / (1024 * 1024)} MiB limit.`,
       413,
     );
-  let estimate = Buffer.byteLength(base);
+  let estimate = Buffer.byteLength(free.document) + cspMeta.length + 13;
   for (const id of references)
     estimate += uris.get(id)!.length - ("asset:".length + id.length);
   if (estimate > FREE_COMPOSED_MAX_BYTES) throw tooLarge();
   const seen: string[] = [];
-  const composed = base.replace(
+  const inlined = free.document.replace(
     /asset:([A-Za-z0-9][A-Za-z0-9_-]*)/g,
     (_token, id: string) => {
       seen.push(id);
@@ -442,6 +452,10 @@ export async function composeFreeDocument(
   // The replacement must tokenize exactly like the contract helper.
   if (seen.join("\n") !== references.join("\n"))
     throw new Error("Asset reference tokenization diverged.");
+  // A data URI can change how the browser tokenizes a start tag (e.g. a
+  // reference in an attribute name ending in "="), so locate <head> only in the
+  // final text, and bound the size again once the policy is in.
+  const composed = injectFreeCsp(inlined);
   if (Buffer.byteLength(composed) > FREE_COMPOSED_MAX_BYTES) throw tooLarge();
   return composed;
 }

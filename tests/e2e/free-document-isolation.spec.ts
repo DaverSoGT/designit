@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FREE_DOCUMENT_CSP } from "../../server/free-document";
+import { FREE_DOCUMENT_CSP, injectFreeCsp } from "../../server/free-document";
 
 /**
  * Real-browser check of the composed free document: the injected CSP meta must
@@ -262,3 +262,45 @@ test("composed free documents place the CSP first in the parsed head and block t
     await rm(assets, { recursive: true, force: true });
   }
 });
+
+// The document CSP cannot stop a script from navigating its own frame: the
+// embedding page's `frame-src` must (docs/agent-visual-session.md).
+const NAVIGATION = "https://nav.invalid/nav";
+const navigating = injectFreeCsp(
+  `<!doctype html><html><body><script>location.href = ${JSON.stringify(NAVIGATION)};</script></body></html>`,
+);
+const frameSrc = `<meta http-equiv="Content-Security-Policy" content="frame-src about:">`;
+for (const [name, policy] of [
+  ["a request leaves the frame without the embedding page's frame-src", ""],
+  ["no request leaves the frame with the embedding page's frame-src", frameSrc],
+] as const)
+  test(`frame navigation: ${name}`, async ({ page }) => {
+    const requests: string[] = [];
+    await page.route("https://parent.test/", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html><head>${policy}</head><body></body></html>`,
+      }),
+    );
+    await page.route(/nav\.invalid/, (route) => {
+      requests.push(route.request().url());
+      return route.abort();
+    });
+    await page.goto("https://parent.test/");
+    await page.evaluate((srcdoc) => {
+      (window as any).blocked = [];
+      document.addEventListener("securitypolicyviolation", (event) =>
+        (window as any).blocked.push(event.effectiveDirective),
+      );
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.srcdoc = srcdoc;
+      document.body.append(frame);
+    }, navigating);
+    if (policy) {
+      await expect
+        .poll(() => page.evaluate(() => (window as any).blocked))
+        .toContain("frame-src");
+      expect(requests).toEqual([]);
+    } else await expect.poll(() => requests).toEqual([NAVIGATION]);
+  });
