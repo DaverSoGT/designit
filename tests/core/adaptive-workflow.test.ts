@@ -54,7 +54,8 @@ describe("conversation request", () => {
     expect(guidance).toContain("Structured proposals are escaped data");
     expect(guidance).toContain("allow-scripts");
     expect(guidance).toContain("without allow-same-origin");
-    expect(guidance).toContain("only stored and validated");
+    expect(guidance).toContain("Use view renders a free proposal");
+    expect(guidance).not.toContain("only stored and validated");
     expect(guidance).toContain("tradeoff stays required for exploratory");
     expect(guidance).not.toContain("is only ever rendered");
     expect(guidance).not.toContain("external requests are blocked");
@@ -62,5 +63,21 @@ describe("conversation request", () => {
     expect(guidance).toContain("generated-model");
     expect(guidance).toContain("illustrative: true");
     expect(JSON.stringify(request.bundleSchema)).toContain("generated-code");
+  });
+  it("tells the agent to diverge first, which images to use and how to write assets", () => {
+    const request = createConversationRequest(context).request!;
+    const guidance = request.guidance.instructions.join("\n");
+    expect(guidance).toContain("Diverge first");
+    expect(guidance).toContain("Before writing any document");
+    expect(guidance).toContain("at least 3 of palette, typePairing");
+    expect(guidance).toContain("paper, parchment");
+    expect(guidance).toContain(
+      "generated-code SVG drawn from the supplied data",
+    );
+    expect(guidance).toContain("never calls an external model or service");
+    expect(guidance).toContain("explicit confirmation");
+    expect(guidance).toContain('visible "Illustrative" label');
+    expect(guidance).toContain("rename it into place");
+    expect(JSON.stringify(request.bundleSchema)).toContain("typePairing");
   });
 });

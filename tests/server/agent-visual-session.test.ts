@@ -6,6 +6,7 @@ import {
   writeFile,
   readdir,
   rm,
+  rename,
   symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -968,6 +969,82 @@ describe("agent visual session free-mode documents", () => {
       ).status,
     ).toBe(200);
     expect((await document()).status).toBe(404);
+  });
+
+  it("applies the concept check at startup and on replace, and ignores temp files next to atomic renames", async () => {
+    const concept = (n: number) => ({
+      name: `Concept ${n}`,
+      metaphor: `Metaphor ${n}`,
+      palette: `palette ${n}`,
+      typePairing: `type ${n}`,
+      composition: `composition ${n}`,
+      imagery: `imagery ${n}`,
+      interaction: `interaction ${n}`,
+    });
+    const plain = (n: number) => ({
+      concept: concept(n),
+      document: `<!doctype html><html><body><p>${n}</p></body></html>`,
+      assets: [],
+    });
+    const all = structuredClone(parsed);
+    all.proposals.forEach((p: { free?: unknown }, n: number) => {
+      p.free = plain(n);
+    });
+    const duplicate = structuredClone(all);
+    duplicate.proposals[1].free.concept = concept(0);
+    await expect(startVisualSession(JSON.stringify(duplicate))).rejects.toThrow(
+      /proposals\.1\.free\.concept/,
+    );
+    const session = await startVisualSession(JSON.stringify(all));
+    sessions.push(session);
+    const origin = session.origin;
+    const post = (path: string, token: string, body: unknown) =>
+      fetch(origin + path, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Origin: origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    const id: string = all.proposals[0].id;
+    expect(
+      (
+        await post("/__agent_visual/choose", session.browserToken, {
+          id,
+          version: 0,
+        })
+      ).status,
+    ).toBe(200);
+    const clash = structuredClone(all);
+    clash.proposals[0].free.concept = concept(4);
+    const refused = await post("/__agent_visual/replace", session.agentToken, {
+      id,
+      version: 1,
+      bundle: clash,
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "Invalid bundle." });
+    const status = await fetch(origin + "/__agent_visual/status", {
+      headers: { Authorization: `Bearer ${session.agentToken}` },
+    });
+    expect(await status.json()).toEqual({ selectedId: id, version: 1 });
+
+    // Atomic write: a dot-named temp file beside the target is never read,
+    // and the renamed file is served whole.
+    const dir = await assetsDir();
+    const withAsset = open(freeArtifact(), dir);
+    const { document } = await withAsset;
+    const files = await goodFiles();
+    await writeFile(join(dir, freeId, ".tmp.hero"), files["hero-photo"]);
+    await writeFile(join(dir, freeId, "grain"), files.grain);
+    expect((await document()).status).toBe(422);
+    await rename(
+      join(dir, freeId, ".tmp.hero"),
+      join(dir, freeId, "hero-photo"),
+    );
+    expect((await document()).status).toBe(200);
   });
 
   it("validates the assets directory at startup and keeps it out of Vite", async () => {

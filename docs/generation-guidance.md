@@ -4,7 +4,7 @@ The real OpenAI provider sends a compact, versioned selection of [manual](ui-ux-
 
 ## Separate conversation workflow
 
-The adaptive request pack embeds the independently versioned `adaptive-manual-1` catalog from `src/core/adaptive-guidance.json`, supported primitives and runtime JSON Schema. A user supplies it to their conversation agent; Studio does not call that agent. The six-direction provider prompt below is unchanged. See [adaptive workflow](adaptive-engine.md).
+The adaptive request pack embeds the independently versioned `adaptive-manual-1` catalog from `src/core/adaptive-guidance.json`, supported primitives and runtime JSON Schema. A user supplies it to their conversation agent; Studio does not call that agent. The six-direction provider prompt below is unchanged. See [adaptive workflow](adaptive-engine.md). Its optional free mode adds a diverge-first step (nine art-direction concepts before any content, with a validated no-repeat check) and three image sources (code-drawn SVG, project material, model-generated images marked illustrative); see [authoring free-mode proposals](agent-visual-walkthrough.md#authoring-free-mode-proposals).
 
 ## What reaches the model
 

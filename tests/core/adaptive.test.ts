@@ -689,3 +689,105 @@ describe("adaptive free-mode artifact", () => {
     expect(schema).toContain("image/svg+xml");
   });
 });
+
+describe("adaptive free-mode art-direction concepts", () => {
+  const concept = (n: number) => ({
+    name: `Concept ${n}`,
+    metaphor: `Metaphor ${n}`,
+    palette: `palette ${n}`,
+    typePairing: `type ${n}`,
+    composition: `composition ${n}`,
+    imagery: `imagery ${n}`,
+    interaction: `interaction ${n}`,
+  });
+  // Every proposal free; `edit` may alter a concept before it is attached.
+  const make = (
+    edit: (n: number, c: Record<string, string>) => unknown = (_n, c) => c,
+    only = 9,
+  ) => {
+    const data = bundle();
+    data.proposals.forEach((p, i) => {
+      if (i >= only) return;
+      (p as Record<string, unknown>).free = {
+        ...freeArtifact(),
+        concept: edit(i, concept(i)),
+      };
+    });
+    return data;
+  };
+  const messages = async (data: unknown) => {
+    const { validateAdaptiveBundle } = await import("../../src/core/adaptive");
+    const result = validateAdaptiveBundle(data);
+    return result.success
+      ? null
+      : result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+  };
+  it("accepts nine distinct concepts and keeps concept-less free bundles valid", async () => {
+    expect(await messages(make())).toBeNull();
+    const plain = bundle();
+    for (const p of plain.proposals)
+      (p as Record<string, unknown>).free = freeArtifact();
+    expect(await messages(plain)).toBeNull();
+  });
+  it("rejects a repeated name or metaphor", async () => {
+    const sameName = await messages(
+      make((i, c) => (i === 4 ? { ...c, name: " CONCEPT 1 " } : c)),
+    );
+    expect(sameName?.join("\n")).toMatch(
+      /proposals\.4\.free\.concept\.name: .*proposals\.1/,
+    );
+    const sameMetaphor = await messages(
+      make((i, c) => (i === 3 ? { ...c, metaphor: "metaphor  0" } : c)),
+    );
+    expect(sameMetaphor?.join("\n")).toMatch(
+      /proposals\.3\.free\.concept\.metaphor: .*proposals\.0/,
+    );
+  });
+  it("rejects two concepts that differ in fewer than three of five axes", async () => {
+    const close = (i: number, c: Record<string, string>) =>
+      i === 5
+        ? {
+            ...c,
+            palette: "PALETTE 2",
+            typePairing: "type 2",
+            composition: "composition 2",
+          }
+        : c;
+    expect((await messages(make(close)))?.join("\n")).toMatch(
+      /proposals\.5\.free\.concept: Too similar to proposals\.2 \(2 of 5 axes differ; at least 3 required\)/,
+    );
+    const three = (i: number, c: Record<string, string>) =>
+      i === 5 ? { ...c, palette: "palette 2", typePairing: "type 2" } : c;
+    expect(await messages(make(three))).toBeNull();
+  });
+  it("requires every free proposal to declare a concept once any does", async () => {
+    const data = make((_n, c) => c, 8);
+    (data.proposals[8] as Record<string, unknown>).free = freeArtifact();
+    expect((await messages(data))?.join("\n")).toMatch(
+      /proposals\.8\.free\.concept: Every free proposal/,
+    );
+    const structuredOnly = make((_n, c) => c, 8);
+    expect(await messages(structuredOnly)).toBeNull();
+  });
+  it("is strict, bounded and optional on the free object", async () => {
+    const bad = await messages(
+      make((i, c) => (i === 0 ? { ...c, extra: "x" } : c), 1),
+    );
+    expect(bad?.join("\n")).toMatch(/free\.concept/);
+    const long = await messages(
+      make((i, c) => (i === 0 ? { ...c, palette: "x".repeat(201) } : c), 1),
+    );
+    expect(long?.join("\n")).toMatch(/free\.concept\.palette/);
+    const missing = await messages(
+      make((i, c) => (i === 0 ? { ...c, palette: undefined } : c), 1),
+    );
+    expect(missing?.join("\n")).toMatch(/free\.concept\.palette/);
+  });
+  it("describes the concept in the request JSON Schema", async () => {
+    const { AdaptiveBundleSchema } = await import("../../src/core/adaptive");
+    const { z } = await import("zod");
+    expect(JSON.stringify(z.toJSONSchema(AdaptiveBundleSchema))).toContain(
+      "typePairing",
+    );
+  });
+});

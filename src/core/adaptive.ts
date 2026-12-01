@@ -259,8 +259,33 @@ const freeAssetSchema = z
         "Only model-generated assets may be marked illustrative",
       );
   });
+// Optional art-direction concept of a free proposal, written before its content
+// so nine proposals diverge instead of anchoring on one metaphor. A coarse
+// lexical record of the intent, checked for repetition across the bundle; it is
+// not evidence that the rendered designs actually differ.
+const conceptField = z.string().trim().min(1).max(200);
+export const AdaptiveFreeConceptSchema = z
+  .object({
+    name: conceptField,
+    metaphor: conceptField,
+    palette: conceptField,
+    typePairing: conceptField,
+    composition: conceptField,
+    imagery: conceptField,
+    interaction: conceptField,
+  })
+  .strict();
+export const FREE_CONCEPT_AXES = [
+  "palette",
+  "typePairing",
+  "composition",
+  "imagery",
+  "interaction",
+] as const;
+export const FREE_CONCEPT_MIN_DIFFERENT_AXES = 3;
 export const AdaptiveFreeSchema = z
   .object({
+    concept: AdaptiveFreeConceptSchema.optional(),
     document: z
       .string()
       .min(1)
@@ -454,6 +479,50 @@ export const AdaptiveBundleSchema = z
         3
     )
       issue("Expected six focused and three exploratory proposals");
+    const norm = (value: string) =>
+      value.toLocaleLowerCase().replace(/\s+/g, " ").trim();
+    const concepts = bundle.proposals.flatMap((spec, index) =>
+      spec.free?.concept ? [{ index, concept: spec.free.concept }] : [],
+    );
+    if (concepts.length) {
+      // Opt-in is all or nothing among free proposals, so one cannot skip it.
+      bundle.proposals.forEach((spec, index) => {
+        if (spec.free && !spec.free.concept)
+          ctx.addIssue({
+            code: "custom",
+            path: ["proposals", index, "free", "concept"],
+            message: "Every free proposal must declare a concept once any does",
+          });
+      });
+      concepts.forEach(({ index, concept }, at) => {
+        const at2 = (key?: string) => [
+          "proposals",
+          index,
+          "free",
+          "concept",
+          ...(key ? [key] : []),
+        ];
+        for (const earlier of concepts.slice(0, at)) {
+          const ref = `proposals.${earlier.index}`;
+          for (const key of ["name", "metaphor"] as const)
+            if (norm(concept[key]) === norm(earlier.concept[key]))
+              ctx.addIssue({
+                code: "custom",
+                path: at2(key),
+                message: `Same ${key} as ${ref}; each concept needs its own`,
+              });
+          const differ = FREE_CONCEPT_AXES.filter(
+            (key) => norm(concept[key]) !== norm(earlier.concept[key]),
+          ).length;
+          if (differ < FREE_CONCEPT_MIN_DIFFERENT_AXES)
+            ctx.addIssue({
+              code: "custom",
+              path: at2(),
+              message: `Too similar to ${ref} (${differ} of ${FREE_CONCEPT_AXES.length} axes differ; at least ${FREE_CONCEPT_MIN_DIFFERENT_AXES} required)`,
+            });
+        }
+      });
+    }
     for (const spec of bundle.proposals)
       for (const section of spec.sections) {
         if (section.kind === "metrics")
