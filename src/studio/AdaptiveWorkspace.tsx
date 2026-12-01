@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AdaptiveBundle } from "../core/adaptive";
 import { createConversationRequest } from "../core/adaptive-workflow";
 import { AdaptivePreview } from "./AdaptivePreview";
+import { FreeVersionNote } from "./FreePreview";
 import {
   generatedBundlePath,
   importAdaptiveBundle,
@@ -318,6 +319,7 @@ export function AdaptiveWorkspace() {
                     Review view
                   </button>
                 </div>
+                {proposal.free && <FreeVersionNote />}
                 <AdaptivePreview
                   brief={bundle.brief}
                   spec={proposal}

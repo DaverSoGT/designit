@@ -438,3 +438,31 @@ test("invalid slug does not fetch an artifact and legacy route remains", async (
     page.getByRole("heading", { name: "Invalid preview" }),
   ).toBeVisible();
 });
+
+test("manual workspace keeps the structured preview and notes a free version", async ({
+  page,
+}) => {
+  const data = structuredClone(workshop);
+  (data.proposals[0] as Record<string, unknown>).free = {
+    document: "<!doctype html><html><body><h1>Free only</h1></body></html>",
+    assets: [],
+  };
+  await page.goto("/?workspace=adaptive");
+  await page.getByLabel("Bundle JSON").fill(JSON.stringify(data));
+  await page.getByRole("button", { name: "Import pasted bundle" }).click();
+  await expect(page.getByText("Bundle accepted:")).toBeVisible();
+  const note = page.getByText(
+    "This proposal also has a free version, visible only in the agent visual session.",
+  );
+  const cards = page.locator(".aw-cards button");
+  await expect(cards.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await expect(note).toHaveCount(1);
+  await expect(page.locator(".adaptive-preview")).toHaveCount(1);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await page.getByRole("button", { name: "Review view" }).click();
+  await expect(note).toHaveCount(1);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await cards.nth(1).click();
+  await expect(note).toHaveCount(0);
+  await expect(page.locator(".adaptive-preview")).toHaveCount(1);
+});

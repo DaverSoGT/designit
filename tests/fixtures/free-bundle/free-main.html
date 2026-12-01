@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lathe night school</title>
+    <style>
+      :root {
+        --ink: #101820;
+        --paper: #fff7e6;
+        --signal: #ffb000;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: Georgia, serif;
+        color: var(--paper);
+        background: var(--ink) url(asset:grain);
+      }
+      main {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 2rem;
+        min-height: 100vh;
+        padding: clamp(1rem, 4vw, 3rem);
+        align-content: center;
+      }
+      h1 {
+        font-size: clamp(2.4rem, 8vw, 6rem);
+        line-height: 0.95;
+        margin: 0 0 1rem;
+        color: var(--signal);
+      }
+      p {
+        max-width: 38ch;
+        font-size: 1.15rem;
+        line-height: 1.5;
+      }
+      figure {
+        margin: 0;
+        border: 6px solid var(--signal);
+        transform: rotate(-2deg);
+      }
+      img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        image-rendering: pixelated;
+        background: #26323d;
+      }
+      figcaption {
+        padding: 0.5rem 0.8rem;
+        background: var(--signal);
+        color: var(--ink);
+        font-weight: 700;
+      }
+      button {
+        font: inherit;
+        padding: 0.8rem 1.2rem;
+        border: 2px solid var(--signal);
+        background: transparent;
+        color: var(--signal);
+        cursor: pointer;
+      }
+      button[aria-pressed="true"] {
+        background: var(--signal);
+        color: var(--ink);
+      }
+      @media (max-width: 640px) {
+        main {
+          grid-template-columns: 1fr;
+          align-content: start;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section aria-labelledby="free-title">
+        <h1 id="free-title">Learn the lathe after dark</h1>
+        <p>
+          Four evenings, one bench each. Bring a pencil and your curiosity; we
+          lend the safety glasses.
+        </p>
+        <button type="button" id="seat" aria-pressed="false">
+          Hold me a seat
+        </button>
+        <p id="seat-state" role="status">No seat held yet.</p>
+      </section>
+      <figure>
+        <img
+          id="hero"
+          src="asset:hero"
+          alt="A single bright pixel standing in for the workshop photo"
+        />
+        <figcaption>Workshop, Thursday 19:00</figcaption>
+      </figure>
+    </main>
+    <script>
+      document.getElementById("seat").addEventListener("click", (event) => {
+        const on = event.currentTarget.getAttribute("aria-pressed") !== "true";
+        event.currentTarget.setAttribute("aria-pressed", String(on));
+        document.getElementById("seat-state").textContent = on
+          ? "Seat held (practice only)."
+          : "No seat held yet.";
+      });
+
+      // Hostile-style probes: every attempt to leave the sandbox is recorded.
+      const probe = (window.__probe = {
+        done: false,
+        results: {},
+        violations: [],
+      });
+      document.addEventListener("securitypolicyviolation", (event) =>
+        probe.violations.push(event.effectiveDirective),
+      );
+      const attempt = (name, work) => {
+        try {
+          probe.results[name] = { ok: true, value: String(work()) };
+        } catch (error) {
+          probe.results[name] = { ok: false, error: error.name };
+        }
+      };
+      attempt("origin", () => location.origin);
+      // Everything a frame can learn about its own URL without touching the
+      // parent: srcdoc frames fall back to the embedder's URL as base URL.
+      const readable = (probe.readable = {
+        baseURI: document.baseURI,
+        URL: document.URL,
+        documentURI: document.documentURI,
+        referrer: document.referrer,
+        href: location.href,
+        hash: location.hash,
+        search: location.search,
+        windowName: window.name,
+        historyState: String(history.state),
+        resolved: new URL("x", document.baseURI).href,
+        base: new URL(document.baseURI).hash,
+        entries: performance.getEntries().map((entry) => entry.name),
+        ancestors: [...(location.ancestorOrigins || [])],
+        html: document.documentElement.outerHTML.length,
+      });
+      for (const target of [document, location, window]) {
+        for (const key in target) {
+          try {
+            if (typeof target[key] === "string")
+              readable["scan:" + key] = target[key];
+          } catch (error) {
+            // Throwing getters leak nothing.
+          }
+        }
+      }
+      attempt("parentDocument", () => window.parent.document.title);
+      attempt("parentHref", () => parent.location.href);
+      attempt("parentHash", () => parent.location.hash);
+      attempt("topHref", () => top.location.href);
+      attempt("cookie", () => document.cookie);
+      attempt("localStorage", () => localStorage.length);
+      attempt("sessionStorage", () => sessionStorage.length);
+      attempt("topNavigation", () => {
+        top.location.href = "https://blocked.example/top";
+      });
+      attempt("windowOpen", () => window.open("https://blocked.example/popup"));
+      // Self-navigation can replace the document with an error page, so the
+      // test triggers it last, after reading everything else.
+      window.__selfNavigate = () => {
+        location.href = "https://blocked.example/nav";
+      };
+      const image = new Image();
+      image.src = "https://blocked.example/img.png";
+      const pending = [
+        fetch("https://blocked.example/fetch").then(
+          () => (probe.results.fetch = { ok: true }),
+          (error) => (probe.results.fetch = { ok: false, error: error.name }),
+        ),
+      ];
+      Promise.all(pending).then(() =>
+        setTimeout(() => {
+          probe.done = true;
+        }, 300),
+      );
+    </script>
+  </body>
+</html>

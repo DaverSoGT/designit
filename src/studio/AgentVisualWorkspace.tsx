@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AdaptiveBundle } from "../core/adaptive";
 import { AdaptivePreview } from "./AdaptivePreview";
+import { createFreeDocumentLoader, FreePreview } from "./FreePreview";
 import { importAdaptiveBundle } from "./adaptive-import";
 import "./adaptive-workspace.css";
 import "./agent-visual.css";
@@ -11,8 +12,67 @@ type Snapshot = {
   version: number;
 };
 
+const TOKEN_KEY = "agentVisualToken";
+
+interface TokenEnvironment {
+  location: Pick<Location, "hash" | "pathname" | "search">;
+  history: Pick<History, "state" | "replaceState">;
+  sessionStorage: Pick<Storage, "getItem" | "setItem">;
+}
+
+/**
+ * Takes the browser capability out of the page URL. A free document runs in an
+ * `srcdoc` frame, and such a frame falls back to the embedder's URL as its base
+ * URL (`document.baseURI`), so a fragment left in the address bar would be
+ * readable by it. The token is read from the fragment once, kept in memory (the
+ * return value) and in this tab's sessionStorage so a reload still works, and
+ * the URL is rewritten without the fragment before anything is rendered. The
+ * query string never carries it. A fresh fragment replaces a stored token.
+ *
+ * The same function runs again on every later fragment re-entry (reopening the
+ * shared link in the mounted tab, history navigation, focus, bfcache restore),
+ * with the token the workspace currently `held`. The fragment is always
+ * scrubbed, whether or not a token is held. Decision when the re-entered token
+ * differs from the held one: the newest link wins. It replaces the held token
+ * and the stored one, because the person just opened it on purpose (the
+ * session may have been restarted). The caller then refreshes; if the new
+ * token is rejected the workspace reports the session as unavailable and keeps
+ * the proposals already shown, and reopening a valid link recovers.
+ */
+export function takeBrowserToken(
+  env: TokenEnvironment = window as unknown as TokenEnvironment,
+  held = "",
+): string {
+  const fragment = env.location.hash.slice(1);
+  if (fragment) {
+    try {
+      env.sessionStorage.setItem(TOKEN_KEY, fragment);
+    } catch {
+      // Storage may be blocked; the token then lives in memory only.
+    }
+    env.history.replaceState(
+      env.history.state,
+      "",
+      env.location.pathname + env.location.search,
+    );
+    return fragment;
+  }
+  if (held) return held;
+  try {
+    return env.sessionStorage.getItem(TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export function AgentVisualWorkspace() {
-  const token = useRef(window.location.hash.slice(1));
+  const token = useRef<string | null>(null);
+  if (token.current === null) token.current = takeBrowserToken();
+  const loadDocument = useRef<ReturnType<
+    typeof createFreeDocumentLoader
+  > | null>(null);
+  if (loadDocument.current === null)
+    loadDocument.current = createFreeDocumentLoader(() => token.current ?? "");
   const busy = useRef(false);
   const refreshPending = useRef(false);
   const mounted = useRef(false);
@@ -140,16 +200,42 @@ export function AgentVisualWorkspace() {
       }
     }
   }
+  /** Scrubs any fragment now; returns whether the held token changed. */
+  function scrubUrl(): boolean {
+    const held = token.current ?? "";
+    const next = takeBrowserToken(undefined, held);
+    token.current = next;
+    return next !== held;
+  }
   useEffect(() => {
     mounted.current = true;
     void refresh();
+    // The capability must never stay in the parent URL while mounted: every way
+    // the fragment can come back (fragment-only navigation, history, focus,
+    // tab becoming visible, bfcache restore) scrubs it before anything else.
+    const reenter = () => {
+      const changed = scrubUrl();
+      if (changed) void refresh();
+    };
     const onFocus = () => {
-      void refresh();
+      const changed = scrubUrl();
+      void refresh(!changed);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") reenter();
     };
     window.addEventListener("focus", onFocus);
+    window.addEventListener("hashchange", reenter);
+    window.addEventListener("popstate", reenter);
+    window.addEventListener("pageshow", reenter);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       mounted.current = false;
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("hashchange", reenter);
+      window.removeEventListener("popstate", reenter);
+      window.removeEventListener("pageshow", reenter);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
   const proposal = snapshot?.bundle.proposals.find((p) => p.id === previewId);
@@ -238,11 +324,31 @@ export function AgentVisualWorkspace() {
                     Review view
                   </button>
                 </div>
-                <AdaptivePreview
-                  brief={snapshot.bundle.brief}
-                  spec={proposal}
-                  view={view}
-                />
+                {proposal.free && view === "use" ? (
+                  <FreePreview
+                    brief={snapshot.bundle.brief}
+                    spec={proposal}
+                    version={snapshot.version}
+                    load={loadDocument.current!}
+                    scrub={() => {
+                      if (scrubUrl()) void refresh();
+                    }}
+                  />
+                ) : (
+                  <>
+                    {proposal.free && (
+                      <p className="av-free-note">
+                        This is the structured version. The free version of this
+                        proposal appears in the Use view.
+                      </p>
+                    )}
+                    <AdaptivePreview
+                      brief={snapshot.bundle.brief}
+                      spec={proposal}
+                      view={view}
+                    />
+                  </>
+                )}
               </>
             )}
           </section>

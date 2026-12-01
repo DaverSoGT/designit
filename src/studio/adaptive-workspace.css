@@ -129,3 +129,9 @@
 .adaptive-workspace > main > section > .aw-cards > button > small {
   line-height: 1.4;
 }
+
+.adaptive-workspace .av-free-note {
+  font-size: 0.85rem;
+  margin: 0 0 0.5rem;
+  color: #33463f;
+}

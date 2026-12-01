@@ -17,3 +17,32 @@
   border-left: 4px solid currentColor;
   padding-left: 1rem;
 }
+
+.agent-visual .av-free-caption {
+  font-size: 0.85rem;
+  margin: 0 0 0.5rem;
+  color: #33463f;
+}
+
+.agent-visual .av-free-frame {
+  display: block;
+  width: 100%;
+  height: min(80vh, 900px);
+  border: 1px solid #526760;
+  background: #fff;
+}
+
+.agent-visual .av-free-placeholder {
+  display: grid;
+  place-items: center;
+  height: min(40vh, 400px);
+  margin: 0;
+  border: 1px dashed #526760;
+}
+
+.agent-visual .av-free-error {
+  margin: 0 0 1rem;
+  padding: 0.8rem 1rem;
+  border-left: 4px solid currentColor;
+  font-weight: 700;
+}
