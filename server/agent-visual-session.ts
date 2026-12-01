@@ -16,6 +16,73 @@ import {
 } from "./free-document";
 
 const prefix = "/__agent_visual/";
+/**
+ * Policy for every HTML response of the session. A free document cannot be
+ * stopped by its own CSP from navigating its iframe (`location.href = "https://…"`),
+ * so the embedding page must restrict nested frames: only `about:srcdoc` may
+ * load (docs/agent-visual-session.md). Only `frame-src` is set, so Vite's HMR
+ * client and module scripts are unaffected.
+ */
+export const EMBEDDER_CSP = "frame-src about:";
+
+const POLICY = "content-security-policy";
+const isHtml = (value: unknown) =>
+  String(Array.isArray(value) ? value[value.length - 1] : (value ?? ""))
+    .split(";")[0]!
+    .trim()
+    .toLowerCase() === "text/html";
+const values = (value: unknown): string[] =>
+  value === undefined || value === null
+    ? []
+    : Array.isArray(value)
+      ? value.map(String)
+      : [String(value)];
+
+/**
+ * Adds `frame-src about:` to every response that is `text/html`, judged by the
+ * response itself when its head is written (not by path or `Accept`), however
+ * the head is set: `setHeader` before `end`, or `writeHead` with an object or
+ * raw array. A policy the response already has is kept; browsers enforce both.
+ */
+export function enforceEmbedderPolicy(res: ServerResponse) {
+  const original = res.writeHead.bind(res) as (...args: unknown[]) => unknown;
+  res.writeHead = ((...args: unknown[]) => {
+    const index = args.findIndex(
+      (arg, position) =>
+        position > 0 && arg !== null && typeof arg === "object",
+    );
+    let given = index < 0 ? undefined : args[index];
+    let type: unknown = res.getHeader("content-type");
+    let policies = values(res.getHeader(POLICY));
+    if (Array.isArray(given)) {
+      // Raw form: [name, value, name, value, ...]. Read it, never mutate it.
+      const raw = given as unknown[];
+      const copy: unknown[] = [];
+      for (let at = 0; at < raw.length; at += 2) {
+        const name = String(raw[at]).toLowerCase();
+        if (name === "content-type") type = raw[at + 1];
+        if (name === POLICY) policies = policies.concat(values(raw[at + 1]));
+        else copy.push(raw[at], raw[at + 1]);
+      }
+      given = copy;
+    } else if (given) {
+      const copy: Record<string, unknown> = {};
+      for (const [name, value] of Object.entries(given)) {
+        if (name.toLowerCase() === "content-type") type = value;
+        if (name.toLowerCase() === POLICY)
+          policies = policies.concat(values(value));
+        else copy[name] = value;
+      }
+      given = copy;
+    }
+    if (isHtml(type) && !policies.includes(EMBEDDER_CSP))
+      policies.push(EMBEDDER_CSP);
+    if (policies.length) res.setHeader(POLICY, policies);
+    if (index >= 0) args[index] = given;
+    return original(...args);
+  }) as typeof res.writeHead;
+}
+
 const limit = MAX_BUNDLE_BYTES + 4096;
 
 export async function readBounded(
@@ -106,6 +173,7 @@ export async function startVisualSession(
     closeServer: cleanup,
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
+        enforceEmbedderPolicy(res);
         if (
           req.headers.host !== new URL(origin).host ||
           !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(

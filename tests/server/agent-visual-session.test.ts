@@ -12,7 +12,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { get as httpGet, request as httpRequest } from "node:http";
-import { startVisualSession } from "../../server/agent-visual-session";
+import {
+  EMBEDDER_CSP,
+  enforceEmbedderPolicy,
+  startVisualSession,
+} from "../../server/agent-visual-session";
 import {
   FREE_COMPOSED_MAX_BYTES,
   FREE_DOCUMENT_CSP,
@@ -730,6 +734,144 @@ describe("agent visual session free-mode documents", () => {
       );
       expect((await document()).status).toBe(200);
     });
+  });
+
+  it("restricts nested frames on the session's HTML document only", async () => {
+    const { session, browser, document } = await open({
+      document: "<!doctype html><html><body></body></html>",
+      assets: [],
+    });
+    const get = (path: string, init: RequestInit = {}) =>
+      fetch(session.origin + path, init);
+    expect(EMBEDDER_CSP).toBe("frame-src about:");
+    // Every text/html response carries it, whatever the path, method or Accept.
+    for (const path of ["/", "/index.html", "/deep/link", "/a/b.html?x=1"])
+      for (const method of ["GET", "HEAD"])
+        for (const accept of [undefined, "*/*", "text/html"]) {
+          const response = await get(path, {
+            method,
+            headers: accept ? { Accept: accept } : {},
+          });
+          const label = `${method} ${path} accept=${accept}`;
+          expect(response.status, label).toBe(200);
+          expect(response.headers.get("content-type"), label).toContain(
+            "text/html",
+          );
+          expect(response.headers.get("content-security-policy"), label).toBe(
+            "frame-src about:",
+          );
+        }
+    const policy = async (path: string, accept?: string) =>
+      (
+        await get(path, accept ? { headers: { Accept: accept } } : {})
+      ).headers.get("content-security-policy");
+    // The HTML body itself is still Vite's transformed page (HMR client intact).
+    const page = await (
+      await fetch(session.origin + "/", { headers: { Accept: "text/html" } })
+    ).text();
+    expect(page).toContain("/@vite/client");
+    expect(page).toContain('src="/entry.js"');
+    // Module scripts and the HMR client carry no policy of their own, even when
+    // the request claims to accept HTML.
+    for (const accept of ["*/*", "text/html"]) {
+      expect(await policy("/entry.js", accept)).toBeNull();
+      expect(await policy("/@vite/client", accept)).toBeNull();
+    }
+    const module = await fetch(session.origin + "/entry.js");
+    expect(module.status).toBe(200);
+    expect(await module.text()).toContain("sample-dep");
+    // JSON replies keep their own, stricter policy.
+    const snapshot = await fetch(session.origin + "/__agent_visual/snapshot", {
+      headers: browser,
+    });
+    expect(snapshot.headers.get("content-security-policy")).toBe(
+      "default-src 'none'",
+    );
+    const reply = await document();
+    expect(reply.headers.get("content-security-policy")).toBe(
+      "default-src 'none'",
+    );
+    // A foreign Host is still refused before anything is served.
+    const refused = await new Promise<number | undefined>((resolve) => {
+      const request = httpRequest(
+        session.origin + "/",
+        { headers: { Host: "evil.example", Accept: "text/html" } },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        },
+      );
+      request.end();
+    });
+    expect(refused).toBe(403);
+  });
+
+  it("applies the embedder policy by response content type, however the response is written", async () => {
+    const { createServer } = await import("node:http");
+    const routes: Record<
+      string,
+      (res: import("node:http").ServerResponse) => void
+    > = {
+      "/set-end": (res) => {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.end("<p>x</p>");
+      },
+      "/write-head": (res) => {
+        res.writeHead(200, { "Content-Type": "TEXT/HTML" });
+        res.end("<p>x</p>");
+      },
+      "/write-head-array": (res) => {
+        res.writeHead(200, ["Content-Type", "text/html"]);
+        res.end("<p>x</p>");
+      },
+      "/own-policy": (res) => {
+        res.writeHead(200, {
+          "Content-Type": "text/html",
+          "Content-Security-Policy": "img-src 'self'",
+        });
+        res.end("<p>x</p>");
+      },
+      "/own-policy-set": (res) => {
+        res.setHeader("Content-Security-Policy", "img-src 'self'");
+        res.setHeader("Content-Type", "text/html");
+        res.end("<p>x</p>");
+      },
+      "/js": (res) => {
+        res.setHeader("Content-Type", "text/javascript");
+        res.end("1");
+      },
+      "/json": (res) => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end("{}");
+      },
+      "/none": (res) => {
+        res.statusCode = 204;
+        res.end();
+      },
+    };
+    const server = createServer((req, res) => {
+      enforceEmbedderPolicy(res);
+      routes[req.url ?? ""]!(res);
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    try {
+      const { port } = server.address() as { port: number };
+      const csp = async (path: string) =>
+        (await fetch(`http://127.0.0.1:${port}${path}`)).headers.get(
+          "content-security-policy",
+        );
+      for (const path of ["/set-end", "/write-head", "/write-head-array"])
+        expect(await csp(path), path).toBe("frame-src about:");
+      // A response's own policy is kept; both are enforced (intersection).
+      for (const path of ["/own-policy", "/own-policy-set"])
+        expect(await csp(path), path).toBe("img-src 'self', frame-src about:");
+      for (const path of ["/js", "/json", "/none"])
+        expect(await csp(path), path).toBeNull();
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it("reads assets lazily and picks up replacements", async () => {
