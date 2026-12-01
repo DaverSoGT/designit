@@ -64,6 +64,24 @@ describe("conversation request", () => {
     expect(guidance).toContain("illustrative: true");
     expect(JSON.stringify(request.bundleSchema)).toContain("generated-code");
   });
+  it("asks the prototype's main goal before diverging and before choosing image sources", () => {
+    const request = createConversationRequest(context).request!;
+    const guidance = request.guidance.instructions.join("\n");
+    const ask = guidance.indexOf("Ask the main goal first");
+    expect(ask).toBeGreaterThanOrEqual(0);
+    expect(ask).toBeLessThan(guidance.indexOf("Diverge first"));
+    expect(ask).toBeLessThan(
+      guidance.indexOf("Image sources for free proposals"),
+    );
+    expect(guidance).toContain("main goal of the prototype");
+    expect(guidance).toContain("exploring visual direction");
+    expect(guidance).toContain("validating content and use");
+    expect(guidance).toContain("real customers");
+    expect(guidance).toContain("placeholders");
+    // The existing safeguards stay in force.
+    expect(guidance).toContain("explicit confirmation");
+    expect(guidance).toContain('visible "Illustrative" label');
+  });
   it("tells the agent to diverge first, which images to use and how to write assets", () => {
     const request = createConversationRequest(context).request!;
     const guidance = request.guidance.instructions.join("\n");
