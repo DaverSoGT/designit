@@ -657,3 +657,44 @@ test("the document is refetched when the version changes", async ({ page }) => {
   ).toHaveText("Revised free version");
   expect(fetches).toBe(3);
 });
+
+test("Refresh proposals retries a failed document load and leaves a healthy frame alone", async ({
+  page,
+}) => {
+  let failures = 1;
+  let fetches = 0;
+  await page.route(`**/__agent_visual/document?id=${FREE.id}`, (route) => {
+    fetches++;
+    if (failures-- > 0)
+      return route.fulfill({ status: 500, body: "transient" });
+    return route.continue();
+  });
+  await open(page);
+  await expect(page.locator(".av-free-error")).toContainText(
+    "Refresh the proposals to try again",
+  );
+  await expect(page.locator(".adaptive-preview")).toHaveCount(1);
+  await expect(iframe(page)).toHaveCount(0);
+  // Same proposal, same view, same session version: only a refresh.
+  await page.getByRole("button", { name: "Refresh proposals" }).click();
+  await expect(iframe(page)).toHaveCount(1);
+  await expect(
+    page.frameLocator("iframe.av-free-frame").getByRole("heading"),
+  ).toBeVisible();
+  await expect(page.locator(".av-free-error")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: `Previewing: ${FREE.name}` }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use view" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(fetches).toBe(2);
+  // A healthy frame is not reloaded by another refresh.
+  const frame = await iframe(page).elementHandle();
+  await frame!.evaluate((element) => element.setAttribute("data-kept", "1"));
+  await page.getByRole("button", { name: "Refresh proposals" }).click();
+  await expect(page.getByText("Proposals refreshed.")).toBeVisible();
+  await expect(iframe(page)).toHaveAttribute("data-kept", "1");
+  expect(fetches).toBe(2);
+});

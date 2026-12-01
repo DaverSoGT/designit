@@ -146,6 +146,7 @@ export function FreePreview({
   brief,
   spec,
   version,
+  retry = 0,
   load,
   scrub,
   location,
@@ -153,6 +154,8 @@ export function FreePreview({
   brief: AdaptiveBrief;
   spec: AdaptiveSpec;
   version: number;
+  /** Bumped by each workspace refresh; retries a failed load only. */
+  retry?: number;
   load: FreeDocumentLoader;
   /** Takes the capability out of the URL; called when a frame was held back. */
   scrub?: () => void;
@@ -165,6 +168,13 @@ export function FreePreview({
   });
   const loader = useRef(load);
   loader.current = load;
+  const latest = useRef(result);
+  latest.current = result;
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    const { id, state } = latest.current;
+    if (id === spec.id && state.status === "error") setReload((n) => n + 1);
+  }, [retry]);
   useEffect(() => {
     const controller = new AbortController();
     void (async () => {
@@ -181,7 +191,7 @@ export function FreePreview({
       if (!controller.signal.aborted) setResult({ id: spec.id, state });
     })();
     return () => controller.abort();
-  }, [spec.id, version]);
+  }, [spec.id, version, reload]);
   // A result for another proposal is never shown for this one.
   const state: FreeState =
     result.id === spec.id ? result.state : { status: "loading" };

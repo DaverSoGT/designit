@@ -81,6 +81,7 @@ export function AgentVisualWorkspace() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [view, setView] = useState<"use" | "review">("use");
   const [loading, setLoading] = useState(false);
+  const [accepted, setAccepted] = useState(0);
   const [message, setMessage] = useState("Loading proposals…");
 
   async function readSnapshot() {
@@ -113,6 +114,7 @@ export function AgentVisualWorkspace() {
   }
   function accept(next: Snapshot) {
     setSnapshot(next);
+    setAccepted((count) => count + 1);
     setCurrent(true);
     setPreviewId((current) =>
       current && next.bundle.proposals.some((p) => p.id === current)
@@ -329,6 +331,7 @@ export function AgentVisualWorkspace() {
                     brief={snapshot.bundle.brief}
                     spec={proposal}
                     version={snapshot.version}
+                    retry={accepted}
                     load={loadDocument.current!}
                     scrub={() => {
                       if (scrubUrl()) void refresh();
