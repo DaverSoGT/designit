@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Workshop / availability index</title>
+    <style>
+      :root {
+        --bg: #f4f0e6;
+        --ink: #172b27;
+        --accent: #9c390f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      a,
+      button {
+        color: inherit;
+      }
+      a:focus-visible,
+      button:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 4px;
+      }
+      .shell {
+        max-width: 1380px;
+        margin: auto;
+        padding: 24px 48px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        border-bottom: 2px solid;
+        padding-bottom: 16px;
+      }
+      .brand {
+        font-weight: 800;
+        letter-spacing: 0.04em;
+      }
+      header span,
+      .eyebrow {
+        font:
+          700 12px/1.4 ui-monospace,
+          monospace;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      main {
+        padding-top: 40px;
+      }
+      .intro {
+        display: flex;
+        justify-content: space-between;
+        gap: 30px;
+        align-items: end;
+        margin-bottom: 36px;
+      }
+      .intro h1 {
+        font-size: clamp(42px, 6vw, 88px);
+        letter-spacing: -0.06em;
+        line-height: 1;
+        margin: 8px 0;
+      }
+      .intro p {
+        max-width: 340px;
+        margin: 0;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+      }
+      .availability {
+        grid-column: span 2;
+        border-top: 6px solid var(--ink);
+      }
+      .availability h2,
+      .context h2 {
+        font-size: 15px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 16px;
+        align-items: center;
+        border-top: 1px solid;
+        padding: 19px 0;
+      }
+      .row h3 {
+        font-size: 24px;
+        line-height: 1.2;
+        margin: 0;
+      }
+      .row p {
+        margin: 5px 0 0;
+      }
+      .state {
+        font-weight: 700;
+        text-align: right;
+      }
+      .state small {
+        display: block;
+        font-weight: 400;
+      }
+      .context {
+        margin-top: 60px;
+        padding: 24px;
+        background: var(--ink);
+        color: var(--bg);
+        align-self: start;
+      }
+      .context p {
+        margin: 0 0 22px;
+      }
+      .context a {
+        display: inline-block;
+        padding: 12px 16px;
+        background: var(--bg);
+        color: var(--ink);
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .note {
+        border-top: 1px solid;
+        margin-top: 42px;
+        padding-top: 16px;
+        font-size: 14px;
+      }
+      @media (max-width: 760px) {
+        .shell {
+          padding: 20px;
+        }
+        header {
+          flex-wrap: wrap;
+        }
+        .intro {
+          display: block;
+        }
+        .intro p {
+          margin-top: 20px;
+        }
+        .grid {
+          display: block;
+        }
+        .context {
+          margin-top: 24px;
+        }
+        .row h3 {
+          font-size: 20px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <div class="brand">COMMON / WORKSHOP</div>
+        <span>Illustrative prototype · no live data</span>
+      </header>
+      <main>
+        <div class="intro">
+          <div>
+            <div class="eyebrow">Tool library / today</div>
+            <h1>Find your<br />next tool.</h1>
+          </div>
+          <p>
+            A task-first index for checking example availability before planning
+            a reservation.
+          </p>
+        </div>
+        <div class="grid">
+          <section class="availability" id="availability">
+            <h2>Example availability</h2>
+            <div class="row">
+              <div>
+                <h3>Bench drill</h3>
+                <p>Drilling station · shared floor</p>
+              </div>
+              <div class="state">Available<small>Example status</small></div>
+            </div>
+            <div class="row">
+              <div>
+                <h3>Band saw</h3>
+                <p>Woodworking · shared floor</p>
+              </div>
+              <div class="state">In use<small>Example status</small></div>
+            </div>
+            <div class="row">
+              <div>
+                <h3>Orbital sander</h3>
+                <p>Finishing · tool cabinet</p>
+              </div>
+              <div class="state">Available<small>Example status</small></div>
+            </div>
+          </section>
+          <section class="context">
+            <h2>Plan, then reserve</h2>
+            <p>
+              Availability shown here is illustrative. A reservation is not
+              created in this prototype.
+            </p>
+            <a href="03-reservation-split.html"
+              >Explore reservation concept →</a
+            >
+          </section>
+        </div>
+        <p class="note">
+          Design reference / exploratory 01 — grid prioritizes comparison; the
+          supporting narrative sits apart from the working list.
+        </p>
+      </main>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,137 @@
+.adaptive-workspace {
+  --aw-ink: #182d29;
+  --aw-paper: #f5f1e8;
+  background: var(--aw-paper);
+  color: var(--aw-ink);
+  min-height: 100vh;
+  font-family: system-ui, sans-serif;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+.adaptive-workspace > header,
+.adaptive-workspace > main {
+  max-width: 90rem;
+  margin: auto;
+}
+.adaptive-workspace > header {
+  padding: 1rem 0 2rem;
+}
+.adaptive-workspace > header > p {
+  max-width: 65ch;
+}
+.adaptive-workspace > header > h1 {
+  font-size: clamp(2.2rem, 6vw, 5rem);
+  line-height: 1;
+  margin: 1rem 0;
+}
+.adaptive-workspace > main > section > h2 {
+  font-size: 1.6rem;
+  margin: 0 0 1rem;
+}
+.adaptive-workspace > main > section {
+  margin: 0 0 1.5rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: #fff;
+  border: 1px solid #b4c2bc;
+}
+.adaptive-workspace > main > section > label {
+  display: block;
+  font-weight: 700;
+  margin: 0.8rem 0 0.4rem;
+}
+.adaptive-workspace > main > section > textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  resize: vertical;
+  padding: 0.8rem;
+  border: 1px solid #526760;
+  background: #fff;
+  color: #182d29;
+  font:
+    0.875rem/1.5 ui-monospace,
+    monospace;
+}
+.adaptive-workspace > main > section > .aw-actions > button,
+.adaptive-workspace > main > section > .aw-actions > .aw-file,
+.adaptive-workspace > main > section > .aw-cards > button {
+  font: inherit;
+  cursor: pointer;
+  padding: 0.7rem 1rem;
+  border: 1px solid #182d29;
+  background: #182d29;
+  color: white;
+  border-radius: 0.2rem;
+}
+.adaptive-workspace > main > section > .aw-actions > button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.adaptive-workspace > header :focus-visible,
+.adaptive-workspace > main > section > :focus-visible,
+.adaptive-workspace > main > section > p :focus-visible,
+.adaptive-workspace > main > section > .aw-actions :focus-visible,
+.adaptive-workspace > main > section > .aw-cards :focus-visible,
+.adaptive-workspace > main > section > details > summary:focus-visible {
+  outline: 3px solid #b44c1a;
+  outline-offset: 3px;
+}
+.adaptive-workspace > header a,
+.adaptive-workspace > main > section > p a {
+  color: #004f45;
+  text-decoration: underline;
+}
+.adaptive-workspace > main > section > .aw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 1rem 0;
+}
+.adaptive-workspace > main > section > .aw-actions > .aw-file {
+  min-width: 0;
+  max-width: 100%;
+}
+.adaptive-workspace > main > section > .aw-actions > .aw-file input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 0.4rem;
+}
+.adaptive-workspace > main > section > .aw-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+}
+.adaptive-workspace > main > section > .aw-cards > button {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 0.5rem;
+  color: #182d29;
+  background: #f4f6f2;
+  min-width: 0;
+}
+.adaptive-workspace > main > section > .aw-cards > button[aria-pressed="true"] {
+  outline: 3px solid #a23d12;
+  outline-offset: -3px;
+  background: #fff2df;
+}
+.adaptive-workspace > main > section > .aw-cards > button > span {
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+}
+.adaptive-workspace > main > section > .aw-cards > button > strong {
+  font-size: 1.15rem;
+}
+.adaptive-workspace > main > section > .aw-cards > button > small {
+  line-height: 1.4;
+}
+
+.adaptive-workspace .av-free-note {
+  font-size: 0.85rem;
+  margin: 0 0 0.5rem;
+  color: #33463f;
+}

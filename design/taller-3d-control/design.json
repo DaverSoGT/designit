@@ -1,0 +1,27 @@
+{
+  "title": "Taller Eje y Señal",
+  "brief": "Portada ilustrativa de un taller mecánico que combina reparación, medición geométrica mediante escaneo 3D y diagnóstico electrónico.",
+  "artboards": [
+    {
+      "file": "01-medir.html",
+      "title": "Perfil de pieza",
+      "tradeoff": "El dibujo ayuda a distinguir los perfiles, pero no representa una pieza medida.",
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "file": "02-sintoma.html",
+      "title": "Guía de indicios",
+      "tradeoff": "Las tres entradas facilitan el barrido; hay que leer la explicación para interpretar cada una.",
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "file": "03-decision.html",
+      "title": "Hoja de criterio",
+      "tradeoff": "La hoja separa las dos salidas de la revisión; no es una orden de reparación.",
+      "width": 1280,
+      "height": 900
+    }
+  ]
+}

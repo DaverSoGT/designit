@@ -1,0 +1,14 @@
+{
+  "id": "taller-mecanico-3d",
+  "projectName": "Taller Eje y Señal",
+  "description": "Portada ilustrativa de un taller mecánico que combina reparación, medición geométrica mediante escaneo 3D y diagnóstico electrónico.",
+  "clientRequests": ["Crear una portada más compleja para un taller con reparaciones, escaneos 3D y tecnología actual."],
+  "projectNeeds": ["Explicar aplicaciones concretas y distinguir geometría de señales electrónicas.", "Ofrecer un siguiente paso local para preparar la consulta, sin simular un envío."],
+  "audience": ["Personas propietarias de vehículos que buscan orientación para una reparación"],
+  "tasks": ["Reconocer el tipo de problema", "Entender qué puede aportar cada evaluación", "Preparar información para una consulta"],
+  "entities": ["Vehículo", "Síntoma", "Geometría", "Diagnóstico electrónico", "Reparación", "Consulta"],
+  "views": ["Portada adaptable con secciones y navegación local"],
+  "constraints": ["Contenido ilustrativo en español; sin precios, garantías, credenciales, resultados, cifras de rendimiento, afirmaciones de hardware ni datos de contacto.", "Sin fotografías ficticias, backend ni promesa de envío."],
+  "successGoals": ["La persona identifica qué se repara, distingue la medición 3D de la lectura electrónica y sabe cómo preparar su consulta."],
+  "providedContent": []
+}

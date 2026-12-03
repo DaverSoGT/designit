@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Workshop / reservation preview</title>
+    <style>
+      :root {
+        --bg: #f3f1e9;
+        --ink: #142b28;
+        --accent: #a03f1d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      a,
+      button,
+      input {
+        font: inherit;
+      }
+      a:focus-visible,
+      button:focus-visible,
+      input:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 4px;
+      }
+      .page {
+        max-width: 1440px;
+        margin: auto;
+        padding: 24px 48px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        border-bottom: 2px solid;
+        padding-bottom: 16px;
+        font-size: 13px;
+        font-weight: 750;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      main {
+        padding-top: 34px;
+      }
+      .eyebrow {
+        font:
+          700 12px/1.4 ui-monospace,
+          monospace;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      h1 {
+        font-size: clamp(42px, 5vw, 72px);
+        line-height: 1.02;
+        letter-spacing: -0.05em;
+        margin: 12px 0 28px;
+      }
+      .split {
+        display: grid;
+        grid-template-columns: 1.35fr 1fr;
+        gap: 0;
+      }
+      .form-panel {
+        background: var(--ink);
+        color: var(--bg);
+        padding: 42px;
+      }
+      .form-panel h2,
+      .details h2 {
+        font-size: 25px;
+        margin: 0 0 14px;
+      }
+      .form-panel p {
+        max-width: 480px;
+      }
+      .fields {
+        display: grid;
+        gap: 18px;
+        margin-top: 30px;
+      }
+      label {
+        display: block;
+        font-weight: 700;
+        margin-bottom: 6px;
+      }
+      input {
+        width: 100%;
+        padding: 12px;
+        background: var(--bg);
+        color: var(--ink);
+        border: 2px solid var(--bg);
+      }
+      button {
+        background: var(--bg);
+        color: var(--ink);
+        border: 2px solid var(--bg);
+        padding: 12px 20px;
+        font-weight: 750;
+        cursor: pointer;
+        justify-self: start;
+      }
+      #feedback {
+        min-height: 1.5em;
+      }
+      .details {
+        padding: 42px;
+        border: 2px solid var(--ink);
+      }
+      dl {
+        margin: 28px 0;
+      }
+      dl div {
+        border-top: 1px solid;
+        padding: 15px 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 15px;
+      }
+      dt {
+        font-weight: 700;
+      }
+      dd {
+        margin: 0;
+      }
+      .details a {
+        color: var(--ink);
+        font-weight: 700;
+      }
+      .foot {
+        font-size: 14px;
+        margin: 28px 0;
+      }
+      @media (max-width: 760px) {
+        .page {
+          padding: 20px;
+        }
+        header {
+          flex-wrap: wrap;
+        }
+        .split {
+          display: block;
+        }
+        .form-panel,
+        .details {
+          padding: 25px;
+        }
+        .details {
+          border-top: 0;
+        }
+        dl div {
+          grid-template-columns: 1fr;
+          gap: 4px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <span>Common / workshop</span
+        ><span>Illustrative prototype · no booking service</span>
+      </header>
+      <main>
+        <div class="eyebrow">Tool library / reservation preview</div>
+        <h1>Plan a tool session.</h1>
+        <div class="split">
+          <section class="form-panel">
+            <h2>Try a reservation preview</h2>
+            <p>
+              Enter example details to preview the request locally. Nothing is
+              sent or reserved.
+            </p>
+            <form id="preview">
+              <div class="fields">
+                <div>
+                  <label for="tool">Tool name</label
+                  ><input id="tool" type="text" required value="Bench drill" />
+                </div>
+                <div>
+                  <label for="time">Preferred time</label
+                  ><input
+                    id="time"
+                    type="text"
+                    required
+                    placeholder="e.g. Tuesday afternoon"
+                  />
+                </div>
+                <button type="submit">Preview request</button>
+              </div>
+            </form>
+            <p id="feedback" role="status">No preview yet.</p>
+          </section>
+          <section class="details">
+            <div class="eyebrow">Example context</div>
+            <h2>Before you plan</h2>
+            <p>
+              Check the tool and the time with the workshop before making an
+              actual reservation.
+            </p>
+            <dl>
+              <div>
+                <dt>Tool</dt>
+                <dd>Bench drill</dd>
+              </div>
+              <div>
+                <dt>Example status</dt>
+                <dd>Available</dd>
+              </div>
+              <div>
+                <dt>Location</dt>
+                <dd>Shared floor</dd>
+              </div>
+            </dl>
+            <a href="01-workshop-index.html"
+              >← Return to availability concept</a
+            >
+          </section>
+        </div>
+        <p class="foot">
+          Design reference / exploratory 03 — a leading form and contrasting
+          context share the screen; on narrow screens, the form remains first.
+          All records are illustrative.
+        </p>
+      </main>
+    </div>
+    <script>
+      document.querySelector("#preview").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const tool = document.querySelector("#tool").value.trim(),
+          time = document.querySelector("#time").value.trim();
+        document.querySelector("#feedback").textContent =
+          tool && time
+            ? `Local preview: ${tool} · ${time}. Nothing was reserved or sent.`
+            : "Enter a tool and preferred time to preview.";
+      });
+    </script>
+  </body>
+</html>

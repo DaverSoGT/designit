@@ -1,0 +1,14 @@
+{
+  "brief": "taller-mecanico-3d",
+  "pares": [
+    { "posicion": 1, "nombre": "Perfil de pieza", "id": "perfil-de-pieza", "archivo": "design/taller-3d-control/01-medir.html", "tarea": "Entender cómo se mide una pieza", "accion": "Seguir la medición", "destino": "medicion" },
+    { "posicion": 2, "nombre": "Guía de indicios", "id": "guia-de-indicios", "archivo": "design/taller-3d-control/02-sintoma.html", "tarea": "Orientarse a partir de un síntoma", "accion": "Buscar mi síntoma", "destino": "indicios" },
+    { "posicion": 3, "nombre": "Hoja de criterio", "id": "hoja-de-criterio", "archivo": "design/taller-3d-control/03-decision.html", "tarea": "Entender cómo se decide qué reparar", "accion": "Seguir la decisión", "destino": "pregunta" }
+  ],
+  "soloCompatibilidad": {
+    "origen": "design/generated/taller-mecanico-3d-r2/bundle.json",
+    "funcion": "Completar el contrato de seis propuestas enfocadas y tres exploratorias. Se conservan sin cambios y no forman parte de la comparación.",
+    "focused": ["lectura-del-testigo", "banco-de-oficios", "diccionario-de-mostrador"],
+    "exploratory": ["anverso-y-reverso", "linea-del-tiempo", "taller-de-edicion"]
+  }
+}

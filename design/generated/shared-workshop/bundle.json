@@ -1,0 +1,594 @@
+{
+  "schemaVersion": "2.0",
+  "brief": {
+    "schemaVersion": "2.0",
+    "context": {
+      "id": "shared-workshop",
+      "projectName": "Shared workshop",
+      "description": "Fictional member workspace for exploring tool availability and preparing reservation requests.",
+      "clientRequests": ["Show available tools and reservation details"],
+      "projectNeeds": ["Help members understand access before requesting time"],
+      "audience": ["Workshop members"],
+      "tasks": [
+        "Compare tools",
+        "Review access requirements",
+        "Prepare a reservation request"
+      ],
+      "entities": ["Tool", "Time slot", "Reservation request"],
+      "views": ["Availability overview", "Tool details", "Request form"],
+      "constraints": [
+        "Keyboard-accessible local prototype",
+        "No live availability or booking backend"
+      ],
+      "successGoals": [
+        "Members can understand what information a request needs"
+      ],
+      "providedContent": [
+        {
+          "text": "The sample tools and availability are illustrative, not live data.",
+          "provenance": "illustrative"
+        }
+      ]
+    }
+  },
+  "proposals": [
+    {
+      "schemaVersion": "2.0",
+      "id": "availability-first",
+      "briefId": "shared-workshop",
+      "track": "focused",
+      "name": "Availability first",
+      "rationale": "Place the illustrative tool list before request preparation.",
+      "tradeoff": "Details require a second scan.",
+      "sections": [
+        {
+          "id": "tools",
+          "kind": "collection",
+          "title": "Example availability",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            { "title": "Wood lathe", "summary": "Illustrative: morning slot" },
+            {
+              "title": "Drill press",
+              "summary": "Illustrative: afternoon slot"
+            }
+          ]
+        },
+        {
+          "id": "request",
+          "kind": "form",
+          "title": "Prepare a request",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            { "id": "tool", "label": "Tool", "type": "text", "required": true },
+            {
+              "id": "time",
+              "label": "Preferred time",
+              "type": "text",
+              "required": true
+            }
+          ]
+        }
+      ],
+      "order": ["tools", "request"],
+      "primaryFocus": "tools",
+      "composition": {
+        "layout": "stack",
+        "columns": 1,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "system",
+        "tokens": {
+          "background": "#f5f1e8",
+          "text": "#182d29",
+          "accent": "#8a310d"
+        }
+      },
+      "responsive": { "breakpoint": 700, "narrowOrder": ["tools", "request"] },
+      "decisions": [
+        {
+          "sectionId": "tools",
+          "ruleId": "task-priority",
+          "rationale": "Start with the tools members came to compare."
+        },
+        {
+          "sectionId": "request",
+          "ruleId": "truthful-content",
+          "rationale": "The form is a local preview, not a reservation."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "request-sidecar",
+      "briefId": "shared-workshop",
+      "track": "focused",
+      "name": "Request sidecar",
+      "rationale": "Keep request preparation beside the tool context.",
+      "sections": [
+        {
+          "id": "tools",
+          "kind": "collection",
+          "title": "Tools to compare",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            { "title": "Wood lathe", "summary": "Illustrative morning access" },
+            {
+              "title": "Drill press",
+              "summary": "Illustrative afternoon access"
+            }
+          ]
+        },
+        {
+          "id": "request",
+          "kind": "form",
+          "title": "Request details",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            { "id": "tool", "label": "Tool", "type": "text", "required": true },
+            {
+              "id": "time",
+              "label": "Preferred time",
+              "type": "text",
+              "required": true
+            }
+          ]
+        }
+      ],
+      "order": ["tools", "request"],
+      "primaryFocus": "tools",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "leading",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "system",
+        "tokens": {
+          "background": "#f5f1e8",
+          "text": "#182d29",
+          "accent": "#8a310d"
+        }
+      },
+      "responsive": { "breakpoint": 700, "narrowOrder": ["tools", "request"] },
+      "decisions": [
+        {
+          "sectionId": "request",
+          "ruleId": "task-priority",
+          "rationale": "Keep the next step near the tools."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "requirements-first",
+      "briefId": "shared-workshop",
+      "track": "focused",
+      "name": "Access before time",
+      "rationale": "Bring access requirements forward before a member chooses a slot.",
+      "sections": [
+        {
+          "id": "requirements",
+          "kind": "detail",
+          "title": "Before requesting",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "fields": [
+            {
+              "label": "Training",
+              "value": "Illustrative: confirm required induction with the workshop"
+            },
+            {
+              "label": "Availability",
+              "value": "Illustrative only; confirm with staff"
+            }
+          ]
+        },
+        {
+          "id": "tools",
+          "kind": "collection",
+          "title": "Example tools",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            { "title": "Wood lathe", "summary": "Example tool" },
+            { "title": "Drill press", "summary": "Example tool" }
+          ]
+        }
+      ],
+      "order": ["requirements", "tools"],
+      "primaryFocus": "requirements",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "trailing",
+        "strategy": "aligned",
+        "density": "spacious",
+        "typography": "system",
+        "tokens": {
+          "background": "#f5f1e8",
+          "text": "#182d29",
+          "accent": "#8a310d"
+        }
+      },
+      "responsive": {
+        "breakpoint": 700,
+        "narrowOrder": ["requirements", "tools"]
+      },
+      "decisions": [
+        {
+          "sectionId": "requirements",
+          "ruleId": "truthful-content",
+          "rationale": "Qualify the fictional requirements rather than asserting a real policy."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "request-first",
+      "briefId": "shared-workshop",
+      "track": "focused",
+      "name": "Request checklist",
+      "rationale": "Organize the request fields and supporting context as peers.",
+      "sections": [
+        {
+          "id": "request",
+          "kind": "form",
+          "title": "Request preparation",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "fields": [
+            { "id": "tool", "label": "Tool", "type": "text", "required": true },
+            {
+              "id": "purpose",
+              "label": "Intended use",
+              "type": "multiline",
+              "required": false
+            }
+          ]
+        },
+        {
+          "id": "guidance",
+          "kind": "narrative",
+          "title": "Before you ask",
+          "body": "This preview does not reserve a tool. Confirm timing and access with the workshop.",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary"
+        }
+      ],
+      "order": ["request", "guidance"],
+      "primaryFocus": "request",
+      "composition": {
+        "layout": "split",
+        "columns": 2,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "balanced",
+        "typography": "system",
+        "tokens": {
+          "background": "#f5f1e8",
+          "text": "#182d29",
+          "accent": "#8a310d"
+        }
+      },
+      "responsive": {
+        "breakpoint": 700,
+        "narrowOrder": ["request", "guidance"]
+      },
+      "decisions": [
+        {
+          "sectionId": "request",
+          "ruleId": "accessible-interaction",
+          "rationale": "Use labeled fields for the local task."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "compare-and-check",
+      "briefId": "shared-workshop",
+      "track": "focused",
+      "name": "Compare and check",
+      "rationale": "Group example tools with a short access checklist.",
+      "sections": [
+        {
+          "id": "tools",
+          "kind": "collection",
+          "title": "Illustrative tools",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            { "title": "Wood lathe", "summary": "Example morning slot" },
+            { "title": "Drill press", "summary": "Example afternoon slot" }
+          ]
+        },
+        {
+          "id": "check",
+          "kind": "detail",
+          "title": "Check first",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            { "label": "Access", "value": "Ask the workshop about induction" },
+            { "label": "Time", "value": "Confirm actual availability" }
+          ]
+        }
+      ],
+      "order": ["tools", "check"],
+      "primaryFocus": "tools",
+      "composition": {
+        "layout": "grid",
+        "columns": 2,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "compact",
+        "typography": "system",
+        "tokens": {
+          "background": "#f5f1e8",
+          "text": "#182d29",
+          "accent": "#8a310d"
+        }
+      },
+      "responsive": { "breakpoint": 700, "narrowOrder": ["tools", "check"] },
+      "decisions": [
+        {
+          "sectionId": "check",
+          "ruleId": "hierarchy",
+          "rationale": "Place access information close to the tool examples."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "task-path",
+      "briefId": "shared-workshop",
+      "track": "focused",
+      "name": "Task path",
+      "rationale": "Show a compact sequence from choosing to preparing a request.",
+      "sections": [
+        {
+          "id": "path",
+          "kind": "narrative",
+          "title": "Choose, check, request",
+          "body": "Compare the examples, check access and prepare the details to discuss with the workshop.",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "primary"
+        },
+        {
+          "id": "request",
+          "kind": "form",
+          "title": "Details to prepare",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            { "id": "tool", "label": "Tool", "type": "text", "required": true },
+            {
+              "id": "time",
+              "label": "Preferred time",
+              "type": "text",
+              "required": true
+            }
+          ]
+        }
+      ],
+      "order": ["path", "request"],
+      "primaryFocus": "path",
+      "composition": {
+        "layout": "grid",
+        "columns": 2,
+        "ratio": "equal",
+        "strategy": "offset",
+        "density": "balanced",
+        "typography": "system",
+        "tokens": {
+          "background": "#f5f1e8",
+          "text": "#182d29",
+          "accent": "#8a310d"
+        }
+      },
+      "responsive": { "breakpoint": 700, "narrowOrder": ["path", "request"] },
+      "decisions": [
+        {
+          "sectionId": "path",
+          "ruleId": "task-priority",
+          "rationale": "Explain the local sequence without implying booking."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "workshop-ledger",
+      "briefId": "shared-workshop",
+      "track": "exploratory",
+      "name": "Workshop ledger",
+      "rationale": "A compact typographic ledger gives access details equal prominence with tools.",
+      "tradeoff": "Dense presentation may be less welcoming to first-time members.",
+      "sections": [
+        {
+          "id": "tools",
+          "kind": "collection",
+          "title": "Tool ledger",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            { "title": "Wood lathe", "summary": "Illustrative morning slot" },
+            { "title": "Drill press", "summary": "Illustrative afternoon slot" }
+          ]
+        },
+        {
+          "id": "access",
+          "kind": "detail",
+          "title": "Access notes",
+          "span": 1,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            {
+              "label": "Availability",
+              "value": "Illustrative, confirm locally"
+            }
+          ]
+        }
+      ],
+      "order": ["tools", "access"],
+      "primaryFocus": "tools",
+      "composition": {
+        "layout": "grid",
+        "columns": 3,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "compact",
+        "typography": "mono",
+        "tokens": {
+          "background": "#f5f1e8",
+          "text": "#182d29",
+          "accent": "#8a310d"
+        }
+      },
+      "responsive": { "breakpoint": 720, "narrowOrder": ["tools", "access"] },
+      "decisions": [
+        {
+          "sectionId": "tools",
+          "ruleId": "hierarchy",
+          "rationale": "Give comparison the broadest span."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "invitation-and-tools",
+      "briefId": "shared-workshop",
+      "track": "exploratory",
+      "name": "Invitation and tools",
+      "rationale": "An editorial introduction gives way to offset tool information.",
+      "tradeoff": "The opening narrative delays the list on narrow screens.",
+      "sections": [
+        {
+          "id": "intro",
+          "kind": "narrative",
+          "title": "Make time to make",
+          "body": "Explore fictional tool examples, then prepare a request to discuss with the workshop.",
+          "span": 1,
+          "alignment": "center",
+          "emphasis": "primary"
+        },
+        {
+          "id": "tools",
+          "kind": "collection",
+          "title": "Example tools",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "items": [
+            { "title": "Wood lathe", "summary": "Illustrative morning slot" },
+            { "title": "Drill press", "summary": "Illustrative afternoon slot" }
+          ]
+        }
+      ],
+      "order": ["intro", "tools"],
+      "primaryFocus": "intro",
+      "composition": {
+        "layout": "grid",
+        "columns": 3,
+        "ratio": "equal",
+        "strategy": "offset",
+        "density": "spacious",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f5f1e8",
+          "text": "#182d29",
+          "accent": "#8a310d"
+        }
+      },
+      "responsive": { "breakpoint": 720, "narrowOrder": ["intro", "tools"] },
+      "decisions": [
+        {
+          "sectionId": "intro",
+          "ruleId": "adaptive-order",
+          "rationale": "Keep the introductory context ahead of the list at narrow widths."
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2.0",
+      "id": "reservation-map",
+      "briefId": "shared-workshop",
+      "track": "exploratory",
+      "name": "Reservation map",
+      "rationale": "A wide sequence separates the decision and the local request details.",
+      "tradeoff": "The wider grid can leave unused space when content is short.",
+      "sections": [
+        {
+          "id": "tools",
+          "kind": "collection",
+          "title": "Choose a tool",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "primary",
+          "items": [
+            { "title": "Wood lathe", "summary": "Illustrative example" },
+            { "title": "Drill press", "summary": "Illustrative example" }
+          ]
+        },
+        {
+          "id": "request",
+          "kind": "form",
+          "title": "Prepare your request",
+          "span": 2,
+          "alignment": "start",
+          "emphasis": "secondary",
+          "fields": [
+            { "id": "tool", "label": "Tool", "type": "text", "required": true },
+            {
+              "id": "time",
+              "label": "Preferred time",
+              "type": "text",
+              "required": true
+            }
+          ]
+        }
+      ],
+      "order": ["tools", "request"],
+      "primaryFocus": "tools",
+      "composition": {
+        "layout": "grid",
+        "columns": 4,
+        "ratio": "equal",
+        "strategy": "aligned",
+        "density": "spacious",
+        "typography": "serif",
+        "tokens": {
+          "background": "#f5f1e8",
+          "text": "#182d29",
+          "accent": "#8a310d"
+        }
+      },
+      "responsive": { "breakpoint": 720, "narrowOrder": ["tools", "request"] },
+      "decisions": [
+        {
+          "sectionId": "request",
+          "ruleId": "accessible-interaction",
+          "rationale": "Keep request fields labeled and in a clear order."
+        }
+      ]
+    }
+  ]
+}

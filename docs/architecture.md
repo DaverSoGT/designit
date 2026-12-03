@@ -1,6 +1,6 @@
 # Core architecture and integration contract
 
-The core is pure TypeScript and has no dependency on a UI or server. Consumers render controlled components from structured data; model output is never executed. `src/core/index.ts` is the public barrel.
+The core is pure TypeScript and has no dependency on a UI or server. Consumers render controlled components from structured data; structured model output is never executed. The optional adaptive free mode is the single exception: a model-authored HTML/CSS/JS document that is currently only stored and validated; any renderer must render it only inside an isolated sandbox (an iframe with `allow-scripts` and without `allow-same-origin`, no network, no access to the tool or its tokens), never in the tool's own origin. `src/core/index.ts` is the public barrel.
 
 ## Flow and ownership
 

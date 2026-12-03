@@ -1,0 +1,1151 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import {
+  readFile,
+  mkdtemp,
+  mkdir,
+  writeFile,
+  readdir,
+  rm,
+  rename,
+  symlink,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { get as httpGet, request as httpRequest } from "node:http";
+import {
+  EMBEDDER_CSP,
+  enforceEmbedderPolicy,
+  startVisualSession,
+} from "../../server/agent-visual-session";
+import {
+  FREE_COMPOSED_MAX_BYTES,
+  FREE_DOCUMENT_CSP,
+} from "../../server/free-document";
+import { freeArtifact } from "../fixtures/adaptive-cases";
+
+const bundleText = await readFile(
+  "design/generated/shared-workshop/bundle.json",
+  "utf8",
+);
+
+const projectRoot = process.cwd();
+let scratch: string;
+let tempRoot: string;
+beforeAll(async () => {
+  scratch = await mkdtemp(join(tmpdir(), "agent-visual-test-"));
+  tempRoot = join(scratch, "tmp");
+  await mkdir(tempRoot);
+  await mkdir(join(scratch, "node_modules", "sample-dep"), { recursive: true });
+  await writeFile(
+    join(scratch, "package.json"),
+    JSON.stringify({ type: "module", dependencies: { "sample-dep": "1.0.0" } }),
+  );
+  await writeFile(
+    join(scratch, "node_modules", "sample-dep", "package.json"),
+    JSON.stringify({ name: "sample-dep", version: "1.0.0", main: "index.js" }),
+  );
+  await writeFile(
+    join(scratch, "node_modules", "sample-dep", "index.js"),
+    "export default 42;",
+  );
+  await writeFile(
+    join(scratch, "index.html"),
+    '<script type="module" src="/entry.js"></script>',
+  );
+  await writeFile(
+    join(scratch, "entry.js"),
+    'import value from "sample-dep"; console.log(value);',
+  );
+  process.chdir(scratch);
+});
+afterAll(async () => {
+  process.chdir(projectRoot);
+  await rm(scratch, { recursive: true, force: true });
+});
+
+function cli(command: string, input: string, cwd = scratch) {
+  const child = spawn(
+    resolve(projectRoot, "node_modules/.bin/tsx"),
+    [resolve(projectRoot, "scripts/agent-visual-session.ts"), command],
+    { stdio: "pipe", cwd, env: { ...process.env, TMPDIR: tempRoot } },
+  );
+  child.stdin.end(input);
+  let stdout = "",
+    stderr = "";
+  child.stdout.on("data", (data: Buffer) => {
+    stdout += data.toString();
+  });
+  child.stderr.on("data", (data: Buffer) => {
+    stderr += data.toString();
+  });
+  const exit = new Promise<{
+    code: number | null;
+    stdout: string;
+    stderr: string;
+  }>((resolve) =>
+    child.on("close", (code) => resolve({ code, stdout, stderr })),
+  );
+  const line = new Promise<string>((resolve) =>
+    child.stdout.on("data", () => {
+      if (stdout.includes("\n")) resolve(stdout.split("\n")[0]!);
+    }),
+  );
+  return { child, exit, line };
+}
+
+describe("agent visual session public protocol", () => {
+  it("isolates concurrent optimizer caches without touching the ordinary cache", async () => {
+    const ordinary = join(scratch, "node_modules/.vite/deps");
+    await mkdir(ordinary, { recursive: true });
+    const sentinel = join(ordinary, "_metadata.json");
+    const original = '{"configHash":"ordinary-sentinel"}';
+    await writeFile(sentinel, original);
+    const first = cli("serve", bundleText);
+    const second = cli("serve", bundleText);
+    try {
+      const [a, b] = await Promise.all([first.line, second.line]);
+      const one = JSON.parse(a),
+        two = JSON.parse(b);
+      expect(one.agentEndpoint).not.toBe(two.agentEndpoint);
+      const caches = (await readdir(tempRoot)).filter((name) =>
+        name.startsWith("agent-visual-vite-"),
+      );
+      expect(caches).toHaveLength(2);
+      for (const session of [one, two]) {
+        const origin = new URL(session.previewUrl).origin;
+        expect((await fetch(origin + "/entry.js")).status).toBe(200);
+        expect(
+          (
+            await fetch(session.agentEndpoint + "/status", {
+              headers: { Authorization: `Bearer ${session.agentToken}` },
+            })
+          ).status,
+        ).toBe(200);
+      }
+      expect(await readFile(sentinel, "utf8")).toBe(original);
+      first.child.kill("SIGTERM");
+      expect([0, 143]).toContain((await first.exit).code);
+      expect(
+        (await readdir(tempRoot)).filter((name) =>
+          name.startsWith("agent-visual-vite-"),
+        ),
+      ).toHaveLength(1);
+      expect(
+        (
+          await fetch(two.agentEndpoint + "/status", {
+            headers: { Authorization: `Bearer ${two.agentToken}` },
+          })
+        ).status,
+      ).toBe(200);
+    } finally {
+      first.child.kill("SIGTERM");
+      second.child.kill("SIGTERM");
+      await Promise.all([first.exit, second.exit]);
+    }
+    expect(
+      (await readdir(tempRoot)).filter((name) =>
+        name.startsWith("agent-visual-vite-"),
+      ),
+    ).toHaveLength(0);
+    expect(await readFile(sentinel, "utf8")).toBe(original);
+  });
+  it("removes its cache on explicit close", async () => {
+    const previous = process.env.TMPDIR;
+    process.env.TMPDIR = tempRoot;
+    try {
+      const session = await startVisualSession(bundleText);
+      try {
+        expect(
+          (await readdir(tempRoot)).filter((name) =>
+            name.startsWith("agent-visual-vite-"),
+          ),
+        ).toHaveLength(1);
+      } finally {
+        await session.close();
+      }
+      expect(
+        (await readdir(tempRoot)).filter((name) =>
+          name.startsWith("agent-visual-vite-"),
+        ),
+      ).toHaveLength(0);
+    } finally {
+      if (previous === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previous;
+    }
+  });
+  it("cleans its temporary cache when server startup fails", async () => {
+    const broken = join(scratch, "broken-project");
+    await mkdir(broken);
+    await writeFile(join(broken, "package.json"), "{invalid");
+    const result = await cli("serve", bundleText, broken).exit;
+    const leaked = (await readdir(tempRoot)).filter((name) =>
+      name.startsWith("agent-visual-vite-"),
+    );
+    const contents = await Promise.all(
+      leaked.map(async (name) => ({
+        name,
+        entries: await readdir(join(tempRoot, name), { recursive: true }),
+      })),
+    );
+    expect(result.code).not.toBe(0);
+    expect(result.stdout).toBe("");
+    expect(
+      leaked,
+      `Exit: ${result.code}; stderr: ${result.stderr}; cache contents: ${JSON.stringify(contents)}`,
+    ).toHaveLength(0);
+  });
+  it("prepares questions and a request through the CLI and rejects invalid startup", async () => {
+    const context = JSON.parse(bundleText).brief.context;
+    const questions = await cli(
+      "request",
+      JSON.stringify({ ...context, audience: [] }),
+    ).exit;
+    expect(questions.code).toBe(0);
+    expect(
+      JSON.parse(questions.stdout).issues.map(
+        (issue: { field: string }) => issue.field,
+      ),
+    ).toContain("audience");
+    const request = await cli("request", JSON.stringify(context)).exit;
+    expect(JSON.parse(request.stdout).request.kind).toBe(
+      "adaptive-conversation-request",
+    );
+    const invalid = await cli("serve", "{}").exit;
+    expect(invalid.code).toBe(1);
+    expect(invalid.stdout).toBe("");
+    expect(JSON.parse(invalid.stderr).error).toBeTruthy();
+  });
+  it("launches the isolated CLI and exposes no agent token in the preview URL", async () => {
+    const process = cli("serve", bundleText);
+    try {
+      const output = JSON.parse(await process.line);
+      expect(output.previewUrl).toContain("/?agentVisual=1#");
+      expect(output.previewUrl).not.toContain(output.agentToken);
+      expect(
+        await (
+          await fetch(output.agentEndpoint + "/status", {
+            headers: { Authorization: `Bearer ${output.agentToken}` },
+          })
+        ).json(),
+      ).toEqual({ selectedId: null, version: 0 });
+    } finally {
+      process.child.kill("SIGTERM");
+      await process.exit;
+    }
+  });
+  it("separates capabilities, validates revisions, and prevents ABA", async () => {
+    const session = await startVisualSession(bundleText);
+    try {
+      const { origin, browserToken, agentToken } = session;
+      const browser = { Authorization: `Bearer ${browserToken}` };
+      const agent = { Authorization: `Bearer ${agentToken}` };
+      const get = (path: string, headers: Record<string, string>) =>
+        fetch(origin + path, { headers });
+      const post = (
+        path: string,
+        headers: Record<string, string>,
+        body: unknown,
+      ) =>
+        fetch(origin + path, {
+          method: "POST",
+          headers: {
+            ...headers,
+            Origin: origin,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+      const badHost = await new Promise<number | undefined>(
+        (resolve, reject) => {
+          httpGet(
+            origin + "/__agent_visual/snapshot",
+            { headers: { ...browser, Host: "evil.test" } },
+            (response) => {
+              response.resume();
+              resolve(response.statusCode);
+            },
+          ).on("error", reject);
+        },
+      );
+      expect(badHost).toBe(403);
+      expect((await get("/__agent_visual/snapshot", agent)).status).toBe(401);
+      expect((await get("/__agent_visual/status", browser)).status).toBe(401);
+      const snapshot = await (
+        await get("/__agent_visual/snapshot", browser)
+      ).json();
+      const id = snapshot.bundle.proposals[0].id;
+      expect(await (await get("/__agent_visual/status", agent)).json()).toEqual(
+        { selectedId: null, version: 0 },
+      );
+      expect((await post("/__agent_visual/replace", browser, {})).status).toBe(
+        401,
+      );
+      expect(
+        (await post("/__agent_visual/choose", browser, { id, version: 0 }))
+          .status,
+      ).toBe(200);
+      expect(
+        (await post("/__agent_visual/choose", browser, { id, version: 1 }))
+          .status,
+      ).toBe(200);
+      expect(
+        (
+          await post("/__agent_visual/replace", agent, {
+            id,
+            version: 1,
+            bundle: snapshot.bundle,
+          })
+        ).status,
+      ).toBe(409);
+      const changed = structuredClone(snapshot.bundle);
+      changed.proposals[0].name = "Revised direction";
+      changed.proposals[1].name = "Must not be applied";
+      expect(
+        (
+          await post("/__agent_visual/replace", agent, {
+            id,
+            version: 2,
+            bundle: changed,
+          })
+        ).status,
+      ).toBe(200);
+      const after = await (
+        await get("/__agent_visual/snapshot", browser)
+      ).json();
+      expect(after.version).toBe(3);
+      expect(after.bundle.proposals[0].name).toBe("Revised direction");
+      expect(after.bundle.proposals.slice(1)).toEqual(
+        snapshot.bundle.proposals.slice(1),
+      );
+      expect(
+        (
+          await post("/__agent_visual/replace", agent, {
+            id,
+            version: 3,
+            bundle: {},
+          })
+        ).status,
+      ).toBe(400);
+      expect(await (await get("/__agent_visual/status", agent)).json()).toEqual(
+        { selectedId: id, version: 3 },
+      );
+      expect(
+        (
+          await post("/__agent_visual/choose", browser, {
+            id: "missing",
+            version: 3,
+          })
+        ).status,
+      ).toBe(400);
+      const oversized = await fetch(origin + "/__agent_visual/replace", {
+        method: "POST",
+        headers: { ...agent, "Content-Type": "application/json" },
+        body: " ".repeat(1024 * 1024 + 5000),
+      });
+      expect(oversized.status).toBe(400);
+      const streamed = await new Promise<number | undefined>(
+        (resolve, reject) => {
+          const req = httpRequest(
+            origin + "/__agent_visual/replace",
+            {
+              method: "POST",
+              headers: { ...agent, "Content-Type": "application/json" },
+            },
+            (res) => {
+              res.resume();
+              resolve(res.statusCode);
+            },
+          );
+          req.on("error", reject);
+          req.write(" ".repeat(600_000));
+          req.end(" ".repeat(600_000));
+        },
+      );
+      expect(streamed).toBe(400);
+      expect(await (await get("/__agent_visual/status", agent)).json()).toEqual(
+        { selectedId: id, version: 3 },
+      );
+      const noCors = await fetch(origin + "/__agent_visual/status", {
+        headers: { ...agent, Origin: "http://evil.test" },
+      });
+      expect(noCors.headers.get("access-control-allow-origin")).toBeNull();
+      expect(
+        (
+          await fetch(origin + "/__agent_visual/choose", {
+            method: "POST",
+            headers: {
+              ...browser,
+              Origin: "http://evil.test",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ id, version: 3 }),
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await post("/__agent_visual/choose", browser, {
+            id: snapshot.bundle.proposals[1].id,
+            version: 3,
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (await post("/__agent_visual/choose", browser, { id, version: 4 }))
+          .status,
+      ).toBe(200);
+      expect(
+        (
+          await post("/__agent_visual/replace", agent, {
+            id,
+            version: 3,
+            bundle: changed,
+          })
+        ).status,
+      ).toBe(409);
+      expect(await (await get("/__agent_visual/status", agent)).json()).toEqual(
+        { selectedId: id, version: 5 },
+      );
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe("agent visual session free-mode documents", () => {
+  const fixture = (name: string) =>
+    readFile(resolve(projectRoot, "tests/fixtures/free-assets", name));
+  const parsed = JSON.parse(bundleText);
+  const freeId: string = parsed.proposals[0].id;
+  const otherId: string = parsed.proposals[1].id;
+  const withFree = (free: unknown) => {
+    const data = structuredClone(parsed);
+    data.proposals[0].free = free;
+    return data;
+  };
+  const dirs: string[] = [];
+  const sessions: { close: () => Promise<void> }[] = [];
+  afterAll(async () => {
+    await Promise.all(sessions.map((session) => session.close()));
+    await Promise.all(
+      dirs.map((dir) => rm(dir, { recursive: true, force: true })),
+    );
+  });
+  async function assetsDir(files: Record<string, Buffer | string> = {}) {
+    const dir = await mkdtemp(join(tmpdir(), "free-assets-"));
+    dirs.push(dir);
+    await mkdir(join(dir, freeId));
+    for (const [name, bytes] of Object.entries(files))
+      await writeFile(join(dir, freeId, name), bytes);
+    return dir;
+  }
+  const goodFiles = async () => ({
+    grain: await fixture("grain.svg"),
+    "hero-photo": await fixture("pixel.png"),
+  });
+  async function open(free: unknown, dir?: string) {
+    const session = await startVisualSession(
+      JSON.stringify(withFree(free)),
+      dir === undefined ? {} : { assetsDir: dir },
+    );
+    sessions.push(session);
+    const browser = { Authorization: `Bearer ${session.browserToken}` };
+    const agent = { Authorization: `Bearer ${session.agentToken}` };
+    const document = (id: string = freeId) =>
+      fetch(
+        `${session.origin}/__agent_visual/document?id=${encodeURIComponent(id)}`,
+        { headers: browser },
+      );
+    return { session, browser, agent, document };
+  }
+
+  it("serves the composed document with data URIs and the CSP meta first in head", async () => {
+    const dir = await assetsDir(await goodFiles());
+    const { document, session } = await open(freeArtifact(), dir);
+    const response = await document();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+    const body = await response.json();
+    expect(Object.keys(body).sort()).toEqual(["document", "id", "version"]);
+    expect(body.id).toBe(freeId);
+    expect(body.version).toBe(0);
+    const svg = (await fixture("grain.svg")).toString("base64");
+    const png = (await fixture("pixel.png")).toString("base64");
+    expect(body.document).toContain(`url(data:image/svg+xml;base64,${svg})`);
+    expect(body.document).toContain(`src="data:image/png;base64,${png}"`);
+    expect(body.document).not.toContain("asset:");
+    expect(body.document).toContain(
+      `<head><meta http-equiv="Content-Security-Policy" content="${FREE_DOCUMENT_CSP}"><meta charset="utf-8">`,
+    );
+    expect(FREE_DOCUMENT_CSP).toBe(
+      "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'",
+    );
+    // The snapshot keeps the manifest and the placeholders, never the bytes.
+    const snapshot = await (
+      await fetch(session.origin + "/__agent_visual/snapshot", {
+        headers: { Authorization: `Bearer ${session.browserToken}` },
+      })
+    ).json();
+    expect(JSON.stringify(snapshot)).not.toContain(png);
+    expect(snapshot.bundle.proposals[0].free.document).toContain(
+      "asset:hero-photo",
+    );
+  });
+
+  it("serves a free document without assets and needs no assets directory", async () => {
+    const { document } = await open({
+      document: "<!doctype html><html><body><p>Hi</p></body></html>",
+      assets: [],
+    });
+    const body = await (await document()).json();
+    expect(body.document).toBe(
+      `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${FREE_DOCUMENT_CSP}"></head><body><p>Hi</p></body></html>`,
+    );
+  });
+
+  it("guards the route like snapshot and keeps existing routes unchanged", async () => {
+    const dir = await assetsDir(await goodFiles());
+    const { session, browser, agent, document } = await open(
+      freeArtifact(),
+      dir,
+    );
+    const url = `${session.origin}/__agent_visual/document?id=${freeId}`;
+    expect((await fetch(url)).status).toBe(401);
+    expect((await fetch(url, { headers: agent })).status).toBe(401);
+    expect(
+      (
+        await fetch(url, {
+          headers: { Authorization: `Bearer ${session.browserToken}x` },
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (await fetch(url, { method: "POST", headers: browser })).status,
+    ).toBe(405);
+    const badHost = await new Promise<number | undefined>((resolve, reject) => {
+      httpGet(url, { headers: { ...browser, Host: "evil.test" } }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }).on("error", reject);
+    });
+    expect(badHost).toBe(403);
+    const missing = await fetch(session.origin + "/__agent_visual/document", {
+      headers: browser,
+    });
+    expect(missing.status).toBe(400);
+    expect(
+      (
+        await fetch(url + "&extra=1", {
+          headers: browser,
+        })
+      ).status,
+    ).toBe(400);
+    for (const id of ["nope", "../x", "", `${freeId}?junk`, `${freeId}#x`])
+      expect((await document(id)).status).toBe(404);
+    // A second "?" is part of the id value, never silently dropped.
+    expect(
+      (
+        await fetch(`${url}?junk`, {
+          headers: browser,
+        })
+      ).status,
+    ).toBe(404);
+    const structured = await document(otherId);
+    expect(structured.status).toBe(404);
+    expect((await structured.json()).error).toMatch(/no free document/i);
+    expect(
+      (
+        await fetch(session.origin + "/__agent_visual/documents", {
+          headers: browser,
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      await (
+        await fetch(session.origin + "/__agent_visual/status", {
+          headers: agent,
+        })
+      ).json(),
+    ).toEqual({ selectedId: null, version: 0 });
+  });
+
+  describe("rejects bad assets with a clear error and no partial document", () => {
+    const hero = (bytes: number) => ({
+      ...freeArtifact(),
+      assets: [
+        freeArtifact().assets[0]!,
+        { ...freeArtifact().assets[1]!, bytes },
+      ],
+    });
+    const failure = async (
+      files: Record<string, Buffer | string>,
+      status: number,
+      message: RegExp,
+      free: unknown = freeArtifact(),
+      prepare?: (dir: string) => Promise<void>,
+    ) => {
+      const dir = await assetsDir(files);
+      await prepare?.(dir);
+      const { document } = await open(free, dir);
+      const response = await document();
+      expect(response.status).toBe(status);
+      const text = await response.text();
+      const body = JSON.parse(text);
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(body.error).toMatch(message);
+      expect(text).not.toContain("data:");
+      expect(text).not.toContain(dir);
+    };
+
+    it("missing file", async () => {
+      const files = await goodFiles();
+      await failure(
+        { grain: files.grain },
+        422,
+        /asset "hero-photo".*missing/i,
+      );
+    });
+    it("proposal directory missing", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "free-assets-"));
+      dirs.push(dir);
+      const { document } = await open(freeArtifact(), dir);
+      const response = await document();
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toMatch(/missing/i);
+    });
+    it("no assets directory configured", async () => {
+      const { document } = await open(freeArtifact());
+      const response = await document();
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toMatch(/--assets/);
+    });
+    it("magic bytes do not match the media type", async () => {
+      const files = await goodFiles();
+      await failure(
+        { ...files, "hero-photo": await fixture("pixel.jpg") },
+        422,
+        /asset "hero-photo".*png/i,
+      );
+      await failure(
+        { ...files, grain: await fixture("pixel.png") },
+        422,
+        /asset "grain".*svg/i,
+      );
+    });
+    it("malformed SVG", async () => {
+      const files = await goodFiles();
+      for (const bad of [
+        "<svg xmlns='http://www.w3.org/2000/svg'><g></svg>",
+        "<div><svg></svg></div>",
+        "<svg></svg><svg></svg>",
+        "<svg>&nbsp;</svg>",
+        "<!DOCTYPE svg><svg></svg>",
+        "<svg>",
+        "<svg>&#0;</svg>",
+        "<svg>&#xFFFE;</svg>",
+        '<svg a="&#x1;"/>',
+        "<svg>\u0001</svg>",
+      ])
+        await failure({ ...files, grain: bad }, 422, /asset "grain".*svg/i);
+    });
+    it("empty or larger than declared", async () => {
+      const files = await goodFiles();
+      await failure({ ...files, grain: "" }, 422, /asset "grain".*empty/i);
+      await failure(
+        {
+          ...files,
+          "hero-photo": Buffer.concat([files["hero-photo"], Buffer.alloc(200)]),
+        },
+        422,
+        /asset "hero-photo".*larger than/i,
+        hero(files["hero-photo"].byteLength + 100),
+      );
+    });
+    it("symlinked file or directory, never followed", async () => {
+      const files = await goodFiles();
+      const outside = await mkdtemp(join(tmpdir(), "free-outside-"));
+      dirs.push(outside);
+      await writeFile(join(outside, "secret"), files["hero-photo"]);
+      await failure(
+        { grain: files.grain },
+        422,
+        /asset "hero-photo".*symbolic link/i,
+        freeArtifact(),
+        (dir) =>
+          symlink(join(outside, "secret"), join(dir, freeId, "hero-photo")),
+      );
+      await mkdir(join(outside, "as-dir"));
+      await writeFile(join(outside, "as-dir", "grain"), files.grain);
+      await writeFile(
+        join(outside, "as-dir", "hero-photo"),
+        files["hero-photo"],
+      );
+      const dir = await mkdtemp(join(tmpdir(), "free-assets-"));
+      dirs.push(dir);
+      await symlink(join(outside, "as-dir"), join(dir, freeId));
+      const { document } = await open(freeArtifact(), dir);
+      const response = await document();
+      expect(response.status).toBe(422);
+      expect(await response.text()).not.toContain("data:");
+    });
+    it("a directory where a file is expected", async () => {
+      const files = await goodFiles();
+      await failure(
+        { grain: files.grain },
+        422,
+        /asset "hero-photo"/i,
+        freeArtifact(),
+        (dir) => mkdir(join(dir, freeId, "hero-photo")),
+      );
+    });
+    it("composed document over the cap", async () => {
+      const big = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.alloc(2 * 1024 * 1024 - 8, 1),
+      ]);
+      const refs = Array.from(
+        { length: 9 },
+        () => '<img src="asset:big" alt="Big">',
+      ).join("");
+      const free = {
+        document: `<!doctype html><html><body>${refs}</body></html>`,
+        assets: [
+          {
+            id: "big",
+            mediaType: "image/png",
+            provenance: "provided",
+            alt: "Big",
+            bytes: 2 * 1024 * 1024,
+          },
+        ],
+      };
+      expect(FREE_COMPOSED_MAX_BYTES).toBe(16 * 1024 * 1024);
+      await failure({ big }, 413, /composed.*16 MiB/i, free);
+      // A single use of the same asset is within the cap.
+      const dir = await assetsDir({ big });
+      const { document } = await open(
+        {
+          ...free,
+          document: `<!doctype html><html><body>${refs.slice(0, 31)}</body></html>`,
+        },
+        dir,
+      );
+      expect((await document()).status).toBe(200);
+    });
+  });
+
+  it("restricts nested frames on the session's HTML document only", async () => {
+    const { session, browser, document } = await open({
+      document: "<!doctype html><html><body></body></html>",
+      assets: [],
+    });
+    const get = (path: string, init: RequestInit = {}) =>
+      fetch(session.origin + path, init);
+    expect(EMBEDDER_CSP).toBe("frame-src about:");
+    // Every text/html response carries it, whatever the path, method or Accept.
+    for (const path of ["/", "/index.html", "/deep/link", "/a/b.html?x=1"])
+      for (const method of ["GET", "HEAD"])
+        for (const accept of [undefined, "*/*", "text/html"]) {
+          const response = await get(path, {
+            method,
+            headers: accept ? { Accept: accept } : {},
+          });
+          const label = `${method} ${path} accept=${accept}`;
+          expect(response.status, label).toBe(200);
+          expect(response.headers.get("content-type"), label).toContain(
+            "text/html",
+          );
+          expect(response.headers.get("content-security-policy"), label).toBe(
+            "frame-src about:",
+          );
+        }
+    const policy = async (path: string, accept?: string) =>
+      (
+        await get(path, accept ? { headers: { Accept: accept } } : {})
+      ).headers.get("content-security-policy");
+    // The HTML body itself is still Vite's transformed page (HMR client intact).
+    const page = await (
+      await fetch(session.origin + "/", { headers: { Accept: "text/html" } })
+    ).text();
+    expect(page).toContain("/@vite/client");
+    expect(page).toContain('src="/entry.js"');
+    // Module scripts and the HMR client carry no policy of their own, even when
+    // the request claims to accept HTML.
+    for (const accept of ["*/*", "text/html"]) {
+      expect(await policy("/entry.js", accept)).toBeNull();
+      expect(await policy("/@vite/client", accept)).toBeNull();
+    }
+    const module = await fetch(session.origin + "/entry.js");
+    expect(module.status).toBe(200);
+    expect(await module.text()).toContain("sample-dep");
+    // JSON replies keep their own, stricter policy.
+    const snapshot = await fetch(session.origin + "/__agent_visual/snapshot", {
+      headers: browser,
+    });
+    expect(snapshot.headers.get("content-security-policy")).toBe(
+      "default-src 'none'",
+    );
+    const reply = await document();
+    expect(reply.headers.get("content-security-policy")).toBe(
+      "default-src 'none'",
+    );
+    // A foreign Host is still refused before anything is served.
+    const refused = await new Promise<number | undefined>((resolve) => {
+      const request = httpRequest(
+        session.origin + "/",
+        { headers: { Host: "evil.example", Accept: "text/html" } },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        },
+      );
+      request.end();
+    });
+    expect(refused).toBe(403);
+  });
+
+  it("applies the embedder policy by response content type, however the response is written", async () => {
+    const { createServer } = await import("node:http");
+    const routes: Record<
+      string,
+      (res: import("node:http").ServerResponse) => void
+    > = {
+      "/set-end": (res) => {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.end("<p>x</p>");
+      },
+      "/write-head": (res) => {
+        res.writeHead(200, { "Content-Type": "TEXT/HTML" });
+        res.end("<p>x</p>");
+      },
+      "/write-head-array": (res) => {
+        res.writeHead(200, ["Content-Type", "text/html"]);
+        res.end("<p>x</p>");
+      },
+      "/own-policy": (res) => {
+        res.writeHead(200, {
+          "Content-Type": "text/html",
+          "Content-Security-Policy": "img-src 'self'",
+        });
+        res.end("<p>x</p>");
+      },
+      "/own-policy-set": (res) => {
+        res.setHeader("Content-Security-Policy", "img-src 'self'");
+        res.setHeader("Content-Type", "text/html");
+        res.end("<p>x</p>");
+      },
+      "/js": (res) => {
+        res.setHeader("Content-Type", "text/javascript");
+        res.end("1");
+      },
+      "/json": (res) => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end("{}");
+      },
+      "/none": (res) => {
+        res.statusCode = 204;
+        res.end();
+      },
+    };
+    const server = createServer((req, res) => {
+      enforceEmbedderPolicy(res);
+      routes[req.url ?? ""]!(res);
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    try {
+      const { port } = server.address() as { port: number };
+      const csp = async (path: string) =>
+        (await fetch(`http://127.0.0.1:${port}${path}`)).headers.get(
+          "content-security-policy",
+        );
+      for (const path of ["/set-end", "/write-head", "/write-head-array"])
+        expect(await csp(path), path).toBe("frame-src about:");
+      // A response's own policy is kept; both are enforced (intersection).
+      for (const path of ["/own-policy", "/own-policy-set"])
+        expect(await csp(path), path).toBe("img-src 'self', frame-src about:");
+      for (const path of ["/js", "/json", "/none"])
+        expect(await csp(path), path).toBeNull();
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("reads assets lazily and picks up replacements", async () => {
+    const dir = await assetsDir();
+    const { session, browser, agent, document } = await open(
+      freeArtifact(),
+      dir,
+    );
+    const post = (
+      path: string,
+      headers: Record<string, string>,
+      body: unknown,
+    ) =>
+      fetch(session.origin + path, {
+        method: "POST",
+        headers: {
+          ...headers,
+          Origin: session.origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    expect((await document()).status).toBe(422);
+    const files = await goodFiles();
+    await writeFile(join(dir, freeId, "grain"), files.grain);
+    await writeFile(join(dir, freeId, "hero-photo"), files["hero-photo"]);
+    const first = await (await document()).json();
+    expect(first.document).toContain(files.grain.toString("base64"));
+    // The agent rewrites a file; the next request sees it.
+    const changed = "<svg xmlns='http://www.w3.org/2000/svg'><g/></svg>";
+    await writeFile(join(dir, freeId, "grain"), changed);
+    expect((await (await document()).json()).document).toContain(
+      Buffer.from(changed).toString("base64"),
+    );
+    // Replace the selected free proposal with new assets that appear on disk afterwards.
+    const snapshot = await (
+      await fetch(session.origin + "/__agent_visual/snapshot", {
+        headers: browser,
+      })
+    ).json();
+    expect(
+      (
+        await post("/__agent_visual/choose", browser, {
+          id: freeId,
+          version: 0,
+        })
+      ).status,
+    ).toBe(200);
+    const next = structuredClone(snapshot.bundle);
+    next.proposals[0].free = {
+      document:
+        '<!doctype html><html><head><title>v2</title></head><body><img src="asset:second" alt="Second"></body></html>',
+      assets: [
+        {
+          id: "second",
+          mediaType: "image/jpeg",
+          provenance: "provided",
+          alt: "Second",
+          bytes: 5000,
+        },
+      ],
+    };
+    expect(
+      (
+        await post("/__agent_visual/replace", agent, {
+          id: freeId,
+          version: 1,
+          bundle: next,
+        })
+      ).status,
+    ).toBe(200);
+    const pending = await document();
+    expect(pending.status).toBe(422);
+    expect((await pending.json()).error).toMatch(/asset "second".*missing/i);
+    await writeFile(join(dir, freeId, "second"), await fixture("pixel.jpg"));
+    const after = await (await document()).json();
+    expect(after.version).toBe(2);
+    expect(after.document).toContain(
+      `data:image/jpeg;base64,${(await fixture("pixel.jpg")).toString("base64")}`,
+    );
+    expect(after.document).toContain(
+      `<head><meta http-equiv="Content-Security-Policy" content="${FREE_DOCUMENT_CSP}"><title>v2</title>`,
+    );
+    // Replacing with a structured-only proposal removes the document.
+    const plain = structuredClone(snapshot.bundle);
+    delete plain.proposals[0].free;
+    expect(
+      (
+        await post("/__agent_visual/replace", agent, {
+          id: freeId,
+          version: 2,
+          bundle: plain,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await document()).status).toBe(404);
+  });
+
+  it("applies the concept check at startup and on replace, and ignores temp files next to atomic renames", async () => {
+    const concept = (n: number) => ({
+      name: `Concept ${n}`,
+      metaphor: `Metaphor ${n}`,
+      palette: `palette ${n}`,
+      typePairing: `type ${n}`,
+      composition: `composition ${n}`,
+      imagery: `imagery ${n}`,
+      interaction: `interaction ${n}`,
+    });
+    const plain = (n: number) => ({
+      concept: concept(n),
+      document: `<!doctype html><html><body><p>${n}</p></body></html>`,
+      assets: [],
+    });
+    const all = structuredClone(parsed);
+    all.proposals.forEach((p: { free?: unknown }, n: number) => {
+      p.free = plain(n);
+    });
+    const duplicate = structuredClone(all);
+    duplicate.proposals[1].free.concept = concept(0);
+    await expect(startVisualSession(JSON.stringify(duplicate))).rejects.toThrow(
+      /proposals\.1\.free\.concept/,
+    );
+    const session = await startVisualSession(JSON.stringify(all));
+    sessions.push(session);
+    const origin = session.origin;
+    const post = (path: string, token: string, body: unknown) =>
+      fetch(origin + path, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Origin: origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    const id: string = all.proposals[0].id;
+    expect(
+      (
+        await post("/__agent_visual/choose", session.browserToken, {
+          id,
+          version: 0,
+        })
+      ).status,
+    ).toBe(200);
+    const clash = structuredClone(all);
+    clash.proposals[0].free.concept = concept(4);
+    const refused = await post("/__agent_visual/replace", session.agentToken, {
+      id,
+      version: 1,
+      bundle: clash,
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "Invalid bundle." });
+    const status = await fetch(origin + "/__agent_visual/status", {
+      headers: { Authorization: `Bearer ${session.agentToken}` },
+    });
+    expect(await status.json()).toEqual({ selectedId: id, version: 1 });
+
+    // Atomic write: a dot-named temp file beside the target is never read,
+    // and the renamed file is served whole.
+    const dir = await assetsDir();
+    const withAsset = open(freeArtifact(), dir);
+    const { document } = await withAsset;
+    const files = await goodFiles();
+    await writeFile(join(dir, freeId, ".tmp.hero"), files["hero-photo"]);
+    await writeFile(join(dir, freeId, "grain"), files.grain);
+    expect((await document()).status).toBe(422);
+    await rename(
+      join(dir, freeId, ".tmp.hero"),
+      join(dir, freeId, "hero-photo"),
+    );
+    expect((await document()).status).toBe(200);
+  });
+
+  it("validates the assets directory at startup and keeps it out of Vite", async () => {
+    const missing = join(tmpdir(), "free-assets-does-not-exist");
+    await expect(
+      startVisualSession(bundleText, { assetsDir: missing }),
+    ).rejects.toThrow(/assets directory/i);
+    const file = join(scratch, "not-a-dir");
+    await writeFile(file, "x");
+    await expect(
+      startVisualSession(bundleText, { assetsDir: file }),
+    ).rejects.toThrow(/assets directory/i);
+    // Inside the Vite root (the working directory) it would be served tokenless.
+    const inside = join(scratch, "assets-inside-root");
+    await mkdir(inside);
+    await expect(
+      startVisualSession(bundleText, { assetsDir: inside }),
+    ).rejects.toThrow(/outside/i);
+    await expect(
+      startVisualSession(bundleText, { assetsDir: scratch }),
+    ).rejects.toThrow(/outside/i);
+    await expect(
+      startVisualSession(bundleText, { assetsDir: join(scratch, "..") }),
+    ).rejects.toThrow(/outside/i);
+    const dir = await assetsDir(await goodFiles());
+    const png = await fixture("pixel.png");
+    const { session } = await open(freeArtifact(), dir);
+    for (const path of [
+      `/${freeId}/hero-photo`,
+      `/@fs${dir}/${freeId}/hero-photo`,
+      `/@fs/${dir}/${freeId}/hero-photo`,
+      `/@fs${dir}/${freeId}/hero-photo?raw`,
+    ]) {
+      const response = await fetch(session.origin + path);
+      expect(Buffer.from(await response.arrayBuffer()).equals(png)).toBe(false);
+    }
+  });
+
+  it("accepts --assets on the CLI and rejects bad arguments", async () => {
+    const dir = await assetsDir(await goodFiles());
+    const input = JSON.stringify(withFree(freeArtifact()));
+    const run = (args: string[]) => {
+      const child = spawn(
+        resolve(projectRoot, "node_modules/.bin/tsx"),
+        [resolve(projectRoot, "scripts/agent-visual-session.ts"), ...args],
+        {
+          stdio: "pipe",
+          cwd: scratch,
+          env: { ...process.env, TMPDIR: tempRoot },
+        },
+      );
+      child.stdin.end(input);
+      let stdout = "",
+        stderr = "";
+      child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
+      child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+      const exit = new Promise<{
+        code: number | null;
+        stdout: string;
+        stderr: string;
+      }>((done) => child.on("close", (code) => done({ code, stdout, stderr })));
+      const line = new Promise<string>((done) =>
+        child.stdout.on("data", () => {
+          if (stdout.includes("\n")) done(stdout.split("\n")[0]!);
+        }),
+      );
+      return { child, exit, line };
+    };
+    const served = run(["serve", "--assets", dir]);
+    try {
+      const output = JSON.parse(await served.line);
+      expect(Object.keys(output).sort()).toEqual([
+        "agentEndpoint",
+        "agentToken",
+        "previewUrl",
+      ]);
+      const url = new URL(output.previewUrl);
+      const response = await fetch(
+        `${url.origin}/__agent_visual/document?id=${freeId}`,
+        { headers: { Authorization: `Bearer ${url.hash.slice(1)}` } },
+      );
+      expect(response.status).toBe(200);
+      expect((await response.json()).document).toContain(
+        "data:image/png;base64,",
+      );
+    } finally {
+      served.child.kill("SIGTERM");
+      await served.exit;
+    }
+    for (const args of [
+      ["serve", "--assets"],
+      ["serve", "--assets", dir, "--assets", dir],
+      ["serve", "--other", dir],
+      ["request", "--assets", dir],
+      ["serve", "--assets", join(dir, "nope")],
+      ["serve", "--assets", join(scratch, "assets-inside-root")],
+    ]) {
+      const result = await run(args).exit;
+      expect(result.code, args.join(" ")).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(JSON.parse(result.stderr).error).toBeTruthy();
+    }
+  });
+});

@@ -1,0 +1,203 @@
+.adaptive-preview {
+  --space: 24px;
+  background: var(--adaptive-bg);
+  color: var(--adaptive-text);
+  padding: clamp(20px, 4vw, 56px);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.adaptive-preview * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.adaptive-compact {
+  --space: 12px;
+}
+.adaptive-spacious {
+  --space: 40px;
+}
+.adaptive-type-system {
+  font-family: system-ui, sans-serif;
+}
+.adaptive-type-serif {
+  font-family: Georgia, serif;
+}
+.adaptive-type-mono {
+  font-family: ui-monospace, monospace;
+}
+.adaptive-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 2px solid;
+  padding-bottom: 16px;
+  font-size: 0.85em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.adaptive-use-header {
+  margin-bottom: var(--space);
+}
+.adaptive-use-header h1 {
+  font-size: 1rem;
+  margin: 0;
+}
+.adaptive-use-header p {
+  margin: 0;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.adaptive-intro {
+  padding: calc(var(--space) * 2) 0;
+  max-width: 70ch;
+}
+.adaptive-intro > p:first-child {
+  font-size: 0.8em;
+  text-transform: uppercase;
+  font-weight: bold;
+  letter-spacing: 0.1em;
+}
+.adaptive-intro h1 {
+  font-size: clamp(2.5rem, 6vw, 5.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  margin: 12px 0;
+}
+.adaptive-grid {
+  display: grid;
+  grid-template-columns: var(--adaptive-columns);
+  gap: var(--space);
+}
+.adaptive-layout-split .adaptive-grid {
+  column-gap: calc(var(--space) * 2);
+}
+.adaptive-section {
+  border-top: 2px solid;
+  padding-top: var(--space);
+}
+.adaptive-section h2 {
+  margin-top: 0;
+}
+.adaptive-offset .adaptive-section:nth-child(even) {
+  margin-top: var(--space);
+}
+.adaptive-align-center {
+  text-align: center;
+}
+.adaptive-align-end {
+  text-align: end;
+}
+.adaptive-emphasis-primary {
+  border-top-width: 6px;
+}
+.adaptive-emphasis-quiet {
+  border-top-width: 1px;
+}
+.adaptive-primary h2 {
+  font-size: 2rem;
+}
+.adaptive-layout-grid .adaptive-primary,
+.adaptive-layout-split .adaptive-primary {
+  background: var(--adaptive-text);
+  color: var(--adaptive-bg);
+  padding: var(--space);
+  border-top-color: var(--adaptive-accent);
+}
+.adaptive-primary button {
+  background: var(--adaptive-bg);
+  color: var(--adaptive-accent);
+}
+.adaptive-primary :focus-visible {
+  outline-color: var(--adaptive-bg);
+}
+.adaptive-section ul {
+  padding: 0;
+  list-style: none;
+}
+.adaptive-section li,
+.adaptive-section dl > div {
+  border-top: 1px solid;
+  padding: 12px 0;
+}
+.adaptive-reading-list {
+  padding-inline-start: 2em;
+}
+.adaptive-reading-list li {
+  padding-inline-start: 0.5em;
+}
+.adaptive-reading-list h3 {
+  margin: 0;
+}
+.adaptive-reading-list p {
+  margin-block: 0.5em 0;
+}
+.adaptive-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  text-align: start;
+}
+.adaptive-table-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 32rem;
+}
+.adaptive-table-scroll th,
+.adaptive-table-scroll td {
+  border: 1px solid;
+  padding: 0.6em;
+  text-align: start;
+  vertical-align: top;
+}
+.adaptive-table-scroll th p {
+  font-weight: normal;
+  margin-bottom: 0;
+}
+.adaptive-section dd {
+  margin: 0;
+  font-weight: bold;
+}
+.adaptive-field {
+  margin-block: 16px;
+  text-align: start;
+}
+.adaptive-field label {
+  display: block;
+}
+.adaptive-preview input,
+.adaptive-preview textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  padding: 10px;
+  background: var(--adaptive-bg);
+  color: var(--adaptive-text);
+  border: 2px solid;
+  font: inherit;
+}
+.adaptive-preview button {
+  background: transparent;
+  color: var(--adaptive-accent);
+  border: 2px solid;
+  font: inherit;
+  font-weight: bold;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.adaptive-layout-grid .adaptive-primary button,
+.adaptive-layout-split .adaptive-primary button {
+  background: var(--adaptive-bg);
+  color: var(--adaptive-accent);
+}
+.adaptive-preview :focus-visible,
+.adaptive-section:focus {
+  outline: 3px solid var(--adaptive-accent);
+  outline-offset: 3px;
+}
+.adaptive-layout-grid .adaptive-primary :focus-visible,
+.adaptive-layout-split .adaptive-primary :focus-visible {
+  outline-color: var(--adaptive-bg);
+}
+.adaptive-preview details {
+  margin-top: var(--space);
+}

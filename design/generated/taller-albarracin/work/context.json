@@ -1,0 +1,42 @@
+{
+  "id": "taller-albarracin",
+  "projectName": "Taller Albarracín",
+  "description": "Portada de un taller ficticio de tren delantero y carrocería en Villa Crespo que, después de un golpe, mide la forma de la pieza contra su perfil de referencia antes de decidir si se repara o se cambia, y lee la electrónica del auto en una mesa aparte.",
+  "clientRequests": [
+    "Mostrar con contenido concreto cómo el taller revisa una pieza golpeada: «Después de un golpe, la forma también cuenta.»",
+    "Que las propuestas no se vean genéricas: identidad propia del taller, números reales de la hoja de medición y voz de quien lo atiende."
+  ],
+  "projectNeeds": [
+    "Explicar la revisión en cinco pasos y la regla de la casa para decidir entre dejar, cambiar o estirar y remedir.",
+    "Separar claramente la medición de la forma del diagnóstico electrónico del Banco 2.",
+    "Presentar el taller, su historia y quién hace qué, y cerrar con cómo visitarlo."
+  ],
+  "audience": [
+    "Personas cuyo auto recibió un golpe (cordón, bache, toque al estacionar) y quieren saber si la pieza quedó bien antes de pagar una reparación"
+  ],
+  "tasks": [
+    "Entender cómo se revisa una pieza golpeada",
+    "Saber qué decide el taller según el desvío medido",
+    "Distinguir la medición de la forma del diagnóstico electrónico",
+    "Saber cómo llevar el auto al taller"
+  ],
+  "entities": ["Pieza", "Hoja de medición", "Desvío", "Tolerancia", "Orden", "Código de falla", "Taller", "Persona del taller"],
+  "views": ["Portada adaptable con secciones y navegación local"],
+  "constraints": [
+    "Todo el texto en español rioplatense. El taller, las personas, la dirección, el teléfono, las órdenes y las mediciones son ficticios: se avisa una sola vez por propuesta, no en cada bloque.",
+    "Sin imágenes ni fotografías: el renderer no admite gráficos, así que el plano de la pieza se expresa con su lectura en números."
+  ],
+  "successGoals": [
+    "Quien lee entiende que el taller decide con el número medido, sabe qué pasa con su pieza según el desvío y sabe cómo llevar el auto."
+  ],
+  "providedContent": [
+    {"text": "±1,0 mm", "provenance": "illustrative"},
+    {"text": "2", "provenance": "illustrative"},
+    {"text": "48 h", "provenance": "illustrative"},
+    {"text": "4,4 mm", "provenance": "illustrative"},
+    {"text": "1974", "provenance": "illustrative"},
+    {"text": "0", "provenance": "illustrative"},
+    {"text": "6,2 → 0,8 mm", "provenance": "illustrative"},
+    {"text": "1,2 millones", "provenance": "illustrative"}
+  ]
+}

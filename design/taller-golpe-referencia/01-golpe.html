@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Después de un golpe, la forma también cuenta · Taller Albarracín</title>
+<meta name="description" content="Taller Albarracín, Villa Crespo: escaneamos la pieza golpeada, la superponemos sobre su perfil de referencia y medimos cuántos milímetros se movió antes de decidir si se repara o se cambia.">
+<style>
+/* Design language: a drafting sheet. Paper, ink, one blue for "reference", one red for "deviation".
+   Type: system serif for voice, system mono for every measurement, system condensed for labels. No external requests. */
+:root{
+  --paper:#f2eee2;
+  --sheet:#f9f6ee;
+  --ink:#1a2030;
+  --ink-2:#444c5e;
+  --blue:#1b5a96;
+  --red:#b0261c;
+  --hair:#c4bca6;
+  --night:#0e1920;
+  --night-2:#16262f;
+  --night-ink:#e2ece8;
+  --night-mute:#9fb4b6;
+  --amber:#f2b84b;
+  --phos:#86dba8;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cond:"Avenir Next Condensed","DIN Alternate","Arial Narrow","Roboto Condensed",sans-serif;
+  --gutter:clamp(1.1rem,4vw,2.5rem);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--paper);color:var(--ink);font:1.0625rem/1.6 var(--serif);
+  background-image:linear-gradient(rgba(26,32,48,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(26,32,48,.045) 1px,transparent 1px);
+  background-size:24px 24px}
+h1,h2,h3,p,ul,ol,dl,dd,figure,table{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:inherit}
+.wrap{max-width:1240px;margin-inline:auto;padding-inline:var(--gutter)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.skip{position:absolute;left:var(--gutter);top:-4rem;background:var(--ink);color:var(--paper);padding:.6rem 1rem;font:600 .9rem var(--mono);z-index:10}
+.skip:focus{top:.6rem}
+
+/* ---------- Type atoms ---------- */
+.label{font:700 .78rem/1.3 var(--cond);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2)}
+.mono{font-family:var(--mono)}
+.mm{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mm i{font-style:normal;font-size:.55em;letter-spacing:.04em;margin-left:.2em;opacity:.85}
+h2{font:700 clamp(1.9rem,3.6vw,3rem)/1.08 var(--serif);letter-spacing:-.02em;text-wrap:balance}
+h2 em,h1 em{font-style:italic;font-weight:400}
+.lede{font-size:1.18rem;max-width:46ch}
+section{scroll-margin-top:1.5rem}
+
+/* ---------- Header ---------- */
+.top{border-bottom:2px solid var(--ink)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:.9rem 2rem;padding-block:1rem}
+.brand{display:flex;align-items:center;gap:.8rem;text-decoration:none}
+.brand svg{width:46px;height:46px;flex:none}
+.brand b{display:block;font:700 1.55rem/1 var(--serif);letter-spacing:-.02em}
+.brand small{display:block;margin-top:.2rem;font:700 .68rem/1.2 var(--cond);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+.top nav{margin-left:auto}
+.top nav ul{display:flex;flex-wrap:wrap;gap:.3rem 1.6rem}
+.top nav a{font:600 .8rem/1 var(--mono);letter-spacing:.04em;text-decoration:none;padding:.55rem 0;display:inline-block;border-bottom:2px solid transparent}
+.top nav a:hover{border-bottom-color:var(--ink)}
+.top .tel{font:700 .85rem/1 var(--mono);text-decoration:none;border:1.5px solid var(--ink);padding:.6rem .8rem}
+.top .tel:hover{background:var(--ink);color:var(--paper)}
+
+/* ---------- Hero ---------- */
+.hero{padding-block:clamp(2rem,4vw,3.6rem) clamp(2.5rem,5vw,4.5rem)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:2.5rem clamp(2rem,4vw,3.5rem);align-items:start}
+.hero .kick{display:flex;gap:.8rem;align-items:center;margin-bottom:1.3rem}
+.hero .kick span{display:inline-block;height:2px;width:2.4rem;background:var(--red)}
+h1{font:700 clamp(2.7rem,5.3vw,4.7rem)/1.02 var(--serif);letter-spacing:-.035em;margin-bottom:1.5rem}
+h1 em{color:var(--blue)}
+.cta{display:inline-flex;align-items:center;gap:1rem;margin-top:1.8rem;background:var(--ink);color:var(--paper);text-decoration:none;
+  font:700 1rem/1.25 var(--cond);letter-spacing:.06em;text-transform:uppercase;padding:1rem 1.25rem;min-height:52px;
+  box-shadow:5px 5px 0 var(--red);transition:transform .12s,box-shadow .12s}
+.cta span{font:1.3rem var(--mono)}
+.cta:hover{transform:translate(2px,2px);box-shadow:3px 3px 0 var(--red)}
+.cta:focus-visible{outline-color:var(--blue);outline-offset:6px}
+@media (prefers-reduced-motion:reduce){.cta{transition:none}}
+.facts{margin-top:2.4rem;border-top:2px solid var(--ink)}
+.facts div{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.7rem 0;border-bottom:1px solid var(--hair)}
+.facts dt{font:600 .95rem/1.3 var(--serif);color:var(--ink-2)}
+.facts dd{font-size:1.5rem;font-weight:700;color:var(--ink)}
+
+.plate{min-width:0}
+.sheet{background:var(--sheet);border:2px solid var(--ink);box-shadow:8px 8px 0 rgba(26,32,48,.12)}
+.sheet-scroll{overflow-x:auto}
+.sheet-scroll:focus-visible{outline-offset:-3px}
+.sheet svg{display:block;width:100%;height:auto}
+.block{display:grid;grid-template-columns:2.1fr .8fr 1.6fr .9fr 1fr;border-top:2px solid var(--ink)}
+.block div{padding:.55rem .75rem;border-left:1px solid var(--ink)}
+.block div:first-child{border-left:0}
+.block dt{font:700 .62rem/1.2 var(--cond);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+.block dd{font:600 .86rem/1.3 var(--mono);margin-top:.15rem}
+.scrollhint{display:none;font:600 .72rem/1.3 var(--mono);color:var(--ink-2);padding:.4rem .75rem;border-top:1px solid var(--hair)}
+.reading{margin-top:1.6rem}
+.reading caption{caption-side:top;text-align:left;margin-bottom:.4rem}
+.reading table{width:100%;border-collapse:collapse;font-size:.95rem}
+.reading th,.reading td{text-align:left;padding:.5rem .6rem .5rem 0;border-bottom:1px solid var(--hair);vertical-align:baseline}
+.reading thead th{font:700 .68rem/1.2 var(--cond);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);border-bottom:2px solid var(--ink)}
+.reading tbody th{font-weight:600;font-size:.95rem}
+.reading td.n{font:700 .9rem var(--mono);width:2.2rem}
+.reading td.d{font:700 1rem var(--mono);white-space:nowrap}
+.st{font:700 .74rem/1 var(--cond);letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.st.out{color:var(--red)}
+.st.in{color:var(--blue)}
+.st.out::before{content:"▲ "}
+.st.in::before{content:"● "}
+.scan{animation:sweep 7s linear infinite}
+@keyframes sweep{0%{transform:translateX(0)}100%{transform:translateX(600px)}}
+@media (prefers-reduced-motion:reduce){.scan{animation:none;opacity:0}}
+
+/* ---------- Walk-through ---------- */
+.walk{border-top:2px solid var(--ink);padding-block:clamp(3rem,6vw,5.5rem)}
+.walk .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:2rem clamp(2rem,5vw,4.5rem)}
+.walk .intro{position:sticky;top:1.5rem;align-self:start}
+.walk .intro h2{margin:.8rem 0 1.1rem}
+.walk .intro p+p{margin-top:.9rem}
+.walk .intro .pull{margin-top:1.6rem;border-left:4px solid var(--red);padding-left:1rem;font-style:italic}
+.steps{counter-reset:s}
+.steps li{display:grid;grid-template-columns:4.2rem minmax(0,1fr) 168px;gap:0 1.4rem;border-top:2px solid var(--ink);padding-block:1.5rem 1.7rem}
+.steps li:last-child{border-bottom:2px solid var(--ink)}
+.steps .no{font:700 2.4rem/1 var(--mono);color:var(--blue)}
+.steps h3{font:700 1.4rem/1.2 var(--serif);margin-bottom:.45rem}
+.steps p{color:var(--ink);max-width:52ch}
+.steps p b{font-family:var(--mono);font-size:.92em;font-weight:700}
+.steps figure{border:1.5px solid var(--ink);background:var(--sheet);align-self:start}
+.steps figure svg{display:block;width:100%;height:auto}
+.steps .why{margin-top:.6rem;font-size:.95rem;color:var(--ink-2)}
+
+/* ---------- Decision rule ---------- */
+.rule{padding-block:0 clamp(3rem,6vw,5.5rem)}
+.rule .wrap>header{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:1rem clamp(2rem,5vw,4.5rem);margin-bottom:2rem;align-items:end}
+.rule .wrap>header p{max-width:54ch}
+.rules li{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:0 clamp(2rem,5vw,4.5rem);padding:1.6rem 0;border-top:1px solid var(--ink);align-items:baseline}
+.rules li:last-child{border-bottom:2px solid var(--ink)}
+.rules .cond{font-size:clamp(1.9rem,3vw,2.6rem);font-weight:700;line-height:1.1}
+.rules .cond small{display:block;font:600 .9rem/1.4 var(--serif);color:var(--ink-2);margin-top:.35rem}
+.rules .verdict{font:800 clamp(1.5rem,2.4vw,2rem)/1.05 var(--cond);letter-spacing:.07em;text-transform:uppercase;margin-bottom:.45rem;display:flex;align-items:center;gap:.7rem}
+.rules .verdict::before{content:"";width:.9rem;height:.9rem;background:currentColor;flex:none}
+.v-keep{color:var(--blue)}
+.v-swap{color:var(--red)}
+.v-swap::before{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.v-pull{color:var(--ink)}
+.v-pull::before{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.v-keep::before{border-radius:50%}
+.rules p{max-width:56ch}
+
+/* ---------- Ledger ---------- */
+.ledger{padding-block:0 clamp(3rem,6vw,5.5rem)}
+.ledger h2{font-size:clamp(1.6rem,2.6vw,2.1rem);margin:.5rem 0 1.4rem}
+.ledger table{width:100%;border-collapse:collapse}
+.ledger th{font:700 .68rem/1.2 var(--cond);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);text-align:left;padding:.5rem 1rem .5rem 0;border-bottom:2px solid var(--ink)}
+.ledger td{padding:1.1rem 1rem 1.1rem 0;border-bottom:1px solid var(--hair);vertical-align:top;font-size:.98rem}
+.ledger td.o{font:700 1rem var(--mono)}
+.ledger td.m{font:700 1.15rem var(--mono);white-space:nowrap}
+.ledger td.m small{display:block;font:600 .72rem var(--mono);color:var(--ink-2);margin-top:.1rem}
+.ledger td.r{font:800 .85rem/1.2 var(--cond);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.ledger td.r.swap{color:var(--red)}
+.ledger td.r.keep{color:var(--blue)}
+.ledger td.r.pull{color:var(--ink)}
+.ledger td .who{display:block;color:var(--ink-2);font-size:.9rem;margin-top:.2rem}
+
+/* ---------- Electronic diagnosis (distinct: dark instrument panel) ---------- */
+.diag{background:var(--night);color:var(--night-ink);padding-block:clamp(3rem,6vw,5.5rem);border-block:6px solid var(--amber);
+  background-image:linear-gradient(rgba(134,219,168,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(134,219,168,.05) 1px,transparent 1px);background-size:32px 32px}
+.diag :focus-visible{outline-color:var(--amber)}
+.diag .wrap{align-items:start;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:2.5rem clamp(2rem,4vw,3.5rem)}
+.diag .label{color:var(--amber)}
+.diag h2{margin:.8rem 0 1.2rem;font-family:var(--serif)}
+.diag h2 em{color:var(--amber)}
+.diag p{color:var(--night-ink)}
+.diag .checks{margin-top:2rem;border-top:1px solid var(--night-mute)}
+.diag .checks div{padding:.9rem 0;border-bottom:1px solid #35505a}
+.diag .checks dt{font:700 .95rem/1.3 var(--mono);color:var(--phos)}
+.diag .checks dd{margin-top:.25rem;color:var(--night-ink);font-size:.98rem}
+.diag .sep{margin-top:1.8rem;font-size:.95rem;color:var(--night-mute);border-left:3px solid var(--amber);padding-left:1rem}
+.scope{background:#0a1318;border:2px solid var(--phos);font-family:var(--mono);min-width:0;box-shadow:0 0 0 6px var(--night-2)}
+.scope header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3rem 1rem;padding:.6rem .9rem;background:var(--night-2);border-bottom:1px solid var(--phos);font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--phos)}
+.scope table{width:100%;border-collapse:collapse;font-size:.84rem}
+.scope th{text-align:left;font-weight:600;font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--night-mute);padding:.6rem .9rem .4rem}
+.scope td{padding:.7rem .9rem;border-top:1px solid #29404a;vertical-align:top;line-height:1.4}
+.scope td.c{color:var(--amber);font-weight:700;white-space:nowrap}
+.scope td.s{color:var(--phos)}
+.scope td small{display:block;color:var(--night-mute);font-size:.76rem}
+.scope .trace{border-top:1px solid var(--phos);padding:.8rem .9rem .9rem}
+.scope .trace p{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--night-mute);display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.scope .trace svg{display:block;width:100%;height:auto;margin-top:.4rem}
+
+.scope .final{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;justify-content:space-between;align-items:baseline;padding:.8rem .9rem;border-top:1px solid var(--phos);font-size:.76rem;color:var(--night-mute)}
+.scope .final b{color:var(--phos);font-size:.86rem}
+
+/* ---------- Workshop ---------- */
+.shop{padding-block:clamp(3rem,6vw,5.5rem)}
+.shop .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:2.5rem clamp(2rem,5vw,4.5rem)}
+.shop h2{margin:.8rem 0 1.3rem}
+.shop blockquote{margin:0;font:italic 400 clamp(1.35rem,2.1vw,1.7rem)/1.35 var(--serif);border-left:4px solid var(--red);padding-left:1.1rem}
+.shop blockquote footer{margin-top:.8rem;font:700 .8rem/1.3 var(--cond);letter-spacing:.14em;text-transform:uppercase;font-style:normal;color:var(--ink-2)}
+.shop .voice{margin-top:2rem}
+.shop .voice li{padding:.8rem 0;border-top:1px solid var(--hair)}
+.shop .voice li:last-child{border-bottom:1px solid var(--hair)}
+.shop .voice b{font-family:var(--mono);font-size:.92em}
+.years{border-top:2px solid var(--ink)}
+.years div{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:1rem;padding:1rem 0;border-bottom:1px solid var(--hair)}
+.years dt{font:700 1.5rem/1.1 var(--mono);color:var(--blue)}
+.years dd b{display:block;font-size:1.08rem}
+.people{margin-top:2.2rem}
+.people h3{font:700 .78rem/1.3 var(--cond);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2);margin-bottom:.5rem}
+.people dl{border-top:2px solid var(--ink)}
+.people div{display:grid;grid-template-columns:minmax(0,12rem) minmax(0,1fr);gap:1rem;padding:.75rem 0;border-bottom:1px solid var(--hair)}
+.people dt{font-weight:700}
+.people dd{color:var(--ink-2);font-size:.97rem}
+
+/* ---------- Visit ---------- */
+.visit{background:var(--ink);color:var(--paper);padding-block:clamp(3rem,6vw,5.5rem)}
+.visit :focus-visible{outline-color:var(--amber)}
+.visit .wrap{align-items:start;display:grid;grid-template-columns:minmax(0,6fr) minmax(0,6fr);gap:2.5rem clamp(2rem,5vw,4.5rem)}
+.visit .label{color:var(--amber)}
+.visit h2{margin:.8rem 0 1.2rem}
+.visit p{max-width:48ch}
+.visit .where{margin-top:1.8rem;border-top:1px solid #5a6378}
+.visit .where div{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:1rem;padding:.8rem 0;border-bottom:1px solid #5a6378}
+.visit .where dt{font:700 .72rem/1.6 var(--cond);letter-spacing:.14em;text-transform:uppercase;color:#c9cfdb}
+.visit .where dd{font-size:1.02rem}
+.visit .acts{display:flex;flex-wrap:wrap;gap:.8rem;margin-top:1.8rem}
+.btn{display:inline-flex;align-items:center;min-height:50px;padding:.8rem 1.2rem;font:700 .95rem/1.2 var(--mono);text-decoration:none;border:2px solid var(--paper)}
+.btn.solid{background:var(--amber);border-color:var(--amber);color:var(--ink)}
+.btn:hover{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.map{background:#232b3d;border:2px solid var(--paper);min-width:0}
+.map svg{display:block;width:100%;height:auto}
+.map figcaption{padding:.6rem .9rem;border-top:1px solid #5a6378;font:600 .78rem/1.4 var(--mono);color:#c9cfdb}
+
+footer.site{background:var(--paper);padding-block:1.6rem 2.2rem;border-top:2px solid var(--ink)}
+footer.site .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem 3rem;align-items:baseline}
+footer.site p{font-size:.86rem;color:var(--ink-2);max-width:78ch}
+footer.site b{font-family:var(--serif);font-size:1.05rem;color:var(--ink)}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width:1020px){
+  .hero .wrap,.walk .wrap,.diag .wrap,.shop .wrap,.visit .wrap,.rule .wrap>header{grid-template-columns:minmax(0,1fr)}
+  .walk .intro{position:static}
+  .top nav{margin-left:0;flex-basis:100%}
+}
+@media (max-width:720px){
+  body{font-size:1rem}
+  .sheet-scroll svg{min-width:600px}
+  .scrollhint{display:block}
+  .block{grid-template-columns:1fr 1fr}
+  .block div{border-top:1px solid var(--ink);border-left:1px solid var(--ink)}
+  .block div:first-child{grid-column:1/-1;border-top:0;border-left:0}
+  .block div:nth-child(2),.block div:nth-child(4){border-left:0}
+  .steps li{grid-template-columns:3rem minmax(0,1fr);gap:0 1rem}
+  .steps figure{grid-column:2;margin-top:1rem;max-width:200px}
+  .steps .no{font-size:1.8rem}
+  .rules li{grid-template-columns:minmax(0,1fr);gap:.6rem}
+  .reading tbody th{font-weight:600;font-size:.95rem}
+.reading td.n{width:1.8rem}
+  /* Ledger table becomes a list of labelled blocks */
+  .ledger thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .ledger tr{display:block;border-bottom:1px solid var(--ink);padding:1rem 0}
+  .ledger td{display:flex;gap:1rem;border:0;padding:.25rem 0}
+  .ledger td::before{content:attr(data-l);flex:0 0 5.5rem;font:700 .66rem/1.8 var(--cond);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+  .years div{grid-template-columns:4.2rem minmax(0,1fr)}
+  .people div{grid-template-columns:minmax(0,1fr);gap:.1rem}
+  .visit .where div{grid-template-columns:5.8rem minmax(0,1fr)}
+  .scope thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .scope tr{display:block;padding:.2rem 0;border-top:1px solid #29404a}
+  .scope td{display:block;border:0;padding:.35rem .9rem}
+  .scope td.c{padding-bottom:0}
+  .scope td.s::before{content:"→ "}
+}
+</style>
+</head>
+<body>
+
+<!-- Shared symbols for the small step figures -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <g id="arm">
+      <path d="M26 26 L118 50 L26 76" fill="none" stroke="var(--ink)" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="M26 26 L118 50 L26 76" fill="none" stroke="var(--sheet)" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="118" cy="50" r="8" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.5"/>
+      <circle cx="26" cy="26" r="7" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.5"/>
+      <circle cx="26" cy="76" r="7" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.5"/>
+    </g>
+  </defs>
+</svg>
+
+<a class="skip" href="#contenido">Saltar al contenido</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#inicio" aria-label="Taller Albarracín, inicio">
+      <svg viewBox="0 0 46 46" aria-hidden="true" focusable="false">
+        <rect x="1.5" y="1.5" width="43" height="43" fill="none" stroke="#1a2030" stroke-width="3"/>
+        <path d="M9 12 L36 23 L9 34" fill="none" stroke="#1a2030" stroke-width="4" stroke-linejoin="round"/>
+        <circle cx="36" cy="23" r="4.5" fill="#b0261c"/>
+      </svg>
+      <span><b>Albarracín</b><small>Tren delantero y carrocería · Villa Crespo</small></span>
+    </a>
+    <nav aria-label="Principal">
+      <ul>
+        <li><a href="#revision">Revisión</a></li>
+        <li><a href="#diagnostico">Diagnóstico electrónico</a></li>
+        <li><a href="#taller">El taller</a></li>
+        <li><a href="#visita">Visitarnos</a></li>
+      </ul>
+    </nav>
+    <a class="tel" href="tel:+541155500142">(011) 5550-0142</a>
+  </div>
+</header>
+
+<main id="contenido">
+
+<!-- ======================= HERO ======================= -->
+<section class="hero" id="inicio" aria-labelledby="h-hero">
+  <div class="wrap">
+    <div class="copy">
+      <p class="label kick"><span aria-hidden="true"></span>Hoja de medición Nº 4127</p>
+      <h1 id="h-hero">Después de un golpe, la <em>forma</em> también cuenta.</h1>
+      <p class="lede">En el taller Albarracín no decimos «se ve bien». Escaneamos la pieza golpeada, la superponemos sobre su perfil de referencia y leemos cuántos milímetros se movió. Recién ahí se decide si se repara o se cambia.</p>
+      <a class="cta" href="#revision">Ver cómo se revisa una pieza <span aria-hidden="true">↓</span></a>
+      <dl class="facts">
+        <div><dt>Tolerancia en puntos de unión</dt><dd class="mm">±1,0<i>mm</i></dd></div>
+        <div><dt>Pasadas de escáner por pieza</dt><dd class="mm">2</dd></div>
+        <div><dt>Hoja de medición firmada en</dt><dd class="mm">48<i>h</i></dd></div>
+      </dl>
+    </div>
+
+    <figure class="plate">
+      <div class="sheet">
+        <div class="sheet-scroll" tabindex="0" role="region" aria-label="Plano de la pieza, desplazable horizontalmente">
+          <svg viewBox="0 0 780 470" role="img" aria-labelledby="plate-t plate-d">
+            <title id="plate-t">Brazo de control inferior sobre su perfil de referencia</title>
+            <desc id="plate-d">Dibujo en planta de un brazo de control inferior con forma de A, visto desde arriba, con el frente del auto hacia arriba. La referencia del fabricante aparece en azul con una banda de tolerancia de más y menos un milímetro. La pieza medida, en negro, se separa de la referencia en cuatro puntos: el asiento de la rótula 4,4 milímetros, la flexión del brazo inferior 4,3 milímetros y el buje trasero 1,5 milímetros están fuera de tolerancia; el buje delantero, 0,3 milímetros, está dentro. Las desviaciones están dibujadas ocho veces más grandes que en la pieza.</desc>
+            <defs>
+              <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="7" height="7" fill="#f9f6ee"/><line x1="0" y1="0" x2="0" y2="7" stroke="#1a2030" stroke-opacity=".28" stroke-width="2"/>
+              </pattern>
+              <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b0261c"/></marker>
+              <marker id="dm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#1a2030"/></marker>
+              <linearGradient id="beam" x1="0" x2="1"><stop offset="0" stop-color="#1b5a96" stop-opacity="0"/><stop offset="1" stop-color="#1b5a96" stop-opacity=".28"/></linearGradient>
+            </defs>
+
+            <!-- sheet frame with zone ticks -->
+            <g stroke="#1a2030" fill="none">
+              <path d="M130 0v10M260 0v10M390 0v10M520 0v10M650 0v10M130 460v10M260 460v10M390 460v10M520 460v10M650 460v10" stroke-width="1.5"/>
+            </g>
+
+            <!-- reference: tolerance band + dashed centerline + crosses -->
+            <g class="ref">
+              <path d="M150 110 L560 225 L150 340" fill="none" stroke="#1b5a96" stroke-opacity=".24" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+              <path d="M150 110 L560 225 L150 340" fill="none" stroke="#1b5a96" stroke-width="1.8" stroke-dasharray="9 5" stroke-linejoin="round"/>
+            </g>
+
+            <!-- axis of the car (dash-dot) and orientation -->
+            <path d="M70 40 V430" stroke="#1a2030" stroke-width="1" stroke-dasharray="14 4 2 4" opacity=".55"/>
+            <text x="80" y="262" font-family="ui-monospace,Menlo,monospace" font-size="12" fill="#444c5e">← eje del auto</text>
+            <g font-family="ui-monospace,Menlo,monospace" font-size="12" fill="#444c5e">
+              <path d="M40 90 V50" stroke="#444c5e" stroke-width="1.6" marker-end="url(#dm)"/>
+              <text x="26" y="106">FRENTE</text>
+            </g>
+
+            <!-- overall reference dimension -->
+            <g stroke="#1a2030" stroke-width="1.2" fill="none">
+              <path d="M150 84 V68 M560 84 V68"/>
+              <path d="M152 74 H558" marker-start="url(#dm)" marker-end="url(#dm)"/>
+            </g>
+            <text x="355" y="68" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" font-weight="700" fill="#1a2030" stroke="#f9f6ee" stroke-width="5" paint-order="stroke">410,0 mm · buje a rótula</text>
+
+            <!-- measured part: outlined, hatched body -->
+            <g class="measured">
+              <path d="M149 112 L584 251 L350 320 L157 350" fill="none" stroke="#1a2030" stroke-width="38" stroke-linejoin="round" stroke-linecap="round"/>
+              <path d="M149 112 L584 251 L350 320 L157 350" fill="none" stroke="url(#hatch)" stroke-width="34.5" stroke-linejoin="round" stroke-linecap="round"/>
+              <g fill="#f9f6ee" stroke="#1a2030" stroke-width="2.5">
+                <circle cx="149" cy="112" r="21"/><circle cx="157" cy="350" r="21"/><circle cx="584" cy="251" r="25"/>
+              </g>
+              <g fill="#1a2030"><circle cx="149" cy="112" r="7"/><circle cx="157" cy="350" r="7"/><circle cx="584" cy="251" r="10"/></g>
+            </g>
+
+            <!-- tolerance band on top so the exit from it stays visible -->
+            <path d="M150 110 L560 225 L150 340" fill="none" stroke="#1b5a96" stroke-opacity=".3" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+            <path d="M150 110 L560 225 L150 340" fill="none" stroke="#1b5a96" stroke-width="2" stroke-dasharray="9 5" stroke-linejoin="round"/>
+            <g stroke="#1b5a96" stroke-width="2"><path d="M140 110h20M150 100v20M140 340h20M150 330v20M550 225h20M560 215v20"/></g>
+
+            <!-- datum flags -->
+            <g font-family="ui-monospace,Menlo,monospace" font-size="13" font-weight="700" fill="#1a2030">
+              <g><path d="M108 110 H126" stroke="#1a2030" stroke-width="1.5"/><rect x="88" y="101" width="20" height="18" fill="#f9f6ee" stroke="#1a2030" stroke-width="1.5"/><text x="98" y="115" text-anchor="middle">A</text><path d="M126 105 v10 l-6 -5z" fill="#1a2030"/></g>
+              <g><path d="M108 340 H126" stroke="#1a2030" stroke-width="1.5"/><rect x="88" y="331" width="20" height="18" fill="#f9f6ee" stroke="#1a2030" stroke-width="1.5"/><text x="98" y="345" text-anchor="middle">B</text><path d="M126 335 v10 l-6 -5z" fill="#1a2030"/></g>
+              <g><path d="M560 190 V212" stroke="#1a2030" stroke-width="1.5"/><rect x="550" y="170" width="20" height="18" fill="#f9f6ee" stroke="#1a2030" stroke-width="1.5"/><text x="560" y="184" text-anchor="middle">C</text></g>
+            </g>
+
+            <!-- deviation vectors, reference point → measured point -->
+            <g stroke="#b0261c" stroke-width="3" fill="none">
+              <path d="M560 225 L580 247" marker-end="url(#ah)"/>
+              <path d="M341 286 L349 316" marker-end="url(#ah)"/>
+              <path d="M150 340 L155 346" marker-end="url(#ah)"/>
+            </g>
+
+            <!-- scanner sweep -->
+            <g class="scan" aria-hidden="true"><rect x="40" y="60" width="90" height="350" fill="url(#beam)"/><path d="M130 60V410" stroke="#1b5a96" stroke-width="2"/></g>
+
+            <!-- callouts: filled red = outside tolerance, outlined = inside -->
+            <g font-family="ui-monospace,Menlo,monospace">
+              <!-- 1 ball joint seat -->
+              <path d="M624 304 L600 268" stroke="#b0261c" stroke-width="1.6"/>
+              <circle cx="626" cy="312" r="13" fill="#b0261c"/><text x="626" y="317" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">1</text>
+              <text x="646" y="308" font-size="20" font-weight="700" fill="#b0261c" stroke="#f9f6ee" stroke-width="5" paint-order="stroke">4,4 mm</text>
+              <text x="646" y="326" font-size="12.5" fill="#1a2030" stroke="#f9f6ee" stroke-width="4" paint-order="stroke">asiento de rótula</text>
+              <!-- 2 arm flexion -->
+              <path d="M350 395 V342" stroke="#b0261c" stroke-width="1.6"/>
+              <circle cx="350" cy="408" r="13" fill="#b0261c"/><text x="350" y="413" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">2</text>
+              <text x="372" y="406" font-size="20" font-weight="700" fill="#b0261c">4,3 mm</text>
+              <text x="372" y="424" font-size="13" fill="#1a2030">flexión del brazo</text>
+              <!-- 3 rear bushing -->
+              <path d="M157 395 V373" stroke="#b0261c" stroke-width="1.6"/>
+              <circle cx="157" cy="408" r="13" fill="#b0261c"/><text x="157" y="413" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">3</text>
+              <text x="179" y="406" font-size="20" font-weight="700" fill="#b0261c">1,5 mm</text>
+              <text x="179" y="424" font-size="13" fill="#1a2030">buje trasero</text>
+              <!-- 4 front bushing (inside) -->
+              <circle cx="205" cy="36" r="12" fill="#f9f6ee" stroke="#1b5a96" stroke-width="2.5"/><text x="205" y="41" text-anchor="middle" font-size="14" font-weight="700" fill="#1b5a96">4</text>
+              <text x="227" y="34" font-size="20" font-weight="700" fill="#1b5a96">0,3 mm</text>
+              <text x="227" y="51" font-size="13" fill="#1a2030">buje delantero · dentro</text>
+              <path d="M196 45 L168 92" stroke="#1b5a96" stroke-width="1.6"/>
+            </g>
+          </svg>
+        </div>
+        <p class="scrollhint" aria-hidden="true">Deslizá el plano para recorrerlo →</p>
+        <dl class="block">
+          <div><dt>Pieza</dt><dd>Brazo de control inferior, delantero izq.</dd></div>
+          <div><dt>Orden</dt><dd>4127</dd></div>
+          <div><dt>Referencia</dt><dd>Perfil del fabricante, rev. C</dd></div>
+          <div><dt>Tolerancia</dt><dd>±1,0 mm</dd></div>
+          <div><dt>Desviaciones</dt><dd>dibujadas ×8</dd></div>
+        </dl>
+      </div>
+
+      <figcaption class="reading">
+        <table>
+          <caption class="label">Lectura de la hoja · golpe de cordón a 38 km/h</caption>
+          <thead><tr><th scope="col">Nº</th><th scope="col">Punto medido</th><th scope="col">Desvío</th><th scope="col">Estado</th></tr></thead>
+          <tbody>
+            <tr><td class="n">1</td><th scope="row">Asiento de la rótula</th><td class="d">4,4 mm</td><td><span class="st out">Fuera</span></td></tr>
+            <tr><td class="n">2</td><th scope="row">Flexión del brazo inferior</th><td class="d">4,3 mm</td><td><span class="st out">Fuera</span></td></tr>
+            <tr><td class="n">3</td><th scope="row">Eje del buje trasero</th><td class="d">1,5 mm</td><td><span class="st out">Fuera</span></td></tr>
+            <tr><td class="n">4</td><th scope="row">Eje del buje delantero</th><td class="d">0,3 mm</td><td><span class="st in">Dentro</span></td></tr>
+          </tbody>
+        </table>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ======================= WALK-THROUGH ======================= -->
+<section class="walk" id="revision" aria-labelledby="h-rev">
+  <div class="wrap">
+    <div class="intro">
+      <p class="label">La revisión, paso a paso</p>
+      <h2 id="h-rev">Cómo se revisa una pieza golpeada.</h2>
+      <p>Un brazo, una mangueta o un larguero pueden verse derechos y estar corridos cuatro milímetros. Por eso la revisión no empieza mirando: empieza fijando de dónde se mide.</p>
+      <p class="pull">Medir sin un punto de partida compartido es opinar con números.</p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <span class="no" aria-hidden="true">01</span>
+        <div>
+          <h3>Se escucha el golpe y se limpia la pieza</h3>
+          <p>Antes del escáner, la conversación: qué rueda pegó, a qué velocidad aproximada, qué ruido hizo. Después se quita barro y grasa de las zonas de medición, porque el láser lee la mugre como si fuera metal.</p>
+        </div>
+        <figure><svg viewBox="0 0 160 100" role="img" aria-label="Brazo con una etiqueta de orden 4127"><use href="#arm"/><g transform="rotate(-8 128 82)"><rect x="106" y="68" width="42" height="22" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.5"/><circle cx="111" cy="73" r="2" fill="var(--ink)"/><text x="130" y="83" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="10" font-weight="700" fill="var(--ink)">4127</text></g></svg></figure>
+      </li>
+      <li>
+        <span class="no" aria-hidden="true">02</span>
+        <div>
+          <h3>Se apoya en tres puntos, A, B y C</h3>
+          <p>La pieza se desmonta y se apoya sobre los mismos tres puntos que usa el plano del fabricante. En estructura soldada, el auto se ancla a la bancada por sus puntos de referencia. Todo lo que se mida depende de esta elección.</p>
+        </div>
+        <figure><svg viewBox="0 0 160 100" role="img" aria-label="Brazo apoyado sobre tres puntos marcados A, B y C"><use href="#arm"/><g fill="var(--ink)"><path d="M26 86 l-6 8 h12z"/><path d="M26 6 l-6 8 h12z" transform="translate(0 0)"/><path d="M118 62 l-6 8 h12z"/></g><g font-family="ui-monospace,Menlo,monospace" font-size="10" font-weight="700" fill="var(--blue)"><text x="38" y="97">B</text><text x="38" y="16">A</text><text x="130" y="72">C</text></g></svg></figure>
+      </li>
+      <li>
+        <span class="no" aria-hidden="true">03</span>
+        <div>
+          <h3>Se escanea dos veces</h3>
+          <p>Un brazo articulado con láser barre la pieza en unos <b>90 s</b> y devuelve alrededor de <b>1,2 millones</b> de puntos. Se hace una segunda pasada: si las dos difieren más de <b>0,1 mm</b>, algo se movió durante el escaneo y se repite.</p>
+        </div>
+        <figure><svg viewBox="0 0 160 100" role="img" aria-label="Brazo cubierto de puntos mientras una línea de escaneo lo cruza"><use href="#arm" opacity=".28"/><g fill="var(--blue)"><circle cx="30" cy="17" r="1.6"/><circle cx="42" cy="20" r="1.6"/><circle cx="55" cy="24" r="1.6"/><circle cx="68" cy="28" r="1.6"/><circle cx="81" cy="32" r="1.6"/><circle cx="94" cy="35" r="1.6"/><circle cx="107" cy="39" r="1.6"/><circle cx="34" cy="32" r="1.6"/><circle cx="47" cy="35" r="1.6"/><circle cx="60" cy="39" r="1.6"/><circle cx="73" cy="42" r="1.6"/><circle cx="86" cy="46" r="1.6"/><circle cx="30" cy="85" r="1.6"/><circle cx="42" cy="82" r="1.6"/><circle cx="55" cy="78" r="1.6"/><circle cx="68" cy="74" r="1.6"/><circle cx="34" cy="70" r="1.6"/><circle cx="47" cy="66" r="1.6"/><circle cx="60" cy="62" r="1.6"/></g><path d="M82 4V96" stroke="var(--blue)" stroke-width="1.8"/><rect x="82" y="4" width="3" height="92" fill="var(--blue)" opacity=".25"/></svg></figure>
+      </li>
+      <li>
+        <span class="no" aria-hidden="true">04</span>
+        <div>
+          <h3>Se superpone sobre la referencia por A, B y C</h3>
+          <p>La nube de puntos se acomoda al perfil del fabricante apoyándola en los tres puntos, <b>nunca por «mejor ajuste»</b>. El mejor ajuste reparte el error por toda la pieza y esconde justo el doblez que hay que encontrar.</p>
+        </div>
+        <figure><svg viewBox="0 0 160 100" role="img" aria-label="Perfil de referencia punteado en azul y pieza medida en rojo, separados en el extremo de la rótula"><path d="M26 26 L118 50 L26 76" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/><path d="M27 28 L130 60 L74 69 L28 80" fill="none" stroke="var(--red)" stroke-width="3" stroke-linejoin="round"/><circle cx="118" cy="50" r="3" fill="var(--blue)"/><circle cx="130" cy="60" r="3" fill="var(--red)"/></svg></figure>
+      </li>
+      <li>
+        <span class="no" aria-hidden="true">05</span>
+        <div>
+          <h3>Se lee punto por punto y se firma</h3>
+          <p>Se mide el desvío en cada unión: eje de buje, asiento de rótula, flexión del brazo. Con la tolerancia de <b>±1,0 mm</b>, cada punto queda dentro o fuera. La hoja sale con la pieza superpuesta y los números, para que el cliente la lea con su propio ojo.</p>
+        </div>
+        <figure><svg viewBox="0 0 160 100" role="img" aria-label="Brazo con una cota de 4,4 milímetros en el extremo de la rótula"><use href="#arm"/><path d="M118 50 L132 66" stroke="var(--red)" stroke-width="2.4"/><text x="100" y="94" font-family="ui-monospace,Menlo,monospace" font-size="16" font-weight="700" fill="var(--red)">4,4 mm</text></svg></figure>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ======================= DECISION RULE ======================= -->
+<section class="rule" aria-labelledby="h-rule">
+  <div class="wrap">
+    <header>
+      <h2 id="h-rule">Repara o se cambia: la regla de la casa.</h2>
+      <p>Con la hoja leída, la decisión no depende de quién esté de turno. Depende de cuánto se corrió la pieza y de qué tipo de pieza es.</p>
+    </header>
+    <ol class="rules">
+      <li>
+        <div class="cond mm">Δ ≤ 1,0 mm<small>en todos los puntos de unión</small></div>
+        <div><p class="verdict v-keep">Se deja</p><p>La pieza queda donde está y el cliente se lleva el informe. Si el auto hacía ruido, la causa se busca en otro lado: en el libro de órdenes de abajo hay un caso así.</p></div>
+      </li>
+      <li>
+        <div class="cond mm">Δ &gt; 1,0 mm<small>en una pieza atornillada: brazo, mangueta, barra</small></div>
+        <div><p class="verdict v-swap">Se cambia</p><p>Una pieza de suspensión doblada no se endereza: perdió su temple justo donde se dobló. Se cambia, y la nueva se escanea antes de montarla, porque también llegan piezas nuevas fuera de forma.</p></div>
+      </li>
+      <li>
+        <div class="cond mm">Δ &gt; 1,0 mm<small>en estructura soldada: larguero, torre, cuna</small></div>
+        <div><p class="verdict v-pull">Se estira y se remide</p><p>Se tracciona en la bancada y se vuelve a escanear. Si no cierra a ≤ 1,0 mm, o aparece una fisura en el metal, se cambia el sector. Nunca se entrega sin la segunda hoja.</p></div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ======================= LEDGER ======================= -->
+<section class="ledger" aria-labelledby="h-led">
+  <div class="wrap">
+    <p class="label">Libro de órdenes</p>
+    <h2 id="h-led">Tres golpes de este año, tal como los medimos.</h2>
+    <table>
+      <thead><tr><th scope="col">Orden</th><th scope="col">Golpe</th><th scope="col">Pieza</th><th scope="col">Desvío máx.</th><th scope="col">Resultado</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="o" data-l="Orden">4127</td>
+          <td data-l="Golpe"><span>Cordón a 38 km/h, rueda delantera izquierda.<span class="who">«Se veía derecho», dijo el dueño.</span></span></td>
+          <td data-l="Pieza">Brazo de control inferior</td>
+          <td class="m" data-l="Desvío">4,4 mm<small>asiento de rótula</small></td>
+          <td class="r swap" data-l="Resultado">Se cambió</td>
+        </tr>
+        <tr>
+          <td class="o" data-l="Orden">4093</td>
+          <td data-l="Golpe"><span>Bache en Juan B. Justo, con ruido seco al doblar.<span class="who">Venía a cambiar la mangueta; el ruido era de la cazoleta del amortiguador.</span></span></td>
+          <td data-l="Pieza">Mangueta delantera derecha</td>
+          <td class="m" data-l="Desvío">0,7 mm<small>eje de la maza</small></td>
+          <td class="r keep" data-l="Resultado">Se dejó</td>
+        </tr>
+        <tr>
+          <td class="o" data-l="Orden">4061</td>
+          <td data-l="Golpe"><span>Toque lateral al estacionar, puerta trasera trabada.<span class="who">Dos hojas: antes y después de la bancada.</span></span></td>
+          <td data-l="Pieza">Larguero trasero derecho</td>
+          <td class="m" data-l="Desvío">6,2 → 0,8 mm<small>tras estirar</small></td>
+          <td class="r pull" data-l="Resultado">Se estiró y se remidió</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ======================= ELECTRONIC DIAGNOSIS ======================= -->
+<section class="diag" id="diagnostico" aria-labelledby="h-diag">
+  <div class="wrap">
+    <div>
+      <p class="label">Banco 2 · Diagnóstico electrónico</p>
+      <h2 id="h-diag">La pieza volvió a su forma. ¿Lo sabe el <em>auto</em>?</h2>
+      <p class="lede">Otra mesa, otra persona y otro informe. Después de medir, Tomás conecta el auto y le pregunta a sus módulos qué registraron en el golpe y si siguen interpretando bien lo que sienten.</p>
+      <dl class="checks">
+        <div><dt>Sensores de rueda (ABS)</dt><dd>Se mira la señal de cada rueda en marcha; un conector golpeado pierde pulsos a ciertas velocidades.</dd></div>
+        <div><dt>Sensor de ángulo de dirección</dt><dd>Con una geometría nueva, el cero del volante cambia. Si no se recalibra, el testigo vuelve a encender.</dd></div>
+        <div><dt>Memoria de eventos de airbag</dt><dd>Se lee qué desaceleración registró el módulo, aunque no haya habido despliegue.</dd></div>
+        <div><dt>Cámara y radar de asistencia</dt><dd>Si se tocó el eje o el parabrisas, se calibran contra un blanco a distancia fija.</dd></div>
+      </dl>
+      <p class="sep">Medir la forma y leer la electrónica se hacen por separado: un auto bien alineado puede seguir con el testigo encendido.</p>
+    </div>
+
+    <div class="scope" role="group" aria-labelledby="scope-t">
+      <header><span id="scope-t">Banco 2 · Orden 4127</span><span>Lectura tras el cambio de brazo</span></header>
+      <table>
+        <thead><tr><th scope="col">Código</th><th scope="col">Módulo y lectura</th><th scope="col">Acción</th></tr></thead>
+        <tbody>
+          <tr><td class="c">C0051</td><td>Sensor de ángulo de dirección<small>centro corrido 3,2°</small></td><td class="s">Recalibrado, 0,0°</td></tr>
+          <tr><td class="c">C0035</td><td>Sensor de rueda delantera izq.<small>señal intermitente a 40 km/h</small></td><td class="s">Conector reemplazado</td></tr>
+          <tr><td class="c">U0121</td><td>Módulo ABS<small>comunicación perdida, histórico</small></td><td class="s">Borrado, sin reaparición</td></tr>
+        </tbody>
+      </table>
+      <div class="trace">
+        <p><span>Pulsos de rueda · prueba en rodillos a 40 km/h</span><span>Trazo 2 de 2: falla</span></p>
+        <svg viewBox="0 0 580 150" role="img" aria-labelledby="tr-t tr-d">
+          <title id="tr-t">Señal de dos sensores de rueda</title>
+          <desc id="tr-d">Dos trazas de pulsos. La de la rueda derecha es regular. La de la rueda izquierda pierde la señal durante un tramo largo y la recupera con pulsos más lentos, lo que revela un conector dañado.</desc>
+          <g font-family="ui-monospace,Menlo,monospace" font-size="14" fill="#9fb4b6"><text x="0" y="12">DEL. DER.</text><text x="0" y="90">DEL. IZQ.</text></g>
+          <g stroke="#29404a" stroke-width="1"><path d="M0 20H580M0 98H580"/><path d="M0 62H580M0 140H580"/></g>
+          <svg x="0" y="22" width="560" height="50" viewBox="0 0 560 50" overflow="hidden"><path fill="none" stroke="#86dba8" stroke-width="2" d="M0 34h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18"/></svg>
+          <svg x="0" y="100" width="560" height="50" viewBox="0 0 560 50" overflow="hidden"><path fill="none" stroke="#f2b84b" stroke-width="2" d="M0 34h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h8v-18h8v18h112h14v-18h14v18h14v-18h14v18h14v-18h14v18h9v-18h9v18h9v-18h9v18h9v-18h9v18h9v-18h9v18h9v-18h9v18h9v-18h9v18h9v-18h9v18"/></svg>
+          <path d="M232 104V144" stroke="#f2b84b" stroke-dasharray="3 3"/><path d="M344 104V144" stroke="#f2b84b" stroke-dasharray="3 3"/>
+          <text x="288" y="100" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="14" fill="#f2b84b">sin señal · 0,45 s</text>
+        </svg>
+      </div>
+      <p class="final"><span>Estado final</span><b>0 códigos activos · testigo apagado</b><span>Informe firmado: T. Ferreyra</span></p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= WORKSHOP ======================= -->
+<section class="shop" id="taller" aria-labelledby="h-shop">
+  <div class="wrap">
+    <div>
+      <p class="label">El taller</p>
+      <h2 id="h-shop">Medimos como se medía antes, con instrumentos de ahora.</h2>
+      <blockquote>
+        <p>Mi viejo alineaba con hilo y plomada. Yo mido con láser. La pregunta es la misma: ¿dónde debería estar esto?</p>
+        <footer>Lucía Albarracín · dirección y medición</footer>
+      </blockquote>
+      <ul class="voice">
+        <li>Decimos el número, no «se ve bien».</li>
+        <li>Si la pieza está dentro de <b>±1,0 mm</b>, lo escribimos aunque no cobremos el cambio.</li>
+        <li>La hoja siempre muestra la pieza superpuesta. Se puede discutir con ella en la mano.</li>
+      </ul>
+    </div>
+    <div>
+      <dl class="years">
+        <div><dt>1974</dt><dd><b>Un garaje en Gurruchaga.</b>Ernesto Albarracín abre un taller de alineación con un banco de hilos, una plomada y paciencia.</dd></div>
+        <div><dt>1991</dt><dd><b>Primera bancada de estirado.</b>El taller pasa del tren delantero a la carrocería: las estructuras también se miden.</dd></div>
+        <div><dt>2016</dt><dd><b>Lucía toma la dirección.</b>Ingeniera mecánica de la UTN, llevaba diez años midiendo en una planta de autopartes.</dd></div>
+        <div><dt>2021</dt><dd><b>Entra el brazo de escaneo.</b>La hoja de medición deja de ser una planilla y pasa a ser la pieza superpuesta.</dd></div>
+        <div><dt>2023</dt><dd><b>Se abre el Banco 2.</b>El diagnóstico electrónico ocupa su propia mesa y su propio informe.</dd></div>
+      </dl>
+      <div class="people">
+        <h3>Quién hace qué</h3>
+        <dl>
+          <div><dt>Lucía Albarracín</dt><dd>Dirección. Lee cada hoja de medición antes de que salga.</dd></div>
+          <div><dt>Ernesto Albarracín</dt><dd>Fundador. Los martes hace la primera mirada de los autos que llegan.</dd></div>
+          <div><dt>Tomás Ferreyra</dt><dd>Electrónica y calibración de asistencias, en el Banco 2.</dd></div>
+          <div><dt>Marcela Duarte</dt><dd>Recepción y presupuestos. Explica la hoja a quien la recibe.</dd></div>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= VISIT ======================= -->
+<section class="visit" id="visita" aria-labelledby="h-visit">
+  <div class="wrap">
+    <div>
+      <p class="label">Visitarnos</p>
+      <h2 id="h-visit">Traé el auto como quedó.</h2>
+      <p>No lo laves ni lo muevas más de lo necesario: la forma del golpe es parte de la información. La medición de una pieza se presupuesta antes y se descuenta si la reparación la hacemos acá.</p>
+      <dl class="where">
+        <div><dt>Dirección</dt><dd>Gurruchaga 1840, Villa Crespo, Ciudad de Buenos Aires</dd></div>
+        <div><dt>Horario</dt><dd>Lunes a viernes de 8:30 a 17:30. Sábados hasta las 12:30.</dd></div>
+        <div><dt>Teléfono</dt><dd class="mono">(011) 5550-0142</dd></div>
+        <div><dt>Correo</dt><dd class="mono">taller@albarracin.example</dd></div>
+      </dl>
+      <div class="acts">
+        <a class="btn solid" href="tel:+541155500142">Llamar al taller</a>
+        <a class="btn" href="mailto:taller@albarracin.example?subject=Medici%C3%B3n%20de%20pieza">Escribirnos</a>
+      </div>
+    </div>
+    <figure class="map">
+      <svg viewBox="0 0 520 380" role="img" aria-labelledby="map-t map-d">
+        <title id="map-t">Plano esquemático de las calles cercanas al taller</title>
+        <desc id="map-d">Esquema de tres calles: Gurruchaga, de norte a sur, cruzada por Loyola y por la avenida Warnes. El taller está sobre Gurruchaga, entre Loyola y la avenida Warnes.</desc>
+        <rect width="520" height="380" fill="#232b3d"/>
+        <g fill="#2d374d"><rect x="20" y="20" width="150" height="100"/><rect x="215" y="20" width="110" height="100"/><rect x="370" y="20" width="130" height="100"/><rect x="20" y="165" width="150" height="80"/><rect x="215" y="165" width="110" height="80"/><rect x="370" y="165" width="130" height="80"/><rect x="20" y="290" width="150" height="70"/><rect x="215" y="290" width="110" height="70"/><rect x="370" y="290" width="130" height="70"/></g>
+        <g stroke="#c9cfdb" stroke-width="2" opacity=".5"><path d="M192 0V380M347 0V380M0 142H520M0 267H520"/></g>
+        <path d="M192 0V380" stroke="#f2b84b" stroke-width="5"/>
+        <g font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e9f0">
+          <text transform="translate(180 340) rotate(-90)" font-weight="700" fill="#f2b84b">GURRUCHAGA</text>
+          <text x="400" y="136">LOYOLA</text><text x="400" y="261">AV. WARNES</text>
+        </g>
+        <g transform="translate(192 205)">
+          <rect x="-15" y="-15" width="30" height="30" fill="#f2b84b" stroke="#fff" stroke-width="2.5"/>
+          <path d="M-7 -6 L8 0 L-7 6" fill="none" stroke="#1a2030" stroke-width="3" stroke-linejoin="round"/>
+          <text x="26" y="6" font-size="15" font-weight="700" fill="#fff" font-family="ui-monospace,Menlo,monospace" stroke="#232b3d" stroke-width="4" paint-order="stroke">Albarracín 1840</text>
+        </g>
+      </svg>
+      <figcaption>Esquema sin escala. Entrada de autos por Gurruchaga, portón verde.</figcaption>
+    </figure>
+  </div>
+</section>
+
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <b>Albarracín</b>
+    <p>Aviso: el taller Albarracín, las personas, direcciones, teléfonos, órdenes y mediciones de esta página son ficticios. El plano de la pieza ilustra el método de trabajo y no representa una medición real.</p>
+  </div>
+</footer>
+
+<script>
+// On narrow screens the plan scrolls sideways; start centred so the deviations are in view.
+(function(){var r=document.querySelector('.sheet-scroll');if(r&&r.scrollWidth>r.clientWidth){r.scrollLeft=(r.scrollWidth-r.clientWidth)*.95;}})();
+</script>
+</body>
+</html>

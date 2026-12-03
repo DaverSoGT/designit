@@ -1,0 +1,22 @@
+# Agent-operated visual iteration
+Deliver a local conversation → visual choice → selected revision loop using the existing adaptive renderer. Preserve the manual workspace and earlier renderer work.
+
+## Specs
+S1. «sea el mismo agente el que va llenando los campos necesarios en la herramienta para que ya el usuario con base a las propuestas visuales, comience a iterar». The conversation agent prepares the context and proposals; the person need not enter JSON.
+S2. «el agente puede hacer uso del harness en el que se está ejecutando». Use local project tooling from the current harness, not a second conversation model in the browser.
+S3. Accepted walkthrough: «describís una necesidad → recibís propuestas visuales → elegís una → pedís un cambio en el chat → volvés a ver esa misma propuesta actualizada». The agent can identify the browser choice and version; changing the selected proposal preserves the others.
+
+## Tasks
+T1 [S1,S2] Blocked on independent startup-failure sign-off; ordinary Studio isolation passed. Agent entry point for preparing and validating a local review session; focused public tests and usage. Route: bounded writer. Commit: pending.
+T2 [S2,S3] UI corrections and cold mount independently verified after optimizer fix; commit pending. Browser choice and selected-proposal update, with explicit revision checks and preview delivery. Route: bounded writer after T1. Commit: pending.
+T3 [S1–S3] Full functional walkthrough passed and trial link delivered; final UI correction verification pending. Verify the full user/agent walkthrough and compatibility; deliver manual trial link. Route: independent verification. Commit: pending.
+
+## Log
+L1. «Bueno hagamos lo una realidad, empecemos con la implementación del uso de la herramienta por el agente y para el usuario de forma orgánica»
+L2. Existing uncommitted priorities 1–6 and untracked evidence are out of scope for commits. Do not publish. Discovery complete. T1 protocol implemented with 3 focused tests and typecheck passing; independent boundary verification pending. T2 consumes the documented protocol on its own route.
+L3. T2 Chromium RED then GREEN on the local launcher, selection, revision and ordinary routes. Initial local failure artifacts may contain expired browser capabilities; do not publish. T1 verification investigating optimizer cache isolation. T3 independent full walkthrough launched.
+L4. Independent CLI/Chromium functional walkthrough passed S1–S3, including unchanged nonselected proposals, stale/competing updates and legacy routes. Ordinary Vite metadata unchanged throughout cache isolation probe. Startup failure cleanup: independent corrected candidate 5/6 (one temporary cache survived); writer 6/6 after adding diagnostics only; no retained stderr or surviving directory to reconcile, no blind retry. T1 not signed off. Manual local session shared separately; no capabilities retained in tracking. T2 corrections followed.
+L5. T2 accessible names, expired-session invalidation and focus guard corrected, focused diagnostics passed; final cold-start Chromium run failed before assertions (null React useRef). One independent cold navigation loaded all 9 cards with a single React core; accessible names, scoped axe, keyboard focus, reentry guard and 503 recovery passed. Earlier null-useRef startup failure not reproduced or explained; no blind retry, sign-off or work-unit commit.
+L6. Human pilot request: «En esta quiero ver los requisitos antes del formulario». Agent read actual selected compare-and-check version 4, retained the existing checklist, appended the existing workshop request form, and verified revision 5 with unchanged brief and eight siblings. The human was directed to refresh the same session.
+L7. Human confirmation: «Si aparece así». The person observed the requested requirements-before-form order in the pilot. This completes the manual iteration check, not the unrelated startup reliability sign-offs.
+L8. Human reported black screen in R2. Reproduced null useRef in Chromium and observed ReactDOM missing the shared React import. Pinning the session optimizer to React, ReactDOM client and both JSX runtimes in one batch restored all nine at 1440/390. Typecheck and 6 server tests passed. Independent fresh Chromium probe confirmed one shared React core, all nine cards, no page error and UI access/selection recovery. Prior independent malformed-manifest cleanup discrepancy remains separate and unclosed.

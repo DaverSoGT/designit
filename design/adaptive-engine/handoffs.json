@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-workshop-index.html",
+  "handoffs": {
+    "01-workshop-index.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-17T08:16:44.544Z",
+      "startedAt": "2026-11-17T08:16:52.454Z",
+      "implementedAt": "2026-11-19T03:59:32.121Z",
+      "feature": "odd/tasks/adaptive-design-engine.md",
+      "note": "The shared-workshop reference is implemented through a validated nine-direction bundle and the adaptive renderer, not a fixed pixel-for-pixel template. Both production examples and the full E2E suite passed."
+    }
+  }
+}

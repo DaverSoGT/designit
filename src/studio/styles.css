@@ -42,6 +42,14 @@ textarea:focus-visible,
   padding: 0 5%;
   gap: 20px;
 }
+.studio-adaptive-link {
+  color: #c6f17f;
+  text-decoration: underline;
+}
+.studio-adaptive-link:focus-visible {
+  outline: 2px solid #c6f17f;
+  outline-offset: 3px;
+}
 .wordmark {
   display: flex;
   gap: 11px;

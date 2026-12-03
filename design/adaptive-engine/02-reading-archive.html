@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reading room / public index</title>
+    <style>
+      :root {
+        --bg: #f8f5ec;
+        --ink: #25201d;
+        --accent: #793b31;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          17px/1.55 Georgia,
+          serif;
+      }
+      a,
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      a:focus-visible,
+      button:focus-visible,
+      input:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 4px;
+      }
+      .page {
+        max-width: 1300px;
+        margin: auto;
+        padding: 24px 52px;
+      }
+      header {
+        border-bottom: 1px solid;
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        padding-bottom: 18px;
+        font:
+          700 12px/1.4 system-ui,
+          sans-serif;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      main {
+        max-width: 960px;
+        margin: auto;
+      }
+      .intro {
+        padding: 62px 0 42px;
+        border-bottom: 3px solid;
+      }
+      .kicker,
+      .meta,
+      label {
+        font:
+          700 12px/1.4 system-ui,
+          sans-serif;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .intro h1 {
+        font-size: clamp(48px, 8vw, 108px);
+        font-weight: 400;
+        letter-spacing: -0.055em;
+        line-height: 0.98;
+        margin: 16px 0 25px;
+      }
+      .intro p {
+        max-width: 530px;
+        font-size: 21px;
+        margin: 0;
+      }
+      .search {
+        padding: 28px 0;
+        border-bottom: 1px solid;
+      }
+      .search form {
+        display: flex;
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .search input {
+        min-width: 0;
+        flex: 1;
+        background: transparent;
+        border: 1px solid;
+        padding: 12px;
+      }
+      .search button {
+        border: 0;
+        background: var(--ink);
+        color: var(--bg);
+        padding: 12px 20px;
+        cursor: pointer;
+      }
+      .status {
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        margin-bottom: 0;
+      }
+      .list h2 {
+        font:
+          700 12px/1.4 system-ui,
+          sans-serif;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        margin: 30px 0 12px;
+      }
+      .entry {
+        display: grid;
+        grid-template-columns: 100px 1fr;
+        gap: 24px;
+        padding: 23px 0;
+        border-top: 1px solid;
+      }
+      .entry h3 {
+        font-size: 30px;
+        line-height: 1.12;
+        font-weight: 400;
+        margin: 0 0 7px;
+      }
+      .entry p {
+        margin: 0;
+        max-width: 580px;
+      }
+      .foot {
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        border-top: 1px solid;
+        padding: 22px 0 40px;
+      }
+      @media (max-width: 700px) {
+        .page {
+          padding: 20px;
+        }
+        header {
+          flex-wrap: wrap;
+        }
+        .intro {
+          padding: 40px 0 30px;
+        }
+        .intro p {
+          font-size: 18px;
+        }
+        .entry {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+        .search form {
+          flex-wrap: wrap;
+        }
+        .search input {
+          flex-basis: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <span>Fieldnotes / reading archive</span
+        ><span>Illustrative public catalog</span>
+      </header>
+      <main>
+        <section class="intro">
+          <div class="kicker">An index of ideas / demonstration</div>
+          <h1>Read between<br />the lines.</h1>
+          <p>
+            A fictional catalog of short readings about making, keeping and
+            sharing knowledge.
+          </p>
+        </section>
+        <section class="search">
+          <h2 class="kicker">Find a reading</h2>
+          <form id="search">
+            <label for="query">Search titles and descriptions</label
+            ><input id="query" type="text" autocomplete="off" /><button>
+              Search examples
+            </button>
+          </form>
+          <p class="status" id="status" role="status">
+            Showing all illustrative records.
+          </p>
+        </section>
+        <section class="list">
+          <h2>Catalog / illustrative records</h2>
+          <div id="entries">
+            <article class="entry">
+              <div class="meta">Essay / making</div>
+              <div>
+                <h3>The useful margin</h3>
+                <p>Notes on leaving room for revision in a shared practice.</p>
+              </div>
+            </article>
+            <article class="entry">
+              <div class="meta">Notebook / keeping</div>
+              <div>
+                <h3>A small inventory</h3>
+                <p>How a list can preserve the context around an object.</p>
+              </div>
+            </article>
+            <article class="entry">
+              <div class="meta">Essay / sharing</div>
+              <div>
+                <h3>Instructions for a visitor</h3>
+                <p>Thinking about the knowledge a new reader needs first.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+        <p class="foot">
+          Design reference / exploratory 02 — a type-led stack favors reading
+          and wayfinding over a dense comparison grid. Records are fictional.
+        </p>
+      </main>
+    </div>
+    <script>
+      const form = document.querySelector("#search"),
+        query = document.querySelector("#query"),
+        entries = [...document.querySelectorAll(".entry")],
+        status = document.querySelector("#status");
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const term = query.value.trim().toLowerCase();
+        let shown = 0;
+        entries.forEach((entry) => {
+          const match = entry.textContent.toLowerCase().includes(term);
+          entry.hidden = !match;
+          if (match) shown++;
+        });
+        status.textContent = term
+          ? shown
+            ? `${shown} illustrative record${shown === 1 ? "" : "s"} match “${query.value.trim()}”.`
+            : `No illustrative records match “${query.value.trim()}”. Clear the search to see all records.`
+          : "Showing all illustrative records.";
+      });
+    </script>
+  </body>
+</html>

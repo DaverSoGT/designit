@@ -1,0 +1,13 @@
+{
+  "title": "Taller Albarracín · Referencia",
+  "brief": "Landing de referencia para un taller ficticio de tren delantero y carrocería en Villa Crespo (Taller Albarracín). Idea: después de un golpe, el taller compara la geometría de la pieza dañada contra una referencia antes de decidir si repara o cambia. Héroe = plano técnico anotado (brazo de control inferior, desvíos en mm); el diagnóstico electrónico es una sección aparte y claramente distinta. Titular y CTA aprobados: «Después de un golpe, la forma también cuenta.» / «Ver cómo se revisa una pieza».",
+  "artboards": [
+    {
+      "file": "01-golpe.html",
+      "title": "Hoja de medición",
+      "tradeoff": "Lenguaje de plano técnico con identidad fuerte y casos concretos; es denso y la lectura completa del plano en pantallas angostas requiere desplazarlo de costado.",
+      "width": 1280,
+      "height": 6263
+    }
+  ]
+}

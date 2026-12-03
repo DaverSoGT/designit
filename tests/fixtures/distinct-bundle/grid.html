@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Grid</title>
+    <style>
+      body { margin: 0; padding: 32px; background: #050505; color: #39ff14; font: 700 14px/1.4 Menlo, monospace; }
+      h1 { font: 700 40px Menlo, monospace; margin: 0 0 24px; text-transform: uppercase; }
+      .cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+      .cells div { height: 150px; border: 2px solid #39ff14; padding: 12px; background: #0a2a0a; }
+      .cells div:nth-child(3n) { border-color: #ff2bd6; background: #2a0a24; color: #ff2bd6; }
+    </style>
+  </head>
+  <body>
+    <h1>Slots</h1>
+    <div class="cells">
+      <div>mon 9</div><div>mon 14</div><div>tue 9</div><div>tue 14</div>
+      <div>wed 9</div><div>wed 14</div><div>thu 9</div><div>thu 14</div>
+      <div>fri 9</div><div>fri 14</div><div>sat 9</div><div>sat 14</div>
+    </div>
+  </body>
+</html>

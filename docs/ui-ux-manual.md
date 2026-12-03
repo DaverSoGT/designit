@@ -1,8 +1,8 @@
 # UI/UX manual: design for the task
 
 Use this guide to develop and review task-focused interface directions, informed by references rather than copied from them.
-It is advisory repository guidance for people and agents; it is **not automatically injected into app providers** and changes no runtime contract.
-The current engine remains bounded to six controlled compositions; this manual does not add renderer families or promise arbitrary generated interfaces.
+It is advisory repository guidance for people and agents. The real provider includes a compact, versioned selection of criteria derived from this manual in its prompt; it does **not** read or inject the full manual at runtime. See [generation guidance](generation-guidance.md) for the integration and its limits.
+Legacy v1 remains bounded to six controlled compositions. The separate adaptive workflow accepts nine proposals composed from bounded stack, split and grid primitives; neither workflow promises arbitrary generated interfaces. An adaptive proposal may additionally carry an optional free-mode document. Today it is only stored and validated and the workspace shows the structured proposal; any renderer must isolate it in a sandbox, and the structured spec remains the source of truth for its copy.
 See the [Studio guide](studio.md) for what the existing previews actually do.
 
 ## Quick path
@@ -140,7 +140,7 @@ Verification needed / evidence available:
 3. Propose directions with distinct hierarchy, composition and interaction where useful; explain why each serves the task.
 4. Map realistic content, core actions, states, narrow layouts and keyboard behavior. Flag unsupported capabilities.
 5. Review against the checklist and distinguish observed checks from recommendations or assumptions.
-6. Work within the existing contracts and six bounded compositions; any runtime change requires separate authorization.
+6. Work within the applicable contract: six controlled legacy v1 compositions or the adaptive contract's bounded primitives and nine-proposal bundle. Neither permits arbitrary layout in the tool's own page; a free-mode document is authored layout that, once a renderer exists, must only be rendered inside an isolated sandbox (see `docs/adaptive-engine.md`) and must still meet this manual and the accessibility checklist.
 
 ## Acceptance checklist
 
