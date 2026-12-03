@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Casa Ferrer — desde 1938, bajo el poste de barbero</title>
+<style>
+{{@css}}
+:root{--red:#C8102E;--navy:#0E2A5C;--chrome:#C9CED6;--white:#FFFFFF;--ink:#0E2A5C;--focus:#FFD400}
+body{background:var(--white);color:var(--ink);font:17px/1.55 "Gill Sans","Gill Sans MT",Calibri,sans-serif}
+h1,h2,h3,h4,.yr{font-family:Rockwell,"Rockwell Extra Bold","Roboto Slab",serif;font-weight:700}
+:focus-visible{outline:4px solid var(--focus);outline-offset:3px;box-shadow:0 0 0 7px var(--navy)}
+.page{display:grid;grid-template-columns:290px 1fr}
+.spine{position:sticky;top:0;height:100vh;display:flex;align-items:stretch;background:var(--navy);z-index:4;border-right:6px solid var(--chrome)}
+.spine svg{flex:0 0 140px;width:140px;height:100%}
+.tags{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;justify-content:space-around;flex:1;padding:24px 0}
+.tag{display:block;width:100%;text-align:left;background:var(--chrome);color:var(--navy);border:0;padding:9px 14px 9px 14px;font:700 14px Rockwell,serif;min-height:44px;clip-path:polygon(0 0,100% 0,88% 50%,100% 100%,0 100%);margin-left:-6px;padding-left:20px}
+.tag[aria-current=true]{background:var(--red);color:var(--white)}
+.main{min-width:0}
+.hero{background:var(--red);color:var(--white);min-height:100vh;display:grid;grid-template-columns:1.25fr .75fr;gap:20px;align-items:center;padding:clamp(18px,4vw,56px)}
+h1{margin:0;font-size:clamp(34px,5.6vw,84px);line-height:1;letter-spacing:-.01em}
+.hero p{font-size:20px;max-width:34ch}
+.since{display:inline-block;background:var(--white);color:var(--red);font:700 17px Rockwell,serif;padding:4px 12px;margin-bottom:16px;letter-spacing:.08em}
+.ill{font-size:13.5px;margin-top:14px;max-width:44ch;border-left:4px solid var(--white);padding-left:10px}
+.tools{width:100%;max-width:340px;justify-self:center}
+.go{background:var(--white);color:var(--red);border:0;padding:13px 22px;font:700 18px Rockwell,serif;min-height:48px}
+.band{position:relative;padding:clamp(22px,4vw,54px) clamp(18px,4vw,56px);padding-left:calc(clamp(18px,4vw,56px) + 26px)}
+.band:before{content:"";position:absolute;top:0;bottom:0;left:0;width:20px;background:repeating-linear-gradient(135deg,var(--red) 0 14px,var(--white) 14px 28px,var(--navy) 28px 42px)}
+.band:nth-of-type(even):before{left:auto;right:0}.band:nth-of-type(even){padding-left:clamp(18px,4vw,56px);padding-right:calc(clamp(18px,4vw,56px) + 26px)}
+.band.dk{background:var(--navy);color:var(--white)}.band.rd{background:var(--red);color:var(--white)}.band.gr{background:#E6E9EE}
+.band.dk:before,.band.rd:before{filter:none}
+.band>h2{margin:0 0 4px;font-size:clamp(34px,5vw,64px);line-height:1}
+.band>.sub{margin:0 0 20px;font:700 14px Rockwell,serif;letter-spacing:.14em;text-transform:uppercase;color:inherit;opacity:.92}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 28px}.s2{grid-column:span 2}.s3{grid-column:1/-1}
+h3{margin:0 0 10px;font-size:clamp(22px,2.4vw,30px);line-height:1.1}
+details{border-top:3px solid currentColor}details:last-child{border-bottom:3px solid currentColor}
+summary{padding:10px 2px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px;font:700 17px/1.25 Rockwell,serif;min-height:46px;align-items:center}summary::-webkit-details-marker{display:none}summary:after{content:"+";font:700 24px Rockwell,serif}details[open]>summary:after{content:"−"}
+details>p{margin:0 0 10px;max-width:60ch}dl.kv{margin:0 0 8px;display:grid;gap:2px}dl.kv div{display:flex;flex-wrap:wrap;gap:0 10px}dt{font-weight:700;min-width:5.5em;font-size:13px;text-transform:uppercase;letter-spacing:.05em}dd{margin:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px}
+.cards article{background:var(--white);color:var(--navy);border-top:8px solid var(--red);padding:12px 14px}.cards h4{margin:0 0 4px;font-size:19px;line-height:1.15}.cards p{margin:0}
+.dk .cards article{background:#16397A;color:var(--white);border-top-color:var(--chrome)}
+.m{list-style:none;margin:0;padding:0;display:grid;gap:10px}.m li{background:var(--navy);color:var(--white);padding:10px 14px;border-left:10px solid var(--red)}.m b{display:block;font:700 34px Rockwell,serif}.m span{font-size:14px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:2px 26px}.fields div{display:block;padding:8px 0;border-bottom:2px solid currentColor}.fields dt{display:block}
+.aviso{margin-top:26px;border:3px dashed currentColor;padding:12px 16px;font-size:15px}.aviso h3{font-size:20px;margin:0 0 4px}
+.rd summary:focus-visible,.dk summary:focus-visible{outline-color:#FFD400}
+.cn{display:none}
+.chs{display:none}
+@media (max-width:900px){.page{display:block}.spine{position:fixed;left:0;top:0;bottom:0;width:44px;height:auto;border-right:3px solid var(--chrome);z-index:3}.spine svg{flex:0 0 36px;width:36px}.tags{display:none}
+ .main{margin-left:44px}.chs{display:block;position:sticky;top:0;z-index:5;background:var(--navy);padding:6px 8px;overflow-x:auto;white-space:nowrap}.chs .tag{display:inline-block;width:auto;margin:0 4px 0 0;clip-path:none;padding:8px 14px;border-radius:2px;min-height:44px}
+ .hero{grid-template-columns:1fr;min-height:0}.g3{grid-template-columns:minmax(0,1fr)}.g3>*{min-width:0}.s2{grid-column:auto}.band{padding-left:calc(18px + 18px)}.band:before{width:12px}.band:nth-of-type(even){padding-left:calc(18px + 18px);padding-right:18px}.band:nth-of-type(even):before{left:0;right:auto}}
+</style>
+</head>
+<body>
+<main aria-label="Casa Ferrer — desde 1938, la historia en un poste de barbero">
+<div class="page">
+<aside class="spine" aria-label="Poste de barbero ilustrado y capítulos">
+<svg id="pole" viewBox="0 0 140 640" role="img" aria-label="Ilustración de un poste de barbero con espiral roja, blanca y azul, que gira al desplazarse" aria-describedby="ill" preserveAspectRatio="xMidYMid meet">
+<defs>
+<pattern id="sp" width="56" height="120" patternUnits="userSpaceOnUse"><rect width="56" height="120" fill="#FFFFFF"/><polygon points="0,10 56,-18 56,22 0,50" fill="#C8102E"/><polygon points="0,70 56,42 56,82 0,110" fill="#0E2A5C"/><polygon points="0,-50 56,-78 56,-38 0,-10" fill="#0E2A5C"/><polygon points="0,130 56,102 56,142 0,170" fill="#C8102E"/></pattern>
+<linearGradient id="gl" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".22" stop-color="#fff" stop-opacity=".5"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
+<linearGradient id="cr" x1="0" x2="1"><stop offset="0" stop-color="#8C93A0"/><stop offset=".4" stop-color="#F4F6F9"/><stop offset="1" stop-color="#7C8492"/></linearGradient>
+<clipPath id="cy"><rect x="22" y="70" width="56" height="500" rx="6"/></clipPath>
+</defs>
+<g transform="translate(44 0)"><g clip-path="url(#cy)"><rect id="spiral" x="22" y="-200" width="56" height="1100" fill="url(#sp)"/></g>
+<rect x="22" y="70" width="56" height="500" rx="6" fill="url(#gl)"/>
+<path d="M16 70h68v-14c0-18-14-30-34-30S16 38 16 56z" fill="url(#cr)"/><circle cx="50" cy="22" r="9" fill="url(#cr)"/>
+<path d="M16 570h68v18c0 10-6 16-12 16H28c-6 0-12-6-12-16z" fill="url(#cr)"/><rect x="34" y="604" width="32" height="24" fill="#7C8492"/></g>
+<g id="beads" aria-hidden="true" font-family="Gill Sans,Calibri,sans-serif" font-size="12" fill="#C9CED6"></g>
+</svg>
+<ul class="tags" id="tags"></ul>
+</aside>
+<div class="main">
+<nav class="chs" aria-label="Capítulos (versión angosta)" id="chs"></nav>
+<header class="hero" id="inicio">
+<div><span class="since">DESDE 1938</span><h1>{{t portada}}</h1><p>{{b portada}}</p>{{act portada}}
+<p class="ill" id="ill">Ilustración dibujada por código: el poste, la navaja y el peine son ilustrativos. Las cifras de la casa también lo son.</p></div>
+<svg class="tools" viewBox="0 0 340 360" role="img" aria-label="Ilustración en línea de una navaja de barbero abierta y un peine" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(190 120) rotate(-32)"><path d="M0 -10H-150C-168 -10 -172 8 -154 12L0 22Z"/><path d="M-130 -2H-20" stroke-width="2.5"/></g>
+<g transform="translate(190 120) rotate(38)"><rect x="-6" y="-15" width="190" height="30" rx="15"/><path d="M40 0H150" stroke-width="2.5"/></g><circle cx="190" cy="120" r="9" fill="#C8102E"/>
+<path d="M30 288H310V318H30z"/><path d="M44 318V352M66 318V348M88 318V352M110 318V348M132 318V352M154 318V348M176 318V352M198 318V348M220 318V352M242 318V348M264 318V352M286 318V348" stroke-width="4"/>
+</svg>
+</header>
+
+<section class="band" id="historia" aria-labelledby="h-historia"><h2 id="h-historia">Historia</h2><p class="sub">De la barbería de 1938 al laboratorio de hoy</p>
+<div class="g3"><div class="s2"><h3>{{t historia}}</h3>{{items historia mode=det}}</div><div><h3>{{t cifras}}</h3>{{metrics cifras}}</div></div></section>
+
+<section class="band gr" id="gente" aria-labelledby="h-gente"><h2 id="h-gente">Gente</h2><p class="sub">Quiénes hacen Casa Ferrer</p>
+<h3>{{t gente}}</h3>{{items gente mode=card cls=cards tag=h4}}</section>
+
+<section class="band dk" id="madrugada" aria-labelledby="h-madrugada"><h2 id="h-madrugada">Madrugada</h2><p class="sub">Cómo se hizo, qué tiene y cómo es el frasco</p>
+<div class="g3"><div id="hechura"><h3>{{t hechura}}</h3>{{items hechura mode=det}}</div>
+<div class="s2" id="piramide"><h3>{{t piramide}}</h3><div class="g3" style="gap:0 18px"><div><h4 class="yr">Salida</h4>{{items piramide mode=det only="Salida|Salida a corazón"}}</div><div><h4 class="yr">Corazón</h4>{{items piramide mode=det only="Corazón|Corazón a fondo"}}</div><div><h4 class="yr">Fondo</h4>{{items piramide mode=det only=Fondo}}</div></div></div>
+<div class="s3" id="frasco"><h3>{{t frasco}}</h3>{{fields frasco cls="kv fields"}}</div></div></section>
+
+<section class="band" id="comprar" aria-labelledby="h-comprar"><h2 id="h-comprar">Comprar</h2><p class="sub">Formatos y precios en dólares</p>
+<div id="formatos"><h3>{{t formatos}}</h3>{{items formatos mode=card cls=cards tag=h4}}</div></section>
+
+<section class="band rd" id="hoy" aria-labelledby="h-hoy"><h2 id="h-hoy">La casa hoy</h2><p class="sub">Cómo se cuida lo que se hace y qué dicen (ficticiamente)</p>
+<div class="g3"><div id="sustentabilidad"><h3>{{t sustentabilidad}}</h3>{{items sustentabilidad mode=det}}</div><div class="s2" id="voces"><h3>{{t voces}}</h3>{{items voces mode=det}}</div></div></section>
+
+<section class="band gr" id="visitar" aria-labelledby="h-visitar"><h2 id="h-visitar">Visita</h2><p class="sub">Boutiques, horarios y contacto</p>
+<div id="visita"><h3>{{t visita}}</h3>{{fields visita cls="kv fields"}}</div>
+<div class="aviso" id="aviso"><h3>{{t aviso}}</h3>{{b aviso}}</div></section>
+</div></div>
+</main>
+<script>
+{{@js}}
+const CH=[["historia","Historia"],["gente","Gente"],["madrugada","Madrugada"],["comprar","Comprar"],["hoy","La casa hoy"],["visitar","Visita"]];
+const mkTag=([id,t])=>{const b=document.createElement("button");b.type="button";b.className="tag";b.textContent=t;b.dataset.c=id;b.onclick=()=>jump($("#"+id));return b};
+CH.forEach(c=>{const li=document.createElement("li");li.append(mkTag(c));$("#tags").append(li);$("#chs").append(mkTag(c))});
+// beads: the nine years of the timeline, drawn on the spine
+const NS="http://www.w3.org/2000/svg",yrs=$$("#historia details summary").map(s=>s.textContent.slice(0,4));
+yrs.forEach((y,i)=>{const cy=96+i*56,c=document.createElementNS(NS,"circle"),t=document.createElementNS(NS,"text");c.setAttribute("cx",12);c.setAttribute("cy",cy);c.setAttribute("r",5);c.setAttribute("fill","#FFD400");t.setAttribute("x",22);t.setAttribute("y",cy+4);t.textContent=y;$("#beads").append(c,t)});
+const MQ=matchMedia("(max-width:900px)");const fitPole=()=>{$("#pole").setAttribute("viewBox",MQ.matches?"58 0 56 640":"0 0 140 640");$("#pole").setAttribute("preserveAspectRatio",MQ.matches?"xMidYMid slice":"xMidYMid meet");$("#beads").style.display=MQ.matches?"none":""};MQ.addEventListener("change",fitPole);fitPole();
+// turning stripes
+const sp=$("#spiral");let off=0,t0=0;
+function turn(){const p=RM.matches?0:scrollY*.35+performance.now()*.012;sp.setAttribute("transform",`translate(0 ${(p%120).toFixed(1)})`)}
+function loop(){turn();if(!RM.matches&&!document.hidden)requestAnimationFrame(loop)}
+RM.addEventListener("change",()=>{turn();loop()});addEventListener("scroll",()=>{if(!RM.matches)turn()},{passive:true});loop();
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)$$("[data-c]").forEach(b=>b.setAttribute("aria-current",b.dataset.c===e.target.id?"true":"false"))}),{rootMargin:"-20% 0px -70% 0px"});CH.forEach(([id])=>io.observe($("#"+id)));
+$$("[data-go]").forEach(b=>b.onclick=()=>{const t=document.getElementById(b.dataset.go);jump(t)});
+</script>
+</body>
+</html>
