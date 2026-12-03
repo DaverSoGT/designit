@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>De hilo y plomada a láser</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#14233B;color:#F3F5F6;font:16px/1.55 Optima,Candara,"Segoe UI",sans-serif}
+h1,h2,.yr{font-family:"Gill Sans","Gill Sans MT",Calibri,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #D9A441;outline-offset:3px}
+.hero{position:relative;height:max(100vh,720px);overflow:hidden;color:#14233B;
+ background:radial-gradient(circle at 50% 45%,#b4bcc1 0,#9ea8ad 100%);}
+.hero:before{content:"";position:absolute;inset:0;background:
+ radial-gradient(circle,#8b959b 5px,transparent 6.500px) 40px 60px/280px 240px,
+ linear-gradient(transparent 239px,rgba(20,35,59,.14) 240px) 0 60px/100% 240px;opacity:.7}
+.cita{position:absolute;left:clamp(18px,4vw,56px);top:clamp(20px,4vw,46px);max-width:min(34vw,430px);z-index:2}
+.cita h1{margin:0;font:italic 400 clamp(22px,2.5vw,32px)/1.18 Georgia,"Times New Roman",serif;letter-spacing:0}
+.cita p{margin:14px 0 0;font:15px/1.5 Optima,Candara,sans-serif;max-width:360px}
+.cita .go{margin-top:16px;background:#14233B;color:#F3F5F6;border:0;padding:10px 16px;font-size:14px;letter-spacing:.06em}
+.kick{position:absolute;right:clamp(18px,4vw,56px);top:clamp(24px,4vw,50px);text-align:right;font:700 12px "Gill Sans",Calibri,sans-serif;letter-spacing:.3em;text-transform:uppercase;z-index:2}
+.ill{position:absolute;z-index:2;left:clamp(18px,4vw,56px);bottom:16px;max-width:min(30vw,340px);margin:0;font-size:12.5px;line-height:1.4}
+.thread{position:absolute;left:50%;top:0;bottom:calc(190px + 12px);width:3px;margin-left:-1.500px;background:linear-gradient(90deg,#0b1626,#3a4d6b)}
+.ev{position:absolute;left:50%;top:0;bottom:0;width:0;margin:0;padding:0;list-style:none}
+.ev li{position:absolute;left:0;width:0}
+.bead{position:absolute;top:-17px;left:-17px;width:34px;height:34px;border-radius:50%;border:0;padding:0;background:radial-gradient(circle at 35% 30%,#f6dc95,#D9A441 55%,#8f6a1d);box-shadow:0 2px 3px rgba(0,0,0,.35),0 0 0 3px #14233B}
+.lab{position:absolute;top:-30px;width:min(26vw,320px);text-align:left;background:none;border:0;padding:0}
+.R .lab{left:34px}.L .lab{right:34px;text-align:right}
+.yr{display:block;font-size:clamp(34px,4.6vw,58px);font-weight:700;line-height:1;letter-spacing:-.01em}
+.tt{display:block;margin-top:3px;font-size:15px;font-weight:600}
+.sm{display:block;max-height:0;overflow:hidden;opacity:0;font-size:14px;line-height:1.45;background:#F3F5F6;border-left:4px solid #D9A441;padding:0 12px;transition:max-height .35s,opacity .35s,padding .35s;margin-top:6px}
+.L .sm{border-left:0;border-right:4px solid #D9A441;text-align:left}
+li:hover .sm,li:focus-within .sm,.lab[aria-expanded=true] .sm{max-height:140px;opacity:1;padding:9px 12px}
+.pend{position:absolute;left:50%;bottom:12px;height:190px;width:0;z-index:2}
+.pend .swing{position:absolute;left:0;top:0;transform-origin:50% 0}
+.pend .string{position:absolute;left:-1.500px;top:0;width:3px;height:84px;background:linear-gradient(90deg,#0b1626,#3a4d6b)}
+.pend svg{position:absolute;left:-30px;top:80px;width:60px;height:108px;overflow:visible}
+.rest{max-width:1080px;margin:auto;padding:70px 24px 20px}
+.rest h2{margin:0 0 26px;font-size:clamp(28px,3.4vw,44px);font-weight:700;color:#D9A441}
+.tags{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:24px;margin:0 0 70px;padding:0;list-style:none}
+.tags li{position:relative;padding-top:var(--s)}
+.tags li:before{content:"";position:absolute;left:50%;top:0;height:var(--s);width:2px;background:#D9A441}
+.tags .t{position:relative;background:#F3F5F6;color:#14233B;border-radius:6px;padding:26px 16px 16px;min-height:150px}
+.tags .t:before{content:"";position:absolute;left:50%;top:9px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#14233B}
+.tags b{display:block;font:700 19px "Gill Sans",Calibri,sans-serif}
+.tags span{font-size:14.500px}
+.hist{list-style:none;margin:0 0 70px;padding:0 0 0 34px;border-left:3px solid #D9A441}
+.hist li{position:relative;padding:0 0 22px}
+.hist li:before{content:"";position:absolute;left:-44px;top:6px;width:15px;height:15px;border-radius:50%;background:#D9A441}
+.hist b{display:block;font:700 17px "Gill Sans",Calibri,sans-serif}
+.hist span{font-size:14.500px;color:#cfd5db;display:block;max-width:760px}
+.ord{width:100%;border-collapse:collapse;font-size:14.500px;margin-bottom:70px}
+.ord caption{text-align:left;font:700 28px "Gill Sans",Calibri,sans-serif;color:#D9A441;padding-bottom:14px}
+.ord th,.ord td{text-align:left;padding:9px 10px;border-bottom:1px solid #2a3c58;vertical-align:top}
+.ord th{color:#9fb0c4;font-weight:600}
+.visit{display:grid;grid-template-columns:1fr 1.5fr;gap:24px;background:#F3F5F6;color:#14233B;padding:26px;border-radius:6px}
+.visit h2{margin:0;color:#14233B}
+.visit dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 16px}.visit dt{font-weight:700}.visit dd{margin:0}
+.aviso{max-width:1080px;margin:30px auto;padding:0 24px;font-size:13px;color:#9fb0c4}
+@media (max-width:860px){
+ .hero{height:auto;min-height:1180px}.cita{position:relative;left:auto;top:auto;max-width:none;padding:20px 18px 0}.kick{display:none}.ill{max-width:calc(100vw - 36px)}
+ .thread{top:330px}.ev{top:330px}.lab{width:36vw}.visit{grid-template-columns:1fr}.yr{font-size:30px}}
+@media (prefers-reduced-motion:reduce){.sm{transition:none}}
+</style>
+</head>
+<body>
+<main aria-label="De hilo y plomada a láser — versión libre">
+<section class="hero" id="hero">
+ <div class="cita">
+  <h1>Medimos como se medía antes, con instrumentos de ahora.</h1>
+  <p>Mi viejo alineaba con hilo y plomada. Yo mido con láser. La pregunta es la misma: ¿dónde debería estar esto? <b>— Lucía Albarracín</b></p>
+  <button type="button" class="go" id="go">Ver cómo se revisa una pieza</button>
+ </div>
+ <div class="kick">1974 → 2023<br>Cincuenta años en Gurruchaga</div>
+ <p class="ill">Hilo, cuentas y plomada: ilustración dibujada por código. Los años y los hechos de la línea de tiempo son del taller.</p>
+ <div class="thread" aria-hidden="true"></div>
+ <ul class="ev" aria-label="Línea de tiempo del taller">
+  <li class="R" style="top:21%"><button type="button" class="bead" aria-label="1974" tabindex="-1"></button><button type="button" class="lab" aria-expanded="false"><span class="yr">1974</span><span class="tt">Un garaje en Gurruchaga</span><span class="sm">Ernesto Albarracín abre un taller de alineación con un banco de hilos, una plomada y paciencia.</span></button></li>
+  <li class="L" style="top:33%"><button type="button" class="bead" aria-label="1991" tabindex="-1"></button><button type="button" class="lab" aria-expanded="false"><span class="yr">1991</span><span class="tt">Primera bancada de estirado</span><span class="sm">El taller pasa del tren delantero a la carrocería: las estructuras también se miden.</span></button></li>
+  <li class="R" style="top:45%"><button type="button" class="bead" aria-label="2016" tabindex="-1"></button><button type="button" class="lab" aria-expanded="false"><span class="yr">2016</span><span class="tt">Lucía toma la dirección</span><span class="sm">Ingeniera mecánica de la UTN, llevaba diez años midiendo en una planta de autopartes.</span></button></li>
+  <li class="L" style="top:57%"><button type="button" class="bead" aria-label="2021" tabindex="-1"></button><button type="button" class="lab" aria-expanded="false"><span class="yr">2021</span><span class="tt">Entra el brazo de escaneo</span><span class="sm">La hoja de medición deja de ser una planilla y pasa a ser la pieza superpuesta.</span></button></li>
+  <li class="R" style="top:69%"><button type="button" class="bead" aria-label="2023" tabindex="-1"></button><button type="button" class="lab" aria-expanded="false"><span class="yr">2023</span><span class="tt">Se abre el Banco 2</span><span class="sm">El diagnóstico electrónico ocupa su propia mesa y su propio informe.</span></button></li>
+ </ul>
+ <div class="pend" aria-hidden="true"><div class="swing" id="sw"><div class="string"></div>
+  <svg viewBox="-30 0 60 108"><defs><linearGradient id="br" x1="0" x2="1"><stop offset="0" stop-color="#8f6a1d"/><stop offset=".35" stop-color="#f6dc95"/><stop offset=".6" stop-color="#D9A441"/><stop offset="1" stop-color="#6e4f12"/></linearGradient></defs>
+   <path d="M-8 0h16l2 12h-20z" fill="url(#br)"/><path d="M-22 14Q-26 32-13 60L0 106 13 60Q26 32 22 14Z" fill="url(#br)" stroke="#5d430f" stroke-width="1.500"/><path d="M-13 18Q-16 34-8 54" stroke="#fff" stroke-opacity=".55" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M-22 22h44" stroke="#5d430f" stroke-opacity=".5"/></svg>
+ </div></div>
+</section>
+
+<div class="rest">
+ <h2>Quién hace qué</h2>
+ <ul class="tags">
+  <li style="--s:30px"><div class="t"><b>Lucía Albarracín</b><span>Dirección. Lee cada hoja de medición antes de que salga.</span></div></li>
+  <li style="--s:76px"><div class="t"><b>Ernesto Albarracín</b><span>Fundador. Los martes hace la primera mirada de los autos que llegan.</span></div></li>
+  <li style="--s:44px"><div class="t"><b>Tomás Ferreyra</b><span>Electrónica y calibración de asistencias, en el Banco 2.</span></div></li>
+  <li style="--s:96px"><div class="t"><b>Marcela Duarte</b><span>Recepción y presupuestos. Explica la hoja a quien la recibe.</span></div></li>
+ </ul>
+
+ <h2 id="revision">La pregunta de siempre, medida hoy</h2>
+ <ol class="hist">
+  <li><b>{{step1.t}}</b><span>{{step1.s}}</span></li>
+  <li><b>{{step2.t}}</b><span>{{step2.s}}</span></li>
+  <li><b>{{step3.t}}</b><span>{{step3.s}}</span></li>
+  <li><b>{{step4.t}}</b><span>{{step4.s}}</span></li>
+  <li><b>{{step5.t}}</b><span>{{step5.s}}</span></li>
+ </ol>
+
+ <table class="ord">
+  <caption>Del libro de órdenes</caption>
+  <thead><tr><th>Orden</th><th>Pieza</th><th>Desvío máx.</th><th>Resultado</th></tr></thead>
+  <tbody>
+   <tr><td>Orden 4127<br><small>Cordón a 38 km/h, rueda delantera izquierda. «Se veía derecho», dijo el dueño.</small></td><td>Brazo de control inferior</td><td>4,4 mm, asiento de rótula</td><td>Se cambió</td></tr>
+   <tr><td>Orden 4093<br><small>Bache en Juan B. Justo, con ruido seco al doblar. Venía a cambiar la mangueta; el ruido era de la cazoleta del amortiguador.</small></td><td>Mangueta delantera derecha</td><td>0,7 mm, eje de la maza</td><td>Se dejó</td></tr>
+   <tr><td>Orden 4061<br><small>Toque lateral al estacionar, puerta trasera trabada. Dos hojas: antes y después de la bancada.</small></td><td>Larguero trasero derecho</td><td>6,2 → 0,8 mm tras estirar</td><td>Se estiró y se remidió</td></tr>
+  </tbody>
+ </table>
+
+ <div class="visit">
+  <h2>Visitarnos</h2>
+  <dl><dt>Dirección</dt><dd>{{addr}}</dd><dt>Horario</dt><dd>{{hours}}</dd><dt>Teléfono</dt><dd>{{tel}}</dd><dt>Correo</dt><dd>{{mail}}</dd></dl>
+ </div>
+</div>
+<p class="aviso"><b>Aviso.</b> {{aviso}} Después de un golpe, la forma también cuenta. El hilo, las cuentas y la plomada están dibujados por código.</p>
+</main>
+<script>
+(function(){
+var sw=document.getElementById("sw"),a=16,v=0,run=false,reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,lastY=0;
+function tick(){v+=-a*.012;v*=.985;a+=v;sw.style.transform="rotate("+a.toFixed(2)+"deg)";
+ if(Math.abs(a)<.03&&Math.abs(v)<.02){a=0;v=0;sw.style.transform="rotate(0deg)";run=false;return}requestAnimationFrame(tick)}
+function kick(d){if(reduce)return;v+=Math.max(-3,Math.min(3,d*.05));if(!run){run=true;requestAnimationFrame(tick)}}
+addEventListener("scroll",function(){var y=scrollY;kick(y-lastY);lastY=y},{passive:true});
+if(!reduce){run=true;sw.style.transform="rotate(16deg)";requestAnimationFrame(tick)}
+document.querySelectorAll(".lab").forEach(function(b){b.addEventListener("click",function(){var o=b.getAttribute("aria-expanded")==="true";document.querySelectorAll(".lab").forEach(function(x){x.setAttribute("aria-expanded","false")});b.setAttribute("aria-expanded",!o);kick(8)})});
+document.getElementById("go").onclick=function(){document.getElementById("revision").scrollIntoView({behavior:"smooth"})};
+})();
+</script>
+</body>
+</html>

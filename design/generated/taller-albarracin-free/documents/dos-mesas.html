@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dos mesas, dos informes — mampara corrediza</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17181C;font:14px/1.5 Helvetica,Arial,sans-serif;color:#0B1F44}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #FF2E93;outline-offset:3px}
+.stage{position:relative;display:flex;height:100vh;min-height:620px;overflow:hidden;--p:50%}
+.side{position:relative;overflow:hidden;transition:none}
+.L{flex:0 0 var(--p);background:#8EC5FF;color:#0B1F44}
+.R{flex:1 1 0;background:#17181C;color:#ececf1;font-family:Monaco,Menlo,"Courier New",monospace}
+.in{position:relative;z-index:1;width:50vw;min-width:520px;height:100%;padding:34px clamp(22px,3.4vw,52px) 70px;display:flex;flex-direction:column;gap:14px;transition:opacity .25s}
+.R .in{margin-left:auto}
+.L .in,.R .in{width:max(50vw,100%)}
+.ill{margin:0;font-size:11.5px;opacity:.85}
+.side.dim .in{opacity:.32}
+.kick{font-size:11px;letter-spacing:.24em;text-transform:uppercase;font-weight:700}
+.R .kick{color:#FF2E93}
+h1{margin:0;font:800 clamp(30px,3.7vw,50px)/1 Helvetica,Arial,sans-serif;letter-spacing:-.02em}
+.sub{margin:0;font-size:13px;max-width:460px;color:#c8c8d2}
+.fig{width:100%;height:auto;max-height:34vh;display:block}
+.pts{list-style:none;margin:0;padding:0;border-top:2px solid currentColor}
+.pts button{display:grid;grid-template-columns:26px 1fr auto auto;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid rgba(11,31,68,.3);padding:6px 2px;font-weight:600}
+.pts button[aria-pressed=true]{background:rgba(255,255,255,.5)}
+.pts em{font-style:normal;font-weight:800}
+.who{margin:0;font-size:13px;max-width:480px}
+.who b{display:block}
+.tb{width:100%;border-collapse:collapse;font-size:11.5px;border-top:2px solid #FF2E93}
+.tb td{padding:6px 6px 6px 0;border-bottom:1px solid #34343c;vertical-align:top}
+.tb td:first-child{color:#FF2E93;font-weight:700}
+.rule{position:absolute;z-index:0;left:0;bottom:26px;width:100vw;height:30px;background:repeating-linear-gradient(90deg,#0B1F44 0 2px,transparent 2px 12px) 0 100%/100% 14px no-repeat,repeating-linear-gradient(90deg,#0B1F44 0 2px,transparent 2px 60px) 0 100%/100% 28px no-repeat}
+.trace{position:absolute;z-index:0;right:0;bottom:36px;width:100vw;height:3px;background:repeating-linear-gradient(90deg,#FF2E93 0 18px,transparent 18px 30px);opacity:.8}
+.div{position:absolute;z-index:5;top:0;bottom:0;left:var(--p);width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
+.div:before{content:"";position:absolute;top:0;bottom:0;left:20px;width:4px;background:linear-gradient(#fff,#fff)}
+.knob{position:relative;width:44px;height:44px;border-radius:50%;background:#fff;color:#17181C;display:grid;place-items:center;font-weight:800;box-shadow:0 0 0 4px #FF2E93,0 6px 16px rgba(0,0,0,.45)}
+.hint{position:absolute;z-index:4;left:0;right:0;bottom:10px;text-align:center;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#fff;mix-blend-mode:difference;pointer-events:none}
+.band{display:grid;grid-template-columns:1fr 1.3fr;gap:20px 40px;padding:44px clamp(20px,5vw,64px);background:#fff;color:#0B1F44}
+.band h2{margin:0;font:800 clamp(26px,3vw,40px)/1 Helvetica,Arial,sans-serif;letter-spacing:-.02em}
+.band dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 18px}.band dt{font-weight:700}.band dd{margin:0}
+.aviso{margin:0;padding:22px clamp(20px,5vw,64px) 34px;background:#17181C;color:#a9a9b6;font-size:12.5px;font-family:Monaco,Menlo,monospace}
+@keyframes flow{to{stroke-dashoffset:-40}}
+.pulse{stroke-dasharray:6 34;animation:flow 1.6s linear infinite}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+@media (max-width:860px){
+ .stage{display:block;height:auto}.L,.R{flex:none}.L .in,.R .in{width:auto;min-width:0;height:auto}.div,.hint,.rule,.trace{display:none}
+ .side.dim .in{opacity:1}.band{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<main aria-label="Dos mesas, dos informes — versión libre">
+<div class="stage" id="stage">
+ <section class="side L" id="sl" aria-label="Mesa 1, la forma">
+  <div class="in">
+   <div class="kick">Mesa 1 · La forma · hoja 4127</div>
+   <h1>Después de un golpe, la forma también cuenta.</h1>
+   <svg class="fig" viewBox="0 0 600 250" role="img" aria-label="Ilustración: contorno de un brazo con cuatro puntos de medición numerados; solo los cuatro desvíos son datos">
+    <g font-family="Helvetica,Arial,sans-serif" font-weight="700" font-size="13">
+     <path d="M70 52 L520 108 L82 204 Q50 150 70 52Z" fill="rgba(255,255,255,.45)" stroke="#0B1F44" stroke-width="3" stroke-linejoin="round"/>
+     <path d="M70 52 L520 108 L82 204" fill="none" stroke="#0B1F44" stroke-width="1" stroke-dasharray="3 6" transform="translate(0 -14)"/>
+     <g stroke="#0B1F44" stroke-width="2"><line x1="40" y1="30" x2="40" y2="226"/><line x1="34" y1="30" x2="46" y2="30"/><line x1="34" y1="226" x2="46" y2="226"/></g>
+     <text x="30" y="132" transform="rotate(-90 30 132)" text-anchor="middle" font-size="11" letter-spacing="2">PERFIL DE REFERENCIA</text>
+     <g id="pp" fill="#8EC5FF" stroke="#0B1F44" stroke-width="3">
+      <circle cx="516" cy="108" r="13"/><circle cx="300" cy="80" r="13"/><circle cx="86" cy="196" r="13"/><circle cx="72" cy="60" r="13"/>
+     </g>
+     <g fill="#0B1F44" text-anchor="middle"><text x="516" y="113">1</text><text x="300" y="85">2</text><text x="86" y="201">3</text><text x="72" y="65">4</text></g>
+     <g font-size="12" fill="#0B1F44"><text x="516" y="140" text-anchor="end">4,4 mm</text><text x="300" y="56" text-anchor="middle">4,3 mm</text><text x="108" y="230">1,5 mm</text><text x="96" y="34">0,3 mm</text></g>
+    </g>
+   </svg>
+   <p class="ill">Contorno ilustrativo dibujado por código; solo los cuatro desvíos de la hoja son datos.</p>
+   <ul class="pts" aria-label="Lectura de la hoja 4127">
+    <li><button type="button" data-i="0" aria-pressed="false"><span>1</span><span>Asiento de la rótula</span><span>4,4 mm</span><em>Fuera</em></button></li>
+    <li><button type="button" data-i="1" aria-pressed="false"><span>2</span><span>Flexión del brazo inferior</span><span>4,3 mm</span><em>Fuera</em></button></li>
+    <li><button type="button" data-i="2" aria-pressed="false"><span>3</span><span>Eje del buje trasero</span><span>1,5 mm</span><em>Fuera</em></button></li>
+    <li><button type="button" data-i="3" aria-pressed="false"><span>4</span><span>Eje del buje delantero</span><span>0,3 mm</span><em>Dentro</em></button></li>
+   </ul>
+   <p class="who"><b>Lucía Albarracín · dirección y medición</b>Lee cada hoja de medición antes de que salga.</p>
+  </div>
+  <div class="rule" aria-hidden="true"></div>
+ </section>
+
+ <section class="side R" id="sr" aria-label="Banco 2, la electrónica">
+  <div class="in">
+   <div class="kick">Banco 2 · La electrónica · orden 4127</div>
+   <p class="sub" style="font-size:15px;max-width:500px;color:#fff">{{separate}}</p>
+   <svg class="fig" viewBox="0 0 600 250" role="img" aria-label="Ilustración: pistas de un circuito con tres chips rotulados C0051, C0035 y U0121">
+    <g fill="none" stroke="#FF2E93" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+     <polyline points="0,40 120,40 150,70 230,70"/><polyline points="0,125 230,125"/><polyline points="0,210 120,210 160,170 230,170"/>
+     <polyline points="360,70 420,70 450,40 600,40"/><polyline points="360,125 600,125"/><polyline points="360,170 420,170 450,210 600,210"/>
+     <polyline points="295,15 295,0"/><polyline points="295,235 295,250"/>
+    </g>
+    <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9">
+     <polyline class="pulse" points="0,40 120,40 150,70 230,70"/><polyline class="pulse" points="360,125 600,125"/><polyline class="pulse" points="0,210 120,210 160,170 230,170"/>
+    </g>
+    <g fill="#17181C" stroke="#FF2E93" stroke-width="3"><circle cx="120" cy="40" r="6"/><circle cx="420" cy="70" r="6"/><circle cx="120" cy="210" r="6"/><circle cx="450" cy="210" r="6"/></g>
+    <g font-family="Monaco,Menlo,monospace" font-weight="700">
+     <rect x="230" y="40" width="130" height="62" rx="4" fill="#26262e" stroke="#FF2E93" stroke-width="3"/><text x="295" y="77" text-anchor="middle" fill="#fff" font-size="17">C0051</text>
+     <rect x="230" y="94" width="130" height="62" rx="4" fill="#26262e" stroke="#FF2E93" stroke-width="3" transform="translate(0 0)"/><text x="295" y="131" text-anchor="middle" fill="#fff" font-size="17">C0035</text>
+     <rect x="230" y="148" width="130" height="62" rx="4" fill="#26262e" stroke="#FF2E93" stroke-width="3"/><text x="295" y="185" text-anchor="middle" fill="#fff" font-size="17">U0121</text>
+    </g>
+   </svg>
+   <p class="ill" style="color:#c8c8d2">Circuito ilustrativo dibujado por código; los datos son los tres códigos y su lectura.</p>
+   <table class="tb">
+    <tbody>
+     <tr><td>C0051</td><td>Sensor de ángulo de dirección · centro corrido 3,2°</td><td>Recalibrado, 0,0°</td></tr>
+     <tr><td>C0035</td><td>Sensor de rueda delantera izq. · señal intermitente a 40 km/h</td><td>Conector reemplazado</td></tr>
+     <tr><td>U0121</td><td>Módulo ABS · comunicación perdida, histórico</td><td>Borrado, sin reaparición</td></tr>
+    </tbody>
+   </table>
+   <p class="who" style="color:#c8c8d2"><b style="color:#fff">Tomás Ferreyra · Banco 2</b>Otra mesa, otra persona y otro informe. Después de medir, Tomás conecta el auto y le pregunta a sus módulos qué registraron en el golpe y si siguen interpretando bien lo que sienten.</p>
+  </div>
+  <div class="trace" aria-hidden="true"></div>
+ </section>
+
+ <div class="div" id="dv" role="slider" tabindex="0" aria-orientation="horizontal" aria-valuemin="15" aria-valuemax="85" aria-valuenow="50" aria-valuetext="50 % para la Mesa 1" aria-label="Mampara entre la Mesa 1 y el Banco 2"><span class="knob" aria-hidden="true">⇄</span></div>
+ <div class="hint">Arrastrá la mampara · o usá las flechas</div>
+</div>
+
+<section class="band">
+ <h2>Traé el auto como quedó</h2>
+ <dl><dt>Dirección</dt><dd>{{addr}}</dd><dt>Horario</dt><dd>{{hours}}</dd><dt>Teléfono</dt><dd>{{tel}}</dd><dt>Correo</dt><dd>{{mail}}</dd></dl>
+</section>
+<p class="aviso"><b>Aviso.</b> {{aviso}} El contorno de la pieza y el circuito están dibujados por código.</p>
+</main>
+<script>
+(function(){
+var st=document.getElementById("stage"),dv=document.getElementById("dv"),sl=document.getElementById("sl"),sr=document.getElementById("sr"),p=50,drag=false;
+function set(v){p=Math.max(15,Math.min(85,v));st.style.setProperty("--p",p+"%");dv.setAttribute("aria-valuenow",Math.round(p));dv.setAttribute("aria-valuetext",Math.round(p)+" % para la Mesa 1");sl.classList.toggle("dim",p<38);sr.classList.toggle("dim",p>62)}
+function from(e){var r=st.getBoundingClientRect();set((e.clientX-r.left)/r.width*100)}
+dv.addEventListener("pointerdown",function(e){drag=true;dv.setPointerCapture(e.pointerId);from(e);e.preventDefault()});
+dv.addEventListener("pointermove",function(e){if(drag)from(e)});
+dv.addEventListener("pointerup",function(){drag=false});dv.addEventListener("pointercancel",function(){drag=false});
+dv.addEventListener("keydown",function(e){var d={ArrowLeft:-5,ArrowRight:5,Home:-100,End:100}[e.key];if(d===undefined)return;e.preventDefault();set(e.key==="Home"?15:e.key==="End"?85:p+d)});
+var dots=document.querySelectorAll("#pp circle"),btns=document.querySelectorAll(".pts button");
+btns.forEach(function(b){b.addEventListener("click",function(){var i=+b.dataset.i,on=b.getAttribute("aria-pressed")!=="true";btns.forEach(function(o){o.setAttribute("aria-pressed","false")});dots.forEach(function(d){d.setAttribute("fill","#8EC5FF");d.setAttribute("r",13)});if(on){b.setAttribute("aria-pressed","true");dots[i].setAttribute("fill","#fff");dots[i].setAttribute("r",18)}})});
+set(50);
+})();
+</script>
+</body>
+</html>
