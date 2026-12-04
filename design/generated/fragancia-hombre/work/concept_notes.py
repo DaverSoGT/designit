@@ -78,7 +78,7 @@ NOTES = {
         'holds': [
             'Sections (12): portada, cifras, piramide, origen, formatos, servicios, frasco, evento, hechura, preguntas, visita, aviso.',
             'Chapters: the chart is a sticky header; below it the tables stay fully open in a four-column grid in the order of the structured proposal (it is the most text-dominated design and keeps the data visible).',
-            'Navigation: a sticky index of eleven anchors on the left; the playhead position highlights the dominant notes in the pyramid table and scrolls them into view.',
+            'Navigation: a sticky index of eleven anchors on the left; the playhead position highlights the notes whose range includes that time in the pyramid table and scrolls them into view.',
             'Progressive disclosure: only the FAQ and the elaboration steps are collapsed (`<details>`); tables are never hidden, so a reader can print or scan them. This is the design that will approach the 64 KiB cap first.',
         ],
     },

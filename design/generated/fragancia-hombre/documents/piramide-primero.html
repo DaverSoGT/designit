@@ -129,6 +129,7 @@ function pick(i,play){i=(i+notes.length)%notes.length;cur=i;notes.forEach((o,k)=
  const b=document.createElement("button");b.type="button";b.className="btn alt";b.style.marginTop="10px";b.textContent="Ver en la lista";b.onclick=()=>{e.open=true;jump(e)};c.append(b);
  if(play)tone(i,1.2);}
 svg.addEventListener("keydown",ev=>{const k={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[ev.key];if(ev.key==="Home"||ev.key==="End"){ev.preventDefault();const t=ev.key==="Home"?0:notes.length-1;pick(t);notes[t].h.focus();return}
+ if(ev.key==="Enter"||ev.key===" "){const h=ev.target.closest&&ev.target.closest(".nt");if(h){ev.preventDefault();pick(+h.dataset.i,true)}return}
  if(!k)return;ev.preventDefault();const t=(Math.max(cur,0)+k+notes.length)%notes.length;pick(t,true);notes[t].h.focus()});
 svg.addEventListener("focusin",ev=>{const h=ev.target.closest&&ev.target.closest(".nt");if(h&&+h.dataset.i!==cur)pick(+h.dataset.i,false)});
 $("#prev").onclick=()=>{pick(cur<0?notes.length-1:cur-1,true)};$("#next").onclick=()=>{pick(cur+1,true)};

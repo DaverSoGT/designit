@@ -20,9 +20,9 @@ h1{margin:0;font-size:clamp(24px,3.4vw,44px);line-height:1.08;font-weight:200;le
 #cv .ax{stroke:#7F8FA3;stroke-width:1}#cv .gl{stroke:#C4CEDA;stroke-width:1}#cv text{fill:#34465B;font:11px Menlo,monospace}
 .scr{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.scr label{font:700 13px Menlo,monospace;text-transform:uppercase}.scr input{flex:1 1 240px;min-width:140px;accent-color:var(--vi);height:34px}.rd{font-size:15px;font-weight:700;min-width:8.5em;color:var(--ink)}
 #hot{margin:2px 0 0;font-size:13.5px;min-height:1.4em;font-weight:400}
-.ill{margin:2px 0 0;font-size:12.5px;font-weight:400;color:#34465B}
+.ill{margin:2px 0 0;font-size:12.5px;font-weight:400;color:#34465B}.capt{max-width:1360px;margin:0 auto 6px;padding:0 clamp(12px,2.4vw,32px)}
 .lay{max-width:1360px;margin:0 auto;padding:16px clamp(12px,2.4vw,32px) 40px;display:grid;grid-template-columns:190px 1fr;gap:0 24px;align-items:start}
-.idx{position:sticky;top:calc(var(--hh) + 12px);font:13px Menlo,monospace}
+html{scroll-padding-top:calc(var(--hh) + 10px);scroll-padding-bottom:14px}.idx{position:sticky;top:calc(var(--hh) + 12px);max-height:calc(100vh - var(--hh) - 24px);overflow-y:auto;font:13px Menlo,monospace}
 .idx summary{font-weight:700;cursor:pointer;padding:6px 0;min-height:40px;list-style:none}.idx summary::-webkit-details-marker{display:none}
 .idx ol{list-style:none;margin:0;padding:0}.idx button{display:block;width:100%;text-align:left;background:none;border:0;border-left:3px solid var(--line);padding:6px 10px;color:var(--ink);font:inherit;min-height:34px}.idx button[aria-current=true]{border-left-color:var(--or);background:#fff;font-weight:700}
 .g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.s2{grid-column:span 2}.s3{grid-column:span 3}.s4{grid-column:1/-1}
@@ -39,17 +39,17 @@ summary{padding:8px 2px;cursor:pointer;list-style:none;display:flex;justify-cont
 details>p{margin:0 0 10px;font-size:14px;font-weight:400}
 .go{background:var(--ink);color:var(--white);border:0;padding:10px 16px;font:700 13px Menlo,monospace;min-height:44px;text-transform:uppercase}
 .aviso{border:2px dashed var(--ink);padding:10px 14px;font-size:13.5px;font-weight:400;background:#F5F8FB}.aviso h2{font-size:15px;margin:0 0 4px}
-@media (max-width:900px){.head{grid-template-columns:1fr}.lay{display:block}.chart,.chart .in{display:contents}.chart{box-shadow:none}.ctl{position:sticky;top:0;background:var(--gr);z-index:6;padding:4px 12px;border-bottom:2px solid var(--ink)}.ill{padding:0 12px}#cv{margin:0 12px;width:calc(100% - 24px)}.idx{position:static;margin-bottom:14px}.g4{grid-template-columns:1fr}.s2,.s3{grid-column:auto}.m{grid-template-columns:1fr 1fr}#cv{height:200px}}
+@media (max-width:900px){.head{grid-template-columns:1fr}.lay{display:block}.chart,.chart .in{display:contents}.chart{box-shadow:none}.ctl{position:sticky;top:0;background:var(--gr);z-index:6;padding:4px 12px;border-bottom:2px solid var(--ink)}.ill{padding:0 12px}#cv{margin:0 12px;width:calc(100% - 24px)}.idx{position:static;max-height:none;overflow:visible;margin-bottom:14px}.g4{grid-template-columns:1fr}.s2,.s3{grid-column:auto}.m{grid-template-columns:1fr 1fr}#cv{height:200px}}
 </style>
 </head>
 <body>
 <main aria-label="Madrugada — ficha técnica">
 <header class="head"><h1>{{t portada}}</h1><div><p>{{b portada}}</p><p style="margin-top:8px">{{act portada}}</p></div></header>
+<p class="ill capt" id="ill">Gráfico ilustrativo dibujado por código. Del brief solo sale entre qué momentos puede sentirse cada nota (columna «Se siente»); la altura y la forma de las curvas son parte del dibujo: no son una medición ni ordenan las notas por intensidad.</p>
 <section class="chart" id="chart" aria-label="Curva de evaporación de las trece notas"><div class="in">
 <svg id="cv" role="img" aria-label="Gráfico de áreas apiladas: cuánto se siente cada una de las trece notas durante doce horas" aria-describedby="ill"></svg>
 <div class="ctl"><div class="scr"><label for="t">Tiempo sobre la piel</label><input id="t" type="range" min="0" max="100" step="1" value="30"><output class="rd" for="t" id="rd">1 h 5 min</output></div>
-<p id="hot" role="status" aria-live="polite"></p></div>
-<p class="ill" id="ill">Gráfico ilustrativo dibujado por código a partir de los rangos de la tabla «Se siente»: la forma de cada curva es una estimación y no una medición.</p></div></section>
+<p id="hot" role="status" aria-live="polite"></p></div></div></section>
 
 <div class="lay">
 <nav class="idx" aria-label="Índice de la ficha"><details id="idx" open><summary>Índice (11 secciones)</summary><ol id="ol"></ol></details></nav>
@@ -88,14 +88,14 @@ function draw(){W=svg.clientWidth;H=svg.clientHeight;svg.setAttribute("viewBox",
  mk("line",{class:"ax",x1:M.l,x2:W-M.r,y1:M.t+ph0,y2:M.t+ph0},svg);
  ph=mk("g",{},svg);mk("line",{x1:0,x2:0,y1:M.t-4,y2:M.t+ph0,stroke:"#0B1B2B","stroke-width":2.5},ph);mk("circle",{cx:0,cy:M.t+ph0/2,r:6,fill:"#0B1B2B",stroke:"#fff","stroke-width":2},ph);set(+$("#t").value,false)}
 function set(v,scroll){const t=T*(v/100)*(v/100),px=M.l+X(t)*(W-M.l-M.r);ph.setAttribute("transform",`translate(${px} 0)`);$("#rd").textContent=fmt(t);$("#t").setAttribute("aria-valuetext",fmt(t));
- const sc=info.map(o=>[val(o,t),o]).sort((a,b)=>b[0]-a[0]).filter(x=>x[0]>.05).slice(0,3);info.forEach(o=>o.r.classList.toggle("hot",sc.some(x=>x[1]===o)));
- $("#hot").textContent=sc.length?"A "+fmt(t)+" dominan: "+sc.map(x=>x[1].name).join(", ")+".":"A "+fmt(t)+" no domina ninguna nota del gráfico.";
- if(scroll&&sc.length){const e=sc[0][1].r,b=e.getBoundingClientRect(),hh=$("#chart").getBoundingClientRect().bottom;if(b.top<hh||b.bottom>innerHeight)e.scrollIntoView({block:"center",behavior:smooth()})}}
+ const sc=info.filter(o=>o.a<=t+1e-6&&t<=o.b+1e-6);info.forEach(o=>o.r.classList.toggle("hot",sc.includes(o)));
+ $("#hot").textContent=sc.length?"A "+fmt(t)+" pueden sentirse "+sc.length+" de las 13 notas, según la columna «Se siente»: "+sc.map(o=>o.name).join(", ")+".":"A "+fmt(t)+" ninguna nota de la tabla indica que se sienta.";
+ if(scroll&&sc.length){const e=sc[0].r,b=e.getBoundingClientRect(),hh=(innerWidth>900?$("#chart"):$(".ctl")).getBoundingClientRect().bottom;if(b.top<hh||b.bottom>innerHeight)e.scrollIntoView({block:"center",behavior:smooth()})}}
 $("#t").addEventListener("input",e=>set(+e.target.value,false));$("#t").addEventListener("change",e=>set(+e.target.value,true));
-new ResizeObserver(()=>{$(":root").style.setProperty("--hh",$("#chart").offsetHeight+"px");draw()}).observe(svg);
+const stick=()=>(innerWidth>900?$("#chart"):$(".ctl")).offsetHeight+"px";new ResizeObserver(()=>{$(":root").style.setProperty("--hh",stick());draw()}).observe(svg);addEventListener("resize",()=>$(":root").style.setProperty("--hh",stick()));
 // index
 const IDX=["cifras","piramide","origen","formatos","servicios","frasco","evento","hechura","preguntas","visita","aviso"];
-IDX.forEach(id=>{const li=document.createElement("li"),b=document.createElement("button");b.type="button";b.dataset.c=id;b.textContent=$("h2",$("#"+id)).textContent;b.onclick=()=>{const t=$("#"+id),y=t.getBoundingClientRect().top+scrollY-($("#chart").offsetHeight*(innerWidth>900?1:0))-8;scrollTo({top:y,behavior:smooth()})};li.append(b);$("#ol").append(li)});
+IDX.forEach(id=>{const li=document.createElement("li"),b=document.createElement("button");b.type="button";b.dataset.c=id;b.textContent=$("h2",$("#"+id)).textContent;b.onclick=()=>{const t=$("#"+id),y=t.getBoundingClientRect().top+scrollY-parseFloat(stick())-8;scrollTo({top:y,behavior:smooth()})};li.append(b);$("#ol").append(li)});
 if(innerWidth<=900)$("#idx").open=false;
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)$$("#ol button").forEach(b=>b.setAttribute("aria-current",b.dataset.c===e.target.id?"true":"false"))}),{rootMargin:"-45% 0px -50% 0px"});IDX.forEach(id=>io.observe($("#"+id)));
 $$("[data-go]").forEach(b=>b.onclick=()=>$$("#ol button").find(x=>x.dataset.c===b.dataset.go).click());

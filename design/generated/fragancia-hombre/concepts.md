@@ -173,12 +173,12 @@ Structured approach: **Ficha técnica** (exploratory, grid 4 col, 12 sections).
 - **typePairing:** Helvetica Neue Light for titles with tabular Menlo figures for the data
 - **composition:** A full-width stacked area chart across the top; the data tables follow in a four-column grid aligned to the chart axes
 - **imagery:** Code-drawn SVG stacked areas for the thirteen notes over 0 to 12 h, with axes, gridlines and a moving playhead
-- **interaction:** A scrubber moves the playhead through the twelve hours and highlights the notes that dominate at that time with their table rows
+- **interaction:** A scrubber moves the playhead through the twelve hours and highlights the notes whose table range includes that time
 - Main non-text visual (code only): A stacked area chart of the thirteen notes over twelve hours, with axes, gridlines and a playhead that moves with the scrubber.
 - How it holds the long content:
   - Sections (12): portada, cifras, piramide, origen, formatos, servicios, frasco, evento, hechura, preguntas, visita, aviso.
   - Chapters: the chart is a sticky header; below it the tables stay fully open in a four-column grid in the order of the structured proposal (it is the most text-dominated design and keeps the data visible).
-  - Navigation: a sticky index of eleven anchors on the left; the playhead position highlights the dominant notes in the pyramid table and scrolls them into view.
+  - Navigation: a sticky index of eleven anchors on the left; the playhead position highlights the notes whose range includes that time in the pyramid table and scrolls them into view.
   - Progressive disclosure: only the FAQ and the elaboration steps are collapsed (`<details>`); tables are never hidden, so a reader can print or scan them. This is the design that will approach the 64 KiB cap first.
 
 ### Distinctness self-check

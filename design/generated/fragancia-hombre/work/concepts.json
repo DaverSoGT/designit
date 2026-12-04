@@ -78,6 +78,6 @@
     "typePairing": "Helvetica Neue Light for titles with tabular Menlo figures for the data",
     "composition": "A full-width stacked area chart across the top; the data tables follow in a four-column grid aligned to the chart axes",
     "imagery": "Code-drawn SVG stacked areas for the thirteen notes over 0 to 12 h, with axes, gridlines and a moving playhead",
-    "interaction": "A scrubber moves the playhead through the twelve hours and highlights the notes that dominate at that time with their table rows"
+    "interaction": "A scrubber moves the playhead through the twelve hours and highlights the notes whose table range includes that time"
   }
 }

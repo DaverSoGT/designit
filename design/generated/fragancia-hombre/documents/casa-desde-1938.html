@@ -46,7 +46,7 @@ details>p{margin:0 0 10px;max-width:60ch}dl.kv{margin:0 0 8px;display:grid;gap:2
 .cn{display:none}
 .chs{display:none}
 @media (max-width:900px){.page{display:block}.spine{position:fixed;left:0;top:0;bottom:0;width:44px;height:auto;border-right:3px solid var(--chrome);z-index:3}.spine svg{flex:0 0 36px;width:36px}.tags{display:none}
- .main{margin-left:44px}.chs{display:block;position:sticky;top:0;z-index:5;background:var(--navy);padding:6px 8px;overflow-x:auto;white-space:nowrap}.chs .tag{display:inline-block;width:auto;margin:0 4px 0 0;clip-path:none;padding:8px 14px;border-radius:2px;min-height:44px}
+ .main{margin-left:44px}.chs{display:block;position:sticky;top:0;z-index:5;background:var(--navy);padding:6px 8px;overflow-x:auto;white-space:nowrap;scroll-padding-inline:32px}.chs .tag{display:inline-block;width:auto;margin:0 4px 0 0;clip-path:none;padding:8px 14px;border-radius:2px;min-height:44px}
  .hero{grid-template-columns:1fr;min-height:0}.g3{grid-template-columns:minmax(0,1fr)}.g3>*{min-width:0}.s2{grid-column:auto}.band{padding-left:calc(18px + 18px)}.band:before{width:12px}.band:nth-of-type(even){padding-left:calc(18px + 18px);padding-right:18px}.band:nth-of-type(even):before{left:0;right:auto}}
 </style>
 </head>
@@ -117,6 +117,7 @@ const sp=$("#spiral");let off=0,t0=0;
 function turn(){const p=RM.matches?0:scrollY*.35+performance.now()*.012;sp.setAttribute("transform",`translate(0 ${(p%120).toFixed(1)})`)}
 function loop(){turn();if(!RM.matches&&!document.hidden)requestAnimationFrame(loop)}
 RM.addEventListener("change",()=>{turn();loop()});addEventListener("scroll",()=>{if(!RM.matches)turn()},{passive:true});loop();
+$("#chs").addEventListener("focusin",e=>{const t=e.target.closest(".tag"),c=$("#chs");if(t&&c.scrollWidth>c.clientWidth)c.scrollTo({left:Math.max(0,t.offsetLeft-c.offsetLeft-40),behavior:"auto"})});
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)$$("[data-c]").forEach(b=>b.setAttribute("aria-current",b.dataset.c===e.target.id?"true":"false"))}),{rootMargin:"-20% 0px -70% 0px"});CH.forEach(([id])=>io.observe($("#"+id)));
 $$("[data-go]").forEach(b=>b.onclick=()=>{const t=document.getElementById(b.dataset.go);jump(t)});
 </script>
