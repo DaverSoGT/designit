@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Madrugada — la noche en el río</title>
+<style>
+{{@css}}
+:root{--bg:#0E1A24;--water:#16293B;--ink:#E8EEF4;--silver:#B9C7D4;--amber:#FFB347;--line:#2C4258;--focus:#FFB347}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Trebuchet MS",Verdana,sans-serif}
+h1,h2,h3,.cond{font-family:"Avenir Next Condensed","Arial Narrow",Impact,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.mono,dt,.clock,output{font-family:Menlo,Consolas,"Courier New",monospace}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.stage{position:relative;height:clamp(380px,68vh,600px);overflow:hidden;background:#0A1420}
+#river{position:absolute;inset:0;width:100%;height:100%;display:block}
+.over{position:absolute;left:0;right:0;top:0;padding:clamp(14px,3vw,34px);max-width:760px;z-index:2}
+h1{margin:0;font-size:clamp(26px,4.6vw,54px);line-height:1.02;color:#E8EEF4;text-shadow:0 1px 14px #0A1420}
+.ill{margin:10px 0 0;font-size:13px;color:#E8EEF4;background:rgba(10,20,32,.78);display:inline-block;padding:4px 8px;border-left:3px solid var(--amber)}
+.stop{stop-color:var(--c);transition:stop-color 1.2s}
+.win{fill:var(--amber);opacity:0;transition:opacity .8s}.win.on{opacity:.9}
+.lamp .head{fill:#3A4C5E;stroke:#6F8498;stroke-width:1.5;transition:fill .6s}.lamp .halo{fill:url(#halo);opacity:0;transition:opacity .6s}
+.lamp.lit .head{fill:var(--amber);stroke:#FFE2B0}.lamp.lit .halo{opacity:1}
+.refl{fill:url(#refl);opacity:0;transform-box:fill-box;transform-origin:center top;transition:opacity .6s}.lit+.refl,.refl.lit{opacity:.85;animation:shim 2.6s ease-in-out infinite alternate}
+@keyframes shim{from{transform:scaleX(.45) scaleY(.92)}to{transform:scaleX(1.7) scaleY(1)}}
+#ferry{animation:cross 80s linear -34s infinite}@keyframes cross{from{transform:translateX(-260px)}to{transform:translateX(1340px)}}
+.deck{background:var(--water);border-top:2px solid var(--line);padding:12px clamp(14px,3vw,34px) 0}
+.dialog{max-width:1000px;margin:0 auto}
+#lit{margin:0 0 10px;min-height:3.2em;color:var(--silver);font-size:15px}#lit b{color:var(--amber)}
+.rail{position:sticky;top:0;z-index:5;background:var(--water);border-bottom:2px solid var(--line);padding:8px clamp(14px,3vw,34px) 12px}
+.rail .row{max-width:1000px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.rail label{font-size:14px;color:var(--silver);letter-spacing:.06em;text-transform:uppercase;font-family:"Avenir Next Condensed","Arial Narrow",sans-serif;font-weight:700}
+.clock{font-size:26px;color:var(--amber);min-width:3.6em}
+input[type=range]{flex:1 1 220px;min-width:140px;accent-color:var(--amber);height:34px}
+.ticks{list-style:none;margin:8px auto 0;padding:0;max-width:1000px;display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.ticks button{width:100%;min-height:44px;background:#0E1A24;color:var(--ink);border:2px solid var(--line);border-radius:4px;padding:4px 2px;line-height:1.15}
+.ticks button small{display:block;font-size:12px;color:var(--silver);text-transform:none;letter-spacing:0;font-family:"Trebuchet MS",sans-serif;font-weight:400}
+.ticks button[aria-current=true]{background:var(--amber);color:#0E1A24;border-color:var(--amber)}.ticks button[aria-current=true] small{color:#0E1A24}
+.panel{max-width:1000px;margin:0 auto;padding:26px clamp(14px,3vw,34px) 18px}
+.panel>h2{margin:0 0 14px;font-size:clamp(24px,3.6vw,38px);color:var(--amber);border-bottom:1px solid var(--line);padding-bottom:8px}
+.panel>h2 span{color:var(--silver)}
+section.sec{margin:0 0 30px}
+h3{margin:0 0 10px;font-size:clamp(18px,2.4vw,24px);color:var(--ink)}
+.lead{font-size:19px;max-width:60ch}
+.go{background:var(--amber);color:#0E1A24;border:0;border-radius:4px;padding:12px 18px;font-weight:700;min-height:44px}
+.m{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.m li{background:var(--water);border-left:4px solid var(--amber);padding:10px 12px}.m b{display:block;font:700 28px Menlo,monospace;color:var(--amber)}.m span{font-size:14px;color:var(--silver)}
+.tl{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}.tl li{padding:0 0 14px 18px;position:relative}.tl li:before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--amber)}
+.tl h4,.cards h4{margin:0 0 2px;font:700 18px "Avenir Next Condensed","Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase}.tl p,.cards p{margin:0;color:var(--silver)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.cards article{background:var(--water);padding:12px 14px;border-top:3px solid var(--amber)}
+dl.kv{margin:6px 0 8px;display:grid;grid-template-columns:1fr;gap:3px}dl.kv div{display:flex;gap:10px;flex-wrap:wrap}dt{font-size:12.5px;color:var(--silver);min-width:7.5em;text-transform:uppercase}dd{margin:0}
+.lst details{border-top:1px solid var(--line)}.lst details:last-child{border-bottom:1px solid var(--line)}
+summary{padding:12px 4px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px;font-weight:700;align-items:center;min-height:44px}summary::-webkit-details-marker{display:none}
+summary:after{content:"+";color:var(--amber);font:700 20px Menlo,monospace}details[open]>summary:after{content:"−"}
+.lst details>p{margin:0 0 12px;padding:0 4px;color:var(--silver);max-width:70ch}.lst details>dl{padding:0 4px}
+.lst details.on{border-left:5px solid var(--amber);background:#13283A;padding-left:8px}.lst details.on summary:before{content:"● ";color:var(--amber)}
+.form p{margin:0 0 12px}.form label{display:block;font-size:14px;color:var(--silver);margin-bottom:4px}.req{color:var(--silver)}
+.form input,.form textarea{width:100%;background:#0E1A24;color:var(--ink);border:2px solid #4B6580;border-radius:4px;padding:10px;min-height:44px}
+.form button{background:var(--amber);color:#0E1A24;border:0;border-radius:4px;padding:12px 18px;font-weight:700;min-height:44px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 26px}
+.fields div{padding:8px 0;border-bottom:1px solid var(--line);display:block}.fields dt{display:block}
+.aviso{border:2px dashed var(--silver);padding:14px 16px;color:var(--ink);font-size:15px}.aviso h3{font-size:16px;margin:0 0 4px;color:var(--amber)}
+.status{color:var(--amber);min-height:1.5em}
+@media (max-width:640px){.ticks{grid-template-columns:repeat(4,1fr)}.ticks button small{display:none}.rail{position:static}.stage{height:470px}.lead{font-size:17px}}
+</style>
+</head>
+<body>
+<main aria-label="Madrugada — recorrido por una noche en el río">
+<section class="stage" aria-label="Panorama ilustrado del río de noche">
+<svg id="river" viewBox="0 0 1280 520" preserveAspectRatio="xMidYMax slice" role="img" aria-describedby="ill">
+<title>Ilustración: el río, el puente y trece faroles que se encienden según la hora</title>
+<defs>
+<linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop class="stop" id="s1" offset="0" style="--c:#0A1420"/><stop class="stop" id="s2" offset="1" style="--c:#16293B"/></linearGradient>
+<linearGradient id="wt" x1="0" y1="0" x2="0" y2="1"><stop class="stop" id="w1" offset="0" style="--c:#16293B"/><stop offset="1" stop-color="#0A1420"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#FFB347" stop-opacity=".75"/><stop offset="1" stop-color="#FFB347" stop-opacity="0"/></radialGradient>
+<linearGradient id="refl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB347" stop-opacity=".9"/><stop offset="1" stop-color="#FFB347" stop-opacity="0"/></linearGradient>
+</defs>
+<rect width="1280" height="320" fill="url(#sk)"/>
+<g id="stars"></g>
+<g id="moon"><path d="M0-26A26 26 0 1 0 0 26 19 19 0 1 1 0-26z" fill="#E8EEF4"/></g>
+<g id="skyline"></g>
+<g stroke="#7C97AF" fill="none" stroke-width="4"><path d="M340 244H950"/><path d="M450 244V118M840 244V118" stroke-width="10"/><path d="M450 122L360 244M450 122L520 244M450 122L610 244M840 122L930 244M840 122L770 244M840 122L690 244M450 122L840 122" stroke-width="1.8"/></g><g id="deck"></g>
+<rect y="318" width="1280" height="8" fill="#0A141C"/>
+<rect y="326" width="1280" height="194" fill="url(#wt)"/>
+<g id="ripples" stroke="#B9C7D4" stroke-width="1.5" stroke-linecap="round"></g><g id="refls"></g>
+<g id="ferry" transform="translate(-260 0)"><path d="M0 384h130l-14 18H16z" fill="#0A141C"/><path d="M28 384v-18h74v18" fill="#101F2D"/><g fill="#FFB347"><rect x="36" y="371" width="9" height="7"/><rect x="52" y="371" width="9" height="7"/><rect x="68" y="371" width="9" height="7"/><rect x="84" y="371" width="9" height="7"/></g><path d="M60 366v-14h18v14" fill="#101F2D"/></g>
+<g id="lamps"></g>
+</svg>
+<div class="over"><h1>{{t portada}}</h1><p class="ill" id="ill">Ilustración dibujada por código: el río, el puente y los faroles son ilustrativos; cada farol es una de las trece notas.</p></div>
+</section>
+<nav class="rail" aria-label="Horas de la noche">
+<div class="row"><label for="hr">Hora de la noche</label><input id="hr" type="range" min="0" max="7" step="1" value="0"><output class="clock" for="hr" id="clock">22:00</output></div>
+<ol class="ticks" id="ticks"></ol>
+</nav>
+<div class="deck"><div class="dialog"><p id="lit" role="status" aria-live="polite"></p></div></div>
+
+<section class="panel" id="p0" aria-labelledby="c0"><h2 id="c0"><span>22:00</span> Portada y cifras</h2>
+<section class="sec" id="portada"><p class="lead">{{b portada}}</p>{{act portada}}</section>
+<section class="sec" id="cifras"><h3>{{t cifras}}</h3>{{metrics cifras}}</section></section>
+
+<section class="panel" id="p1" aria-labelledby="c1"><h2 id="c1"><span>23:00</span> Momentos</h2>
+<section class="sec" id="momentos"><h3>{{t momentos}}</h3>{{items momentos mode=li cls=tl tag=h4}}</section></section>
+
+<section class="panel" id="p2" aria-labelledby="c2"><h2 id="c2"><span>00:00</span> Las trece notas</h2>
+<section class="sec" id="piramide"><h3>{{t piramide}}</h3><div class="lst" id="notes">{{items piramide mode=det}}</div></section></section>
+
+<section class="panel" id="p3" aria-labelledby="c3"><h2 id="c3"><span>01:00</span> Hechura</h2>
+<section class="sec" id="hechura"><h3>{{t hechura}}</h3><div class="lst">{{items hechura mode=det}}</div></section></section>
+
+<section class="panel" id="p4" aria-labelledby="c4"><h2 id="c4"><span>02:00</span> Frasco y formatos</h2>
+<section class="sec" id="frasco"><h3>{{t frasco}}</h3>{{fields frasco cls="kv fields"}}</section>
+<section class="sec" id="formatos"><h3>{{t formatos}}</h3>{{items formatos mode=card cls=cards tag=h4}}</section></section>
+
+<section class="panel" id="p5" aria-labelledby="c5"><h2 id="c5"><span>03:00</span> Programa y voces</h2>
+<section class="sec" id="programa"><h3>{{t programa}}</h3>{{items programa mode=li cls=tl tag=h4}}<p style="margin-top:14px">{{act programa}}</p></section>
+<section class="sec" id="voces"><h3>{{t voces}}</h3><div class="lst">{{items voces mode=det}}</div></section></section>
+
+<section class="panel" id="p6" aria-labelledby="c6"><h2 id="c6"><span>04:00</span> Preguntas</h2>
+<section class="sec" id="preguntas"><h3>{{t preguntas}}</h3><div class="lst">{{items preguntas mode=det}}</div></section></section>
+
+<section class="panel" id="p7" aria-labelledby="c7"><h2 id="c7"><span>05:00</span> Visita y aviso</h2>
+<section class="sec" id="visita"><h3>{{t visita}}</h3>{{fields visita cls="kv fields"}}</section>
+<section class="sec" id="aviso"><div class="aviso"><h3>{{t aviso}}</h3>{{b aviso}}</div></section></section>
+</main>
+<script>
+{{@js}}
+const NS="http://www.w3.org/2000/svg",mk=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const NAMES=["Portada y cifras","Momentos","Las trece notas","Hechura","Frasco y formatos","Programa y voces","Preguntas","Visita y aviso"];
+const HRS=["22:00","23:00","00:00","01:00","02:00","03:00","04:00","05:00"];
+const SKY=[["#0A1420","#16293B"],["#08111A","#132436"],["#060D14","#0F1E2D"],["#060D14","#0E1B29"],["#07101A","#12283A"],["#0C1B2A","#24425C"],["#17304A","#4F6F8C"],["#2F4F70","#D9A06A"]];
+const panels=$$(".panel"),ticks=$("#ticks"),range=$("#hr");
+// drawing: skyline, stars, lamps
+const sl=$("#skyline"),wins=[];
+for(let x=0;x<1290;){const w=28+rnd()*52|0,h=44+rnd()*118|0;mk("rect",{x,y:318-h,width:w,height:h+4,fill:"#0A141C"},sl);
+ for(let y=318-h+9;y<306;y+=14)for(let wx=x+6;wx<x+w-8;wx+=11)if(rnd()<.45){const e=mk("rect",{x:wx,y,width:4,height:6,class:"win"},sl);e.th=rnd();wins.push(e)}
+ x+=w+(rnd()*5|0)}
+for(let i=0;i<70;i++)mk("circle",{cx:rnd()*1280,cy:rnd()*210,r:.7+rnd()*1.1,fill:"#E8EEF4",opacity:.4+rnd()*.5},$("#stars"));
+for(let i=0;i<34;i++){const x=rnd()*1240,y=340+rnd()*150,w=20+rnd()*60;mk("path",{d:`M${x} ${y}h${w}`,opacity:.1+rnd()*.14},$("#ripples"))}
+for(let x=360;x<=940;x+=36)mk("circle",{cx:x,cy:236,r:2.6,fill:"#FFB347"},$("#deck"));
+const notes=$$("#notes details"),lamps=[],NQ=matchMedia("(max-width:640px)");
+notes.forEach((d,i)=>{const g=mk("g",{class:"lamp"},$("#lamps"));
+ mk("circle",{class:"halo",cy:278,r:34},g);mk("path",{d:"M0 318V282",stroke:"#0A141C","stroke-width":4},g);mk("circle",{class:"head",cy:278,r:7},g);
+ const r=mk("rect",{class:"refl",y:326,width:8,height:130,style:`animation-delay:${-(i*.37).toFixed(2)}s`},$("#refls"));lamps.push([g,r,d])});
+function layout(){const n=NQ.matches,lo=n?372:90,hi=n?908:1190;$("#river").setAttribute("viewBox",n?"330 0 620 520":"0 0 1280 520");$("#river").setAttribute("preserveAspectRatio",n?"xMidYMax meet":"xMidYMax slice");
+ lamps.forEach(([g,r],i)=>{const x=lo+i*(hi-lo)/12;g.setAttribute("transform",`translate(${x} 0)`);r.setAttribute("x",x-4)})}
+NQ.addEventListener("change",layout);layout();
+// chapters
+function setHour(i,focus){i=clamp(+i,0,7);range.value=i;
+ panels.forEach((p,k)=>p.hidden=k!==i);
+ $$("button",ticks).forEach((b,k)=>b.setAttribute("aria-current",k===i?"true":"false"));
+ $("#clock").textContent=HRS[i];range.setAttribute("aria-valuetext",HRS[i]+", "+NAMES[i]);
+ const [a,b]=SKY[i];$("#s1").style.setProperty("--c",a);$(".stage").style.background=a;$("#s2").style.setProperty("--c",b);$("#w1").style.setProperty("--c",b);
+ $("#stars").style.opacity=1-clamp((i-4)/3,0,1);
+ $("#moon").setAttribute("transform",`translate(${170+i*130} ${130-Math.sin(i/7*Math.PI)*78})`);$("#moon").style.opacity=1-clamp((i-5)/2.2,0,.85);
+ wins.forEach(w=>w.classList.toggle("on",w.th>i/9));
+ const names=[];lamps.forEach(([g,r,d])=>{const on=+d.dataset.a<=i&&i<=+d.dataset.b;g.classList.toggle("lit",on);r.classList.toggle("lit",on);d.classList.toggle("on",on);if(on)names.push($("summary",d).textContent)});
+ $("#lit").innerHTML="<b>"+HRS[i]+"</b> — si te lo pusiste a las 22:00, ahora se sienten: "+(names.length?names.join(", "):"ninguna nota de la pirámide")+".";
+ if(focus)jump($("#c"+i));}
+HRS.forEach((h,i)=>{const li=document.createElement("li"),b=document.createElement("button");b.type="button";b.innerHTML=h+"<small>"+NAMES[i]+"</small>";b.onclick=()=>setHour(i,true);li.appendChild(b);ticks.appendChild(li)});
+range.addEventListener("input",()=>setHour(range.value,false));
+$$("[data-go]").forEach(b=>b.onclick=()=>{const t=document.getElementById(b.dataset.go),p=t.closest(".panel");setHour(panels.indexOf(p),false);jump(t)});
+setHour(0,false);
+</script>
+</body>
+</html>
