@@ -136,6 +136,26 @@ function authorized(req: IncomingMessage, token: string) {
 const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
 /**
+ * Whether the `/@fs/` URL tail lies inside `root`. Both sides use one form:
+ * forward slashes, no leading slash before a drive letter (`/C:/x` and `C:\x`
+ * agree), and case-folded on Windows, where Vite emits `/@fs/C:/…`.
+ */
+export function isInsideFsRoot(
+  tail: string,
+  root: string,
+  foldCase = process.platform === "win32",
+) {
+  const form = (value: string) => {
+    const plain = value
+      .replace(/\\/g, "/")
+      .replace(/^\/(?=[A-Za-z]:\/)/, "")
+      .replace(/\/+$/, "");
+    return foldCase ? plain.toLowerCase() : plain;
+  };
+  return form(tail).startsWith(`${form(root)}/`);
+}
+
+/**
  * The only URL paths the agent visual app loads (measured from what the browser
  * requests in `tests/e2e/agent-visual-*.spec.ts`): the page itself, its modules
  * under `src/`, Vite's client and React Refresh runtime, dependencies under
@@ -173,7 +193,7 @@ export function isAppPath(rawPath: string, fsRoots: readonly string[]) {
     return true;
   if (path.startsWith("/@fs/"))
     return fsRoots.some((root) =>
-      path.slice("/@fs".length).startsWith(`${root}/`),
+      isInsideFsRoot(path.slice("/@fs".length), root),
     );
   return false;
 }

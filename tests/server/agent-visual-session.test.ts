@@ -16,6 +16,7 @@ import { get as httpGet, request as httpRequest } from "node:http";
 import {
   EMBEDDER_CSP,
   enforceEmbedderPolicy,
+  isInsideFsRoot,
   startVisualSession,
 } from "../../server/agent-visual-session";
 import {
@@ -1163,6 +1164,9 @@ describe("agent visual session free-mode documents", () => {
 describe("agent visual session serves only the app, whatever the launch directory", () => {
   const GENERIC_BODY = '{"error":"Forbidden."}';
   const stops: Array<() => Promise<unknown>> = [];
+  /** `/@fs` URL for an absolute path; components are encoded (paths may hold spaces). */
+  const fsUrl = (path: string) =>
+    "/@fs" + path.split("/").map(encodeURIComponent).join("/");
   afterAll(async () => {
     for (const stop of stops.splice(0)) await stop();
   });
@@ -1230,17 +1234,17 @@ describe("agent visual session serves only the app, whatever the launch director
       for (const file of files) {
         const content = await readFile(join(projectRoot, file), "utf8");
         await expectRefused(origin, `/${file}`, content);
-        await expectRefused(origin, `/@fs${projectRoot}/${file}`, content);
+        await expectRefused(origin, fsUrl(`${projectRoot}/${file}`), content);
       }
       await expectRefused(
         origin,
         `/test-results/${ignoredName}`,
         ignoredSecret,
       );
-      await expectRefused(origin, `/@fs${ignoredFile}`, ignoredSecret);
+      await expectRefused(origin, fsUrl(ignoredFile), ignoredSecret);
       await expectRefused(
         origin,
-        `/@fs${join(outside, "secret.txt")}`,
+        fsUrl(join(outside, "secret.txt")),
         outsideSecret,
       );
       // Traversal and encodings must not slip a file past the allowlist.
@@ -1253,8 +1257,8 @@ describe("agent visual session serves only the app, whatever the launch director
         "//package.json",
         "/src//../package.json",
         "/src/studio/main.tsx/../../../package.json",
-        `/@fs//${join(outside, "secret.txt")}`,
-        `/@fs${projectRoot}/src/../package.json`,
+        fsUrl(`/${join(outside, "secret.txt")}`),
+        fsUrl(`${projectRoot}/src/../package.json`),
         `/@fs${outside}/../outside-the-root/secret.txt`,
         "/@id/package.json",
         "/@id/__x00__virtual",
@@ -1328,4 +1332,34 @@ describe("agent visual session serves only the app, whatever the launch director
     expect(index.body).toContain("/src/studio/main.tsx");
     expect((await raw(origin, "/src/studio/main.tsx")).status).toBe(200);
   }, 60_000);
+
+  it("serves the optimizer dependency URLs Vite emits, without a token", async () => {
+    const { origin } = await launch(projectRoot);
+    const main = await raw(origin, "/src/studio/main.tsx");
+    const urls = [...main.body.matchAll(/\/@fs\/[^"'\s]+\/deps\/[^"'\s]+/g)];
+    expect(urls.length).toBeGreaterThan(0);
+    for (const [url] of urls) {
+      const response = await fetch(origin + url);
+      expect(response.status, url).toBe(200);
+      expect(response.headers.get("content-type"), url).toMatch(/javascript/);
+    }
+  }, 60_000);
+});
+
+describe("isInsideFsRoot", () => {
+  it("compares roots and /@fs tails in one form, on Windows and POSIX paths", () => {
+    const win = "C:\\Temp\\vite-x";
+    const cases: Array<[string, string, boolean, boolean]> = [
+      ["/C:/Temp/vite-x/deps/react.js", win, true, true],
+      ["/c:/temp/VITE-X/deps/a.js", win, true, true],
+      ["/C:/Temp/vite-x2/a.js", win, true, false],
+      ["/C:/Temp/secret.txt", win, true, false],
+      ["/D:/Temp/vite-x/a.js", win, true, false],
+      ["/tmp/cache/deps/a.js", "/tmp/cache", false, true],
+      ["/tmp/cache2/a.js", "/tmp/cache", false, false],
+      ["/TMP/cache/a.js", "/tmp/cache", false, false],
+    ];
+    for (const [tail, root, fold, expected] of cases)
+      expect(isInsideFsRoot(tail, root, fold), tail).toBe(expected);
+  });
 });
