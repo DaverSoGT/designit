@@ -114,7 +114,9 @@ describe("agent visual session public protocol", () => {
       expect(caches).toHaveLength(2);
       for (const session of [one, two]) {
         const origin = new URL(session.previewUrl).origin;
-        expect((await fetch(origin + "/entry.js")).status).toBe(200);
+        // The session serves the packaged app, not the launch directory's files.
+        expect((await fetch(origin + "/src/studio/main.tsx")).status).toBe(200);
+        expect((await fetch(origin + "/entry.js")).status).toBe(403);
         expect(
           (
             await fetch(session.agentEndpoint + "/status", {
@@ -746,7 +748,8 @@ describe("agent visual session free-mode documents", () => {
       fetch(session.origin + path, init);
     expect(EMBEDDER_CSP).toBe("frame-src about:");
     // Every text/html response carries it, whatever the path, method or Accept.
-    for (const path of ["/", "/index.html", "/deep/link", "/a/b.html?x=1"])
+    // Only the app page is served; deep-link fallbacks are refused (JSON, not HTML).
+    for (const path of ["/", "/index.html", "/?agentVisual=1"])
       for (const method of ["GET", "HEAD"])
         for (const accept of [undefined, "*/*", "text/html"]) {
           const response = await get(path, {
@@ -771,16 +774,23 @@ describe("agent visual session free-mode documents", () => {
       await fetch(session.origin + "/", { headers: { Accept: "text/html" } })
     ).text();
     expect(page).toContain("/@vite/client");
-    expect(page).toContain('src="/entry.js"');
+    expect(page).toContain('src="/src/studio/main.tsx"');
+    for (const path of ["/deep/link", "/a/b.html?x=1", "/entry.js"]) {
+      const refused = await get(path, { headers: { Accept: "text/html" } });
+      expect(refused.status, path).toBe(403);
+      expect(refused.headers.get("content-type"), path).toContain(
+        "application/json",
+      );
+    }
     // Module scripts and the HMR client carry no policy of their own, even when
     // the request claims to accept HTML.
     for (const accept of ["*/*", "text/html"]) {
-      expect(await policy("/entry.js", accept)).toBeNull();
+      expect(await policy("/src/studio/main.tsx", accept)).toBeNull();
       expect(await policy("/@vite/client", accept)).toBeNull();
     }
-    const module = await fetch(session.origin + "/entry.js");
+    const module = await fetch(session.origin + "/src/studio/main.tsx");
     expect(module.status).toBe(200);
-    expect(await module.text()).toContain("sample-dep");
+    expect(await module.text()).toContain("AgentVisualWorkspace");
     // JSON replies keep their own, stricter policy.
     const snapshot = await fetch(session.origin + "/__agent_visual/snapshot", {
       headers: browser,
@@ -1148,4 +1158,174 @@ describe("agent visual session free-mode documents", () => {
       expect(JSON.parse(result.stderr).error).toBeTruthy();
     }
   });
+});
+
+describe("agent visual session serves only the app, whatever the launch directory", () => {
+  const GENERIC_BODY = '{"error":"Forbidden."}';
+  const stops: Array<() => Promise<unknown>> = [];
+  afterAll(async () => {
+    for (const stop of stops.splice(0)) await stop();
+  });
+
+  async function launch(cwd: string) {
+    const run = cli("serve", bundleText, cwd);
+    stops.push(async () => {
+      run.child.kill("SIGTERM");
+      await run.exit;
+    });
+    const output = JSON.parse(await run.line);
+    return { origin: new URL(output.previewUrl).origin };
+  }
+
+  /** A raw request line, so dot segments and encodings reach the server unnormalized. */
+  function raw(origin: string, path: string) {
+    return new Promise<{ status: number; body: string }>((done, fail) => {
+      const url = new URL(origin);
+      const request = httpRequest(
+        { host: url.hostname, port: url.port, path, method: "GET" },
+        (response) => {
+          let body = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk: string) => (body += chunk));
+          response.on("end", () =>
+            done({ status: response.statusCode ?? 0, body }),
+          );
+        },
+      );
+      request.on("error", fail);
+      request.end();
+    });
+  }
+
+  async function expectRefused(origin: string, path: string, secret: string) {
+    const result = await raw(origin, path);
+    expect(result.status, path).toBe(403);
+    expect(result.body, path).toBe(GENERIC_BODY);
+    expect(result.body, path).not.toContain(secret.slice(0, 24));
+  }
+
+  it("refuses repository files and a gitignored local file without the token", async () => {
+    const ignoredDir = join(projectRoot, "test-results");
+    await mkdir(ignoredDir, { recursive: true });
+    const ignoredName = `s2-secret-${process.pid}-${Date.now()}.txt`;
+    const ignoredSecret = "GITIGNORED-LOCAL-SECRET-0123456789";
+    const ignoredFile = join(ignoredDir, ignoredName);
+    const outside = join(scratch, "outside-the-root");
+    await mkdir(outside);
+    const outsideSecret = "OUTSIDE-THE-ROOT-SECRET-0123456789";
+    await writeFile(join(outside, "secret.txt"), outsideSecret);
+    await writeFile(ignoredFile, ignoredSecret);
+    try {
+      const { origin } = await launch(projectRoot);
+      const files = [
+        "package.json",
+        "README.md",
+        "tsconfig.json",
+        "docs/agent-visual-session.md",
+        "tests/server/agent-visual-session.test.ts",
+        "scripts/agent-visual-session.ts",
+        "server/agent-visual-session.ts",
+        "odd/tasks/session-hardening.md",
+      ];
+      for (const file of files) {
+        const content = await readFile(join(projectRoot, file), "utf8");
+        await expectRefused(origin, `/${file}`, content);
+        await expectRefused(origin, `/@fs${projectRoot}/${file}`, content);
+      }
+      await expectRefused(
+        origin,
+        `/test-results/${ignoredName}`,
+        ignoredSecret,
+      );
+      await expectRefused(origin, `/@fs${ignoredFile}`, ignoredSecret);
+      await expectRefused(
+        origin,
+        `/@fs${join(outside, "secret.txt")}`,
+        outsideSecret,
+      );
+      // Traversal and encodings must not slip a file past the allowlist.
+      for (const path of [
+        "/src/../package.json",
+        "/src/%2e%2e/package.json",
+        "/src/%2E%2E%2Fpackage.json",
+        "/src/%252e%252e/package.json",
+        "/%2e%2e/package.json",
+        "//package.json",
+        "/src//../package.json",
+        "/src/studio/main.tsx/../../../package.json",
+        `/@fs//${join(outside, "secret.txt")}`,
+        `/@fs${projectRoot}/src/../package.json`,
+        `/@fs${outside}/../outside-the-root/secret.txt`,
+        "/@id/package.json",
+        "/@id/__x00__virtual",
+        "/node_modules/.bin/tsx",
+        "/node_modules/../package.json",
+        "/.env",
+        "/.git/config",
+        "/package.json?raw",
+        "/package.json?import&raw",
+        "/package.json?url",
+        "/README.md?raw",
+        "/src/%00",
+      ]) {
+        const result = await raw(origin, path);
+        expect(result.status, path).toBe(403);
+        expect(result.body, path).toBe(GENERIC_BODY);
+      }
+      // The app itself keeps loading.
+      const index = await raw(origin, "/");
+      expect(index.status).toBe(200);
+      expect(index.body).toContain("/src/studio/main.tsx");
+      for (const path of [
+        "/index.html",
+        "/src/studio/main.tsx",
+        "/src/core/adaptive-guidance.json",
+        "/@vite/client",
+        "/@react-refresh",
+        "/node_modules/zod/index.js",
+      ])
+        expect((await raw(origin, path)).status, path).toBe(200);
+    } finally {
+      await rm(ignoredFile, { force: true });
+    }
+  }, 60_000);
+
+  it("does not serve the launch directory (a broad directory such as the home directory)", async () => {
+    const broad = join(scratch, "broad-launch");
+    await mkdir(join(broad, "private"), { recursive: true });
+    await mkdir(join(broad, "node_modules", "left-pad"), { recursive: true });
+    const marker = "LAUNCH-DIRECTORY-MARKER-0123456789";
+    await writeFile(join(broad, "index.html"), `<p>${marker}</p>`);
+    await writeFile(join(broad, "notes.txt"), marker);
+    await writeFile(join(broad, "credentials"), marker);
+    await writeFile(join(broad, "main.js"), `export const x = "${marker}";`);
+    await writeFile(join(broad, "private", "key-file"), marker);
+    await writeFile(
+      join(broad, "node_modules", "left-pad", "index.js"),
+      `export default "${marker}";`,
+    );
+    const { origin } = await launch(broad);
+    for (const path of [
+      "/notes.txt",
+      "/credentials",
+      "/main.js",
+      "/private/key-file",
+      "/@fs" + join(broad, "notes.txt"),
+      "/@fs" + join(broad, "private", "key-file"),
+      "/@fs" + join(broad, "node_modules", "left-pad", "index.js"),
+      "/src/../notes.txt",
+    ])
+      await expectRefused(origin, path, marker);
+    // Inside the allowed prefixes a missing file is Vite's HTML fallback, never the launch directory's file.
+    for (const path of ["/node_modules/left-pad/index.js", "/src/notes.txt"]) {
+      const result = await raw(origin, path);
+      expect(result.body, path).not.toContain(marker);
+    }
+    // `/` is the packaged app, not the launch directory's index.html.
+    const index = await raw(origin, "/");
+    expect(index.status).toBe(200);
+    expect(index.body).not.toContain(marker);
+    expect(index.body).toContain("/src/studio/main.tsx");
+    expect((await raw(origin, "/src/studio/main.tsx")).status).toBe(200);
+  }, 60_000);
 });
