@@ -9,3 +9,9 @@ test-results/
 playwright-report/
 .atl/
 .DS_Store
+
+# Design rounds produced with the tool are local; only shipped examples under design/generated/ are tracked
+design/generated/*
+!design/generated/README.md
+!design/generated/reading-archive/
+!design/generated/shared-workshop/
