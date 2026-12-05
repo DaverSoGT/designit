@@ -44,6 +44,7 @@ const values = (value: unknown): string[] =>
  * response itself when its head is written (not by path or `Accept`), however
  * the head is set: `setHeader` before `end`, or `writeHead` with an object or
  * raw array. A policy the response already has is kept; browsers enforce both.
+ * HTML is also `Cache-Control: no-store`.
  */
 export function enforceEmbedderPolicy(res: ServerResponse) {
   const original = res.writeHead.bind(res) as (...args: unknown[]) => unknown;
@@ -79,6 +80,8 @@ export function enforceEmbedderPolicy(res: ServerResponse) {
     if (isHtml(type) && !policies.includes(EMBEDDER_CSP))
       policies.push(EMBEDDER_CSP);
     if (policies.length) res.setHeader(POLICY, policies);
+    // A cached copy of the page must never outlive its policy (see `isPagePath`).
+    if (isHtml(type)) res.setHeader("Cache-Control", "no-store");
     if (index >= 0) args[index] = given;
     return original(...args);
   }) as typeof res.writeHead;
@@ -154,6 +157,15 @@ export function isInsideFsRoot(
   };
   return form(tail).startsWith(`${form(root)}/`);
 }
+
+/**
+ * Paths Vite answers with HTML: the page, any `.html` file and directory URLs.
+ * Vite answers a matching `If-None-Match` with a bare 304 that has no
+ * `Content-Type`, so the policy would be missing from the revalidated page.
+ * The session drops the conditional headers for these paths and always sends a
+ * full 200 (with the policy, `no-store`). Modules and JSON keep revalidating.
+ */
+export const isPagePath = (path: string) => /(^|\/)$|\.html?$/i.test(path);
 
 /**
  * The only URL paths the agent visual app loads (measured from what the browser
@@ -281,6 +293,10 @@ export async function startVisualSession(
           if (!isAppPath(path, fsRoots)) {
             reply(res, 403, { error: "Forbidden." });
             return;
+          }
+          if (isPagePath(path)) {
+            delete req.headers["if-none-match"];
+            delete req.headers["if-modified-since"];
           }
           next();
           return;

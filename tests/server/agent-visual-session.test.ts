@@ -17,6 +17,7 @@ import {
   EMBEDDER_CSP,
   enforceEmbedderPolicy,
   isInsideFsRoot,
+  isPagePath,
   startVisualSession,
 } from "../../server/agent-visual-session";
 import {
@@ -818,6 +819,46 @@ describe("agent visual session free-mode documents", () => {
     expect(refused).toBe(403);
   });
 
+  it("never answers a conditional request for the session page with a policy-less 304", async () => {
+    const { session } = await open({
+      document: "<!doctype html><html><body></body></html>",
+      assets: [],
+    });
+    for (const path of ["/", "/index.html"]) {
+      const first = await fetch(session.origin + path);
+      expect(first.status, path).toBe(200);
+      const etag = first.headers.get("etag");
+      // Vite sends a validator for the page; the revalidations below use it.
+      expect(etag, path).toBeTruthy();
+      const revalidations: Array<Record<string, string>> = [
+        { "If-None-Match": etag! },
+        { "If-None-Match": "*" },
+        { "If-Modified-Since": new Date(Date.now() + 86_400_000).toUTCString() },
+        { "If-None-Match": etag!, "If-Modified-Since": new Date().toUTCString() },
+      ];
+      for (const headers of revalidations) {
+        const label = `${path} ${JSON.stringify(headers)}`;
+        const again = await fetch(session.origin + path, { headers });
+        // Always a full page with the policy, never a bare 304.
+        expect(again.status, label).toBe(200);
+        expect(again.headers.get("content-security-policy"), label).toBe(
+          "frame-src about:",
+        );
+        expect(again.headers.get("cache-control"), label).toBe("no-store");
+        expect(await again.text(), label).toContain("/@vite/client");
+      }
+    }
+    // Modules keep revalidating: only the page is excluded.
+    const module = await fetch(session.origin + "/src/studio/main.tsx");
+    const moduleTag = module.headers.get("etag");
+    expect(moduleTag).toBeTruthy();
+    const cached = await fetch(session.origin + "/src/studio/main.tsx", {
+      headers: { "If-None-Match": moduleTag! },
+    });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get("content-security-policy")).toBeNull();
+  }, 60_000);
+
   it("applies the embedder policy by response content type, however the response is written", async () => {
     const { createServer } = await import("node:http");
     const routes: Record<
@@ -1361,5 +1402,19 @@ describe("isInsideFsRoot", () => {
     ];
     for (const [tail, root, fold, expected] of cases)
       expect(isInsideFsRoot(tail, root, fold), tail).toBe(expected);
+  });
+});
+
+describe("isPagePath", () => {
+  it("matches the paths Vite answers with HTML, not modules or API routes", () => {
+    for (const path of ["/", "/index.html", "/a/b.HTML", "/x.htm", "/dir/"])
+      expect(isPagePath(path), path).toBe(true);
+    for (const path of [
+      "/src/studio/main.tsx",
+      "/@vite/client",
+      "/__agent_visual/snapshot",
+      "/node_modules/x/index.js",
+    ])
+      expect(isPagePath(path), path).toBe(false);
   });
 });
