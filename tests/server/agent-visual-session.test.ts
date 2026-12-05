@@ -18,6 +18,7 @@ import {
   enforceEmbedderPolicy,
   isInsideFsRoot,
   isPagePath,
+  readBounded,
   startVisualSession,
 } from "../../server/agent-visual-session";
 import {
@@ -66,7 +67,7 @@ afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
-function cli(command: string, input: string, cwd = scratch) {
+function cli(command: string, input: string | Uint8Array, cwd = scratch) {
   const child = spawn(
     resolve(projectRoot, "node_modules/.bin/tsx"),
     [resolve(projectRoot, "scripts/agent-visual-session.ts"), command],
@@ -833,8 +834,13 @@ describe("agent visual session free-mode documents", () => {
       const revalidations: Array<Record<string, string>> = [
         { "If-None-Match": etag! },
         { "If-None-Match": "*" },
-        { "If-Modified-Since": new Date(Date.now() + 86_400_000).toUTCString() },
-        { "If-None-Match": etag!, "If-Modified-Since": new Date().toUTCString() },
+        {
+          "If-Modified-Since": new Date(Date.now() + 86_400_000).toUTCString(),
+        },
+        {
+          "If-None-Match": etag!,
+          "If-Modified-Since": new Date().toUTCString(),
+        },
       ];
       for (const headers of revalidations) {
         const label = `${path} ${JSON.stringify(headers)}`;
@@ -1416,5 +1422,269 @@ describe("isPagePath", () => {
       "/node_modules/x/index.js",
     ])
       expect(isPagePath(path), path).toBe(false);
+  });
+});
+
+describe("session input is decoded strictly and never echoed", () => {
+  const context = JSON.parse(bundleText).brief.context;
+  const INVALID_UTF8 = Buffer.from([0xc3, 0x28]); // a lead byte followed by ASCII
+  const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+  const NOT_JSON = "Input is not valid JSON.";
+  const NOT_UTF8 = "Input is not valid UTF-8.";
+
+  async function* chunks(...parts: Uint8Array[]) {
+    yield* parts;
+  }
+
+  it("`request` reports invalid JSON generically, without echoing the input", async () => {
+    const marker = "DISTINCTIVE_MARKER_8f3a1c";
+    for (const input of [
+      `{"note": ${marker}}`,
+      `${marker} {`,
+      `{"id": "${marker}"`,
+    ]) {
+      const result = await cli("request", input).exit;
+      expect(result.code, input).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(JSON.parse(result.stderr)).toEqual({ error: NOT_JSON });
+      expect(result.stderr).not.toContain(marker);
+    }
+  });
+
+  it("`request` does not echo input keys from a rejected context either", async () => {
+    const marker = "LEAKY_KEY_7c1d90";
+    const result = await cli(
+      "request",
+      JSON.stringify({ ...context, [marker]: 1 }),
+    ).exit;
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(Object.keys(JSON.parse(result.stderr))).toEqual(["error"]);
+    expect(result.stderr).not.toContain(marker);
+  });
+
+  it("the CLI rejects invalid UTF-8 on stdin and accepts valid multibyte text", async () => {
+    const bad = Buffer.concat([
+      Buffer.from(
+        JSON.stringify({ ...context, projectName: "@@" }).split("@@")[0]!,
+      ),
+      INVALID_UTF8,
+      Buffer.from(
+        JSON.stringify({ ...context, projectName: "@@" }).split("@@")[1]!,
+      ),
+    ]);
+    const request = await cli("request", bad).exit;
+    expect(request.code).toBe(1);
+    expect(request.stdout).toBe("");
+    expect(JSON.parse(request.stderr)).toEqual({ error: NOT_UTF8 });
+    // `serve` stops before binding or starting a session.
+    const serve = await cli(
+      "serve",
+      Buffer.concat([Buffer.from(bundleText), INVALID_UTF8]),
+    ).exit;
+    expect(serve.code).toBe(1);
+    expect(serve.stdout).toBe("");
+    expect(JSON.parse(serve.stderr)).toEqual({ error: NOT_UTF8 });
+
+    const good = await cli(
+      "request",
+      Buffer.from(JSON.stringify({ ...context, projectName: "Señal" }), "utf8"),
+    ).exit;
+    expect(good.code).toBe(0);
+    expect(JSON.parse(good.stdout).issues).toBeDefined();
+  });
+
+  it("a leading UTF-8 BOM is accepted and stripped, a BOM in the middle is not", async () => {
+    const withBom = Buffer.concat([BOM, Buffer.from(JSON.stringify(context))]);
+    const accepted = await cli("request", withBom).exit;
+    expect(accepted.code).toBe(0);
+    expect(JSON.parse(accepted.stdout).request.kind).toBe(
+      "adaptive-conversation-request",
+    );
+    expect(await readBounded(chunks(BOM, Buffer.from("{}")))).toBe("{}");
+    // Only one BOM is a BOM; a second one is text and invalid JSON.
+    const twice = await cli("request", Buffer.concat([BOM, withBom])).exit;
+    expect(twice.code).toBe(1);
+    expect(JSON.parse(twice.stderr)).toEqual({ error: NOT_JSON });
+  });
+
+  it("readBounded decodes strictly, including sequences split across chunks", async () => {
+    const señal = Buffer.from("Señal ✓ 🙂", "utf8");
+    expect(await readBounded(chunks(señal))).toBe("Señal ✓ 🙂");
+    // Split inside the two-byte `ñ` and the four-byte emoji.
+    expect(
+      await readBounded(
+        chunks(señal.subarray(0, 3), señal.subarray(3, 14), señal.subarray(14)),
+      ),
+    ).toBe("Señal ✓ 🙂");
+    for (const bytes of [
+      INVALID_UTF8,
+      Buffer.from([0xff]),
+      Buffer.from([0xc0, 0x80]), // overlong NUL
+      Buffer.from([0xed, 0xa0, 0x80]), // a surrogate
+      Buffer.from([0xe2, 0x82]), // truncated at the end
+    ])
+      await expect(readBounded(chunks(bytes))).rejects.toThrow(NOT_UTF8);
+    await expect(readBounded(chunks(Buffer.from("abcdef")), 3)).rejects.toThrow(
+      "Input exceeds size limit.",
+    );
+  });
+
+  it("check-distinct reports invalid UTF-8 as «could not run» (exit 2) before doing anything", async () => {
+    const child = spawn(
+      resolve(projectRoot, "node_modules/.bin/tsx"),
+      [resolve(projectRoot, "scripts/check-distinct.ts"), "--json"],
+      {
+        stdio: "pipe",
+        cwd: scratch,
+        env: { ...process.env, TMPDIR: tempRoot },
+      },
+    );
+    child.stdin.end(Buffer.concat([Buffer.from(bundleText), INVALID_UTF8]));
+    let stdout = "",
+      stderr = "";
+    child.stdout.on("data", (data: Buffer) => (stdout += data.toString()));
+    child.stderr.on("data", (data: Buffer) => (stderr += data.toString()));
+    const code = await new Promise((done) => child.on("close", done));
+    expect(code).toBe(2);
+    expect(stdout).toBe("");
+    expect(JSON.parse(stderr)).toEqual({ error: NOT_UTF8 });
+  });
+
+  describe("HTTP routes", () => {
+    let session: Awaited<ReturnType<typeof startVisualSession>>;
+    let id: string;
+    const browser = () => ({ Authorization: `Bearer ${session.browserToken}` });
+    const agent = () => ({ Authorization: `Bearer ${session.agentToken}` });
+    beforeAll(async () => {
+      session = await startVisualSession(bundleText);
+    });
+    afterAll(async () => {
+      await session.close();
+    });
+
+    function post(
+      path: string,
+      token: Record<string, string>,
+      body: Uint8Array,
+    ) {
+      return new Promise<{ status: number; body: string }>((done, fail) => {
+        const url = new URL(session.origin);
+        const request = httpRequest(
+          {
+            host: url.hostname,
+            port: url.port,
+            path: `/__agent_visual/${path}`,
+            method: "POST",
+            headers: {
+              ...token,
+              Origin: session.origin,
+              "Content-Type": "application/json",
+            },
+          },
+          (response) => {
+            let text = "";
+            response.setEncoding("utf8");
+            response.on("data", (chunk: string) => (text += chunk));
+            response.on("end", () =>
+              done({ status: response.statusCode ?? 0, body: text }),
+            );
+          },
+        );
+        request.on("error", fail);
+        request.end(body);
+      });
+    }
+    const snapshot = async () =>
+      (
+        await fetch(session.origin + "/__agent_visual/snapshot", {
+          headers: browser(),
+        })
+      ).json();
+    const GENERIC = JSON.stringify({ error: "Invalid or oversized JSON." });
+    /** The JSON text of `value` with every "@@BAD@@" replaced by `bytes`. */
+    const splice = (value: unknown, bytes: Uint8Array) => {
+      const [head, ...rest] = JSON.stringify(value).split("@@BAD@@");
+      return Buffer.concat([
+        Buffer.from(head!),
+        ...rest.flatMap((part) => [Buffer.from(bytes), Buffer.from(part)]),
+      ]);
+    };
+
+    it("answers a generic 400 for invalid UTF-8 and leaves the session unchanged", async () => {
+      const first = await snapshot();
+      id = first.bundle.proposals[0].id;
+      const chosen = await post(
+        "choose",
+        browser(),
+        Buffer.from(JSON.stringify({ id, version: 0 })),
+      );
+      expect(chosen.status).toBe(200);
+      const before = await snapshot();
+      expect(before.version).toBe(1);
+
+      // /choose: invalid bytes inside the id string.
+      const choose = await post(
+        "choose",
+        browser(),
+        splice({ id: "@@BAD@@", version: 1 }, INVALID_UTF8),
+      );
+      expect(choose.status).toBe(400);
+      expect(choose.body).toBe(GENERIC);
+
+      // /replace: a candidate that is valid except for one invalid byte sequence.
+      const candidate = structuredClone(before.bundle);
+      candidate.proposals[0].name = "@@BAD@@";
+      const replace = await post(
+        "replace",
+        agent(),
+        splice({ id, version: 1, bundle: candidate }, INVALID_UTF8),
+      );
+      expect(replace.status).toBe(400);
+      expect(replace.body).toBe(GENERIC);
+      expect(replace.body).not.toContain("\ufffd");
+
+      expect(await snapshot()).toEqual(before);
+      expect(
+        await (
+          await fetch(session.origin + "/__agent_visual/status", {
+            headers: agent(),
+          })
+        ).json(),
+      ).toEqual({ selectedId: id, version: 1 });
+    });
+
+    it("still accepts valid multibyte text, with or without a leading BOM", async () => {
+      const before = await snapshot();
+      const named = structuredClone(before.bundle);
+      named.proposals[0].name = "Señal";
+      const ok = await post(
+        "replace",
+        agent(),
+        Buffer.from(
+          JSON.stringify({ id, version: before.version, bundle: named }),
+          "utf8",
+        ),
+      );
+      expect(ok.status).toBe(200);
+      expect((await snapshot()).bundle.proposals[0].name).toBe("Señal");
+
+      named.proposals[0].name = "Señal 2";
+      const bom = await post(
+        "replace",
+        agent(),
+        Buffer.concat([
+          BOM,
+          Buffer.from(
+            JSON.stringify({ id, version: before.version + 1, bundle: named }),
+            "utf8",
+          ),
+        ]),
+      );
+      expect(bom.status).toBe(200);
+      const after = await snapshot();
+      expect(after.bundle.proposals[0].name).toBe("Señal 2");
+      expect(after.version).toBe(before.version + 2);
+    });
   });
 });
