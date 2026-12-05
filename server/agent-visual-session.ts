@@ -1,7 +1,8 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer, searchForWorkspaceRoot, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -43,6 +44,7 @@ const values = (value: unknown): string[] =>
  * response itself when its head is written (not by path or `Accept`), however
  * the head is set: `setHeader` before `end`, or `writeHead` with an object or
  * raw array. A policy the response already has is kept; browsers enforce both.
+ * HTML is also `Cache-Control: no-store`.
  */
 export function enforceEmbedderPolicy(res: ServerResponse) {
   const original = res.writeHead.bind(res) as (...args: unknown[]) => unknown;
@@ -78,12 +80,28 @@ export function enforceEmbedderPolicy(res: ServerResponse) {
     if (isHtml(type) && !policies.includes(EMBEDDER_CSP))
       policies.push(EMBEDDER_CSP);
     if (policies.length) res.setHeader(POLICY, policies);
+    // A cached copy of the page must never outlive its policy (see `isPagePath`).
+    if (isHtml(type)) res.setHeader("Cache-Control", "no-store");
     if (index >= 0) args[index] = given;
     return original(...args);
   }) as typeof res.writeHead;
 }
 
 const limit = MAX_BUNDLE_BYTES + 4096;
+
+/**
+ * Strict UTF-8: invalid bytes are rejected, never replaced with U+FFFD. One
+ * leading byte order mark is accepted and stripped (TextDecoder's default; it
+ * is valid UTF-8 and common in files saved by Windows editors); JSON.parse
+ * would otherwise refuse it. The error never includes the input.
+ */
+export function decodeUtf8(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("Input is not valid UTF-8.");
+  }
+}
 
 export async function readBounded(
   stream: AsyncIterable<Uint8Array>,
@@ -96,7 +114,7 @@ export async function readBounded(
     if (size > max) throw new Error("Input exceeds size limit.");
     parts.push(Buffer.from(chunk));
   }
-  return Buffer.concat(parts).toString("utf8");
+  return decodeUtf8(Buffer.concat(parts));
 }
 
 function readRequest(req: IncomingMessage): Promise<string> {
@@ -112,7 +130,13 @@ function readRequest(req: IncomingMessage): Promise<string> {
       } else parts.push(chunk);
     };
     req.on("data", onData);
-    req.once("end", () => resolve(Buffer.concat(parts).toString("utf8")));
+    req.once("end", () => {
+      try {
+        resolve(decodeUtf8(Buffer.concat(parts)));
+      } catch (error) {
+        reject(error);
+      }
+    });
     req.once("error", reject);
     req.once("aborted", () => reject(new Error("Request aborted.")));
   });
@@ -125,6 +149,85 @@ function authorized(req: IncomingMessage, token: string) {
     Buffer.byteLength(value) === Buffer.byteLength(expected) &&
     timingSafeEqual(Buffer.from(value), Buffer.from(expected))
   );
+}
+
+/**
+ * The package directory (the parent of `server/`), derived from this module and
+ * never from `process.cwd()`: it is the session's Vite root, so what the session
+ * can serve does not depend on where the CLI was launched.
+ */
+const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
+
+/**
+ * Whether the `/@fs/` URL tail lies inside `root`. Both sides use one form:
+ * forward slashes, no leading slash before a drive letter (`/C:/x` and `C:\x`
+ * agree), and case-folded on Windows, where Vite emits `/@fs/C:/…`.
+ */
+export function isInsideFsRoot(
+  tail: string,
+  root: string,
+  foldCase = process.platform === "win32",
+) {
+  const form = (value: string) => {
+    const plain = value
+      .replace(/\\/g, "/")
+      .replace(/^\/(?=[A-Za-z]:\/)/, "")
+      .replace(/\/+$/, "");
+    return foldCase ? plain.toLowerCase() : plain;
+  };
+  return form(tail).startsWith(`${form(root)}/`);
+}
+
+/**
+ * Paths Vite answers with HTML: the page, any `.html` file and directory URLs.
+ * Vite answers a matching `If-None-Match` with a bare 304 that has no
+ * `Content-Type`, so the policy would be missing from the revalidated page.
+ * The session drops the conditional headers for these paths and always sends a
+ * full 200 (with the policy, `no-store`). Modules and JSON keep revalidating.
+ */
+export const isPagePath = (path: string) => /(^|\/)$|\.html?$/i.test(path);
+
+/**
+ * The only URL paths the agent visual app loads (measured from what the browser
+ * requests in `tests/e2e/agent-visual-*.spec.ts`): the page itself, its modules
+ * under `src/`, Vite's client and React Refresh runtime, dependencies under
+ * `node_modules/`, and `/@fs/` files inside `fsRoots` (the optimizer cache).
+ * Everything else (project files, docs, tests, the launch directory, virtual
+ * `/@id/` ids, deep links) is refused before Vite sees it. Paths are judged
+ * after one percent-decoding and rejected when they still contain `%`,
+ * backslashes, NUL, empty or dot segments, so no encoding reaches Vite as a
+ * different path than the one checked here.
+ */
+export function isAppPath(rawPath: string, fsRoots: readonly string[]) {
+  if (!rawPath.startsWith("/")) return false;
+  let path: string;
+  try {
+    path = decodeURIComponent(rawPath);
+  } catch {
+    return false;
+  }
+  if (/[%\\\0]/.test(path)) return false;
+  const segments = path.split("/").slice(1);
+  if (
+    segments.some(
+      (segment, index) =>
+        segment === "." ||
+        segment === ".." ||
+        (segment === "" && index < segments.length - 1),
+    )
+  )
+    return false;
+  if (path === "/" || path === "/index.html" || path === "/@react-refresh")
+    return true;
+  if (path.startsWith("/@vite/") || path.startsWith("/src/")) return true;
+  // Dependencies, but not `.bin`, `.vite`, `.package-lock.json` and the like.
+  if (path.startsWith("/node_modules/") && !path.startsWith("/node_modules/."))
+    return true;
+  if (path.startsWith("/@fs/"))
+    return fsRoots.some((root) =>
+      isInsideFsRoot(path.slice("/@fs".length), root),
+    );
+  return false;
 }
 
 function reply(res: ServerResponse, status: number, body: unknown) {
@@ -152,13 +255,17 @@ export async function startVisualSession(
   options: VisualSessionOptions = {},
 ) {
   let bundle = importAdaptiveBundle(input);
-  const root = process.cwd();
+  // The launch directory is never served (Vite's root is the package), but an
+  // assets directory in it, or in the package or its workspace, is still refused.
+  const launchDir = process.cwd();
   const assetsRoot =
     options.assetsDir === undefined
       ? undefined
       : await resolveAssetsDir(options.assetsDir, [
-          root,
-          searchForWorkspaceRoot(root),
+          launchDir,
+          searchForWorkspaceRoot(launchDir),
+          packageRoot,
+          searchForWorkspaceRoot(packageRoot),
         ]);
   let selectedId: string | null = null;
   let version = 0;
@@ -167,6 +274,21 @@ export async function startVisualSession(
   let origin = "";
   const cacheDir = await mkdtemp(join(tmpdir(), "agent-visual-vite-"));
   const cleanup = () => rm(cacheDir, { recursive: true, force: true });
+  // `/@fs/` roots the app may load: its source and dependencies, and the
+  // optimizer cache (served as `/@fs/<cacheDir>/deps/…`), in both spellings.
+  const fsDirs = [
+    join(packageRoot, "src"),
+    join(packageRoot, "node_modules"),
+    cacheDir,
+  ];
+  const fsRoots = [
+    ...new Set([
+      ...fsDirs,
+      ...(await Promise.all(
+        fsDirs.map((dir) => realpath(dir).catch(() => dir)),
+      )),
+    ]),
+  ];
   const plugin: Plugin = {
     name: "isolated-agent-visual-session",
     // Vite can close itself on SIGTERM independently of our CLI handler.
@@ -188,6 +310,14 @@ export async function startVisualSession(
         const path = mark < 0 ? target : target.slice(0, mark);
         const query = mark < 0 ? "" : target.slice(mark + 1);
         if (!path?.startsWith(prefix)) {
+          if (!isAppPath(path, fsRoots)) {
+            reply(res, 403, { error: "Forbidden." });
+            return;
+          }
+          if (isPagePath(path)) {
+            delete req.headers["if-none-match"];
+            delete req.headers["if-modified-since"];
+          }
           next();
           return;
         }
@@ -359,6 +489,7 @@ export async function startVisualSession(
   try {
     server = await createServer({
       configFile: false,
+      root: packageRoot,
       cacheDir,
       plugins: [plugin, react()],
       // Keep the renderer and hook consumers in the same optimizer batch.
@@ -371,7 +502,15 @@ export async function startVisualSession(
           "react/jsx-dev-runtime",
         ],
       },
-      server: { host: "127.0.0.1", port: 0, strictPort: true, cors: false },
+      server: {
+        host: "127.0.0.1",
+        port: 0,
+        strictPort: true,
+        cors: false,
+        // Second barrier behind the path allowlist: only the app's source, its
+        // dependencies and the optimizer cache. Vite's default deny list stays.
+        fs: { strict: true, allow: fsDirs },
+      },
       logLevel: "silent",
     });
     await server.listen();

@@ -29,7 +29,20 @@ async function main() {
   const { command, assetsDir } = parseArguments(process.argv.slice(2));
   const input = await readBounded(process.stdin, MAX_BUNDLE_BYTES);
   if (command === "request") {
-    const result = createConversationRequest(JSON.parse(input));
+    // Parser and schema errors can quote the input (fragments, unknown keys),
+    // so both report fixed messages.
+    let context: unknown;
+    try {
+      context = JSON.parse(input);
+    } catch {
+      throw new Error("Input is not valid JSON.");
+    }
+    let result: ReturnType<typeof createConversationRequest>;
+    try {
+      result = createConversationRequest(context);
+    } catch {
+      throw new Error("Input is not a valid adaptive context.");
+    }
     console.log(JSON.stringify(result));
   } else {
     const session = await startVisualSession(input, { assetsDir });

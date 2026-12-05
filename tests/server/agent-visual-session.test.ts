@@ -16,6 +16,9 @@ import { get as httpGet, request as httpRequest } from "node:http";
 import {
   EMBEDDER_CSP,
   enforceEmbedderPolicy,
+  isInsideFsRoot,
+  isPagePath,
+  readBounded,
   startVisualSession,
 } from "../../server/agent-visual-session";
 import {
@@ -64,7 +67,7 @@ afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
-function cli(command: string, input: string, cwd = scratch) {
+function cli(command: string, input: string | Uint8Array, cwd = scratch) {
   const child = spawn(
     resolve(projectRoot, "node_modules/.bin/tsx"),
     [resolve(projectRoot, "scripts/agent-visual-session.ts"), command],
@@ -114,7 +117,9 @@ describe("agent visual session public protocol", () => {
       expect(caches).toHaveLength(2);
       for (const session of [one, two]) {
         const origin = new URL(session.previewUrl).origin;
-        expect((await fetch(origin + "/entry.js")).status).toBe(200);
+        // The session serves the packaged app, not the launch directory's files.
+        expect((await fetch(origin + "/src/studio/main.tsx")).status).toBe(200);
+        expect((await fetch(origin + "/entry.js")).status).toBe(403);
         expect(
           (
             await fetch(session.agentEndpoint + "/status", {
@@ -746,7 +751,8 @@ describe("agent visual session free-mode documents", () => {
       fetch(session.origin + path, init);
     expect(EMBEDDER_CSP).toBe("frame-src about:");
     // Every text/html response carries it, whatever the path, method or Accept.
-    for (const path of ["/", "/index.html", "/deep/link", "/a/b.html?x=1"])
+    // Only the app page is served; deep-link fallbacks are refused (JSON, not HTML).
+    for (const path of ["/", "/index.html", "/?agentVisual=1"])
       for (const method of ["GET", "HEAD"])
         for (const accept of [undefined, "*/*", "text/html"]) {
           const response = await get(path, {
@@ -771,16 +777,23 @@ describe("agent visual session free-mode documents", () => {
       await fetch(session.origin + "/", { headers: { Accept: "text/html" } })
     ).text();
     expect(page).toContain("/@vite/client");
-    expect(page).toContain('src="/entry.js"');
+    expect(page).toContain('src="/src/studio/main.tsx"');
+    for (const path of ["/deep/link", "/a/b.html?x=1", "/entry.js"]) {
+      const refused = await get(path, { headers: { Accept: "text/html" } });
+      expect(refused.status, path).toBe(403);
+      expect(refused.headers.get("content-type"), path).toContain(
+        "application/json",
+      );
+    }
     // Module scripts and the HMR client carry no policy of their own, even when
     // the request claims to accept HTML.
     for (const accept of ["*/*", "text/html"]) {
-      expect(await policy("/entry.js", accept)).toBeNull();
+      expect(await policy("/src/studio/main.tsx", accept)).toBeNull();
       expect(await policy("/@vite/client", accept)).toBeNull();
     }
-    const module = await fetch(session.origin + "/entry.js");
+    const module = await fetch(session.origin + "/src/studio/main.tsx");
     expect(module.status).toBe(200);
-    expect(await module.text()).toContain("sample-dep");
+    expect(await module.text()).toContain("AgentVisualWorkspace");
     // JSON replies keep their own, stricter policy.
     const snapshot = await fetch(session.origin + "/__agent_visual/snapshot", {
       headers: browser,
@@ -806,6 +819,51 @@ describe("agent visual session free-mode documents", () => {
     });
     expect(refused).toBe(403);
   });
+
+  it("never answers a conditional request for the session page with a policy-less 304", async () => {
+    const { session } = await open({
+      document: "<!doctype html><html><body></body></html>",
+      assets: [],
+    });
+    for (const path of ["/", "/index.html"]) {
+      const first = await fetch(session.origin + path);
+      expect(first.status, path).toBe(200);
+      const etag = first.headers.get("etag");
+      // Vite sends a validator for the page; the revalidations below use it.
+      expect(etag, path).toBeTruthy();
+      const revalidations: Array<Record<string, string>> = [
+        { "If-None-Match": etag! },
+        { "If-None-Match": "*" },
+        {
+          "If-Modified-Since": new Date(Date.now() + 86_400_000).toUTCString(),
+        },
+        {
+          "If-None-Match": etag!,
+          "If-Modified-Since": new Date().toUTCString(),
+        },
+      ];
+      for (const headers of revalidations) {
+        const label = `${path} ${JSON.stringify(headers)}`;
+        const again = await fetch(session.origin + path, { headers });
+        // Always a full page with the policy, never a bare 304.
+        expect(again.status, label).toBe(200);
+        expect(again.headers.get("content-security-policy"), label).toBe(
+          "frame-src about:",
+        );
+        expect(again.headers.get("cache-control"), label).toBe("no-store");
+        expect(await again.text(), label).toContain("/@vite/client");
+      }
+    }
+    // Modules keep revalidating: only the page is excluded.
+    const module = await fetch(session.origin + "/src/studio/main.tsx");
+    const moduleTag = module.headers.get("etag");
+    expect(moduleTag).toBeTruthy();
+    const cached = await fetch(session.origin + "/src/studio/main.tsx", {
+      headers: { "If-None-Match": moduleTag! },
+    });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get("content-security-policy")).toBeNull();
+  }, 60_000);
 
   it("applies the embedder policy by response content type, however the response is written", async () => {
     const { createServer } = await import("node:http");
@@ -1147,5 +1205,486 @@ describe("agent visual session free-mode documents", () => {
       expect(result.stdout).toBe("");
       expect(JSON.parse(result.stderr).error).toBeTruthy();
     }
+  });
+});
+
+describe("agent visual session serves only the app, whatever the launch directory", () => {
+  const GENERIC_BODY = '{"error":"Forbidden."}';
+  const stops: Array<() => Promise<unknown>> = [];
+  /** `/@fs` URL for an absolute path; components are encoded (paths may hold spaces). */
+  const fsUrl = (path: string) =>
+    "/@fs" + path.split("/").map(encodeURIComponent).join("/");
+  afterAll(async () => {
+    for (const stop of stops.splice(0)) await stop();
+  });
+
+  async function launch(cwd: string) {
+    const run = cli("serve", bundleText, cwd);
+    stops.push(async () => {
+      run.child.kill("SIGTERM");
+      await run.exit;
+    });
+    const output = JSON.parse(await run.line);
+    return { origin: new URL(output.previewUrl).origin };
+  }
+
+  /** A raw request line, so dot segments and encodings reach the server unnormalized. */
+  function raw(origin: string, path: string) {
+    return new Promise<{ status: number; body: string }>((done, fail) => {
+      const url = new URL(origin);
+      const request = httpRequest(
+        { host: url.hostname, port: url.port, path, method: "GET" },
+        (response) => {
+          let body = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk: string) => (body += chunk));
+          response.on("end", () =>
+            done({ status: response.statusCode ?? 0, body }),
+          );
+        },
+      );
+      request.on("error", fail);
+      request.end();
+    });
+  }
+
+  async function expectRefused(origin: string, path: string, secret: string) {
+    const result = await raw(origin, path);
+    expect(result.status, path).toBe(403);
+    expect(result.body, path).toBe(GENERIC_BODY);
+    expect(result.body, path).not.toContain(secret.slice(0, 24));
+  }
+
+  it("refuses repository files and a gitignored local file without the token", async () => {
+    const ignoredDir = join(projectRoot, "test-results");
+    await mkdir(ignoredDir, { recursive: true });
+    const ignoredName = `s2-secret-${process.pid}-${Date.now()}.txt`;
+    const ignoredSecret = "GITIGNORED-LOCAL-SECRET-0123456789";
+    const ignoredFile = join(ignoredDir, ignoredName);
+    const outside = join(scratch, "outside-the-root");
+    await mkdir(outside);
+    const outsideSecret = "OUTSIDE-THE-ROOT-SECRET-0123456789";
+    await writeFile(join(outside, "secret.txt"), outsideSecret);
+    await writeFile(ignoredFile, ignoredSecret);
+    try {
+      const { origin } = await launch(projectRoot);
+      const files = [
+        "package.json",
+        "README.md",
+        "tsconfig.json",
+        "docs/agent-visual-session.md",
+        "tests/server/agent-visual-session.test.ts",
+        "scripts/agent-visual-session.ts",
+        "server/agent-visual-session.ts",
+        "odd/tasks/session-hardening.md",
+      ];
+      for (const file of files) {
+        const content = await readFile(join(projectRoot, file), "utf8");
+        await expectRefused(origin, `/${file}`, content);
+        await expectRefused(origin, fsUrl(`${projectRoot}/${file}`), content);
+      }
+      await expectRefused(
+        origin,
+        `/test-results/${ignoredName}`,
+        ignoredSecret,
+      );
+      await expectRefused(origin, fsUrl(ignoredFile), ignoredSecret);
+      await expectRefused(
+        origin,
+        fsUrl(join(outside, "secret.txt")),
+        outsideSecret,
+      );
+      // Traversal and encodings must not slip a file past the allowlist.
+      for (const path of [
+        "/src/../package.json",
+        "/src/%2e%2e/package.json",
+        "/src/%2E%2E%2Fpackage.json",
+        "/src/%252e%252e/package.json",
+        "/%2e%2e/package.json",
+        "//package.json",
+        "/src//../package.json",
+        "/src/studio/main.tsx/../../../package.json",
+        fsUrl(`/${join(outside, "secret.txt")}`),
+        fsUrl(`${projectRoot}/src/../package.json`),
+        `/@fs${outside}/../outside-the-root/secret.txt`,
+        "/@id/package.json",
+        "/@id/__x00__virtual",
+        "/node_modules/.bin/tsx",
+        "/node_modules/../package.json",
+        "/.env",
+        "/.git/config",
+        "/package.json?raw",
+        "/package.json?import&raw",
+        "/package.json?url",
+        "/README.md?raw",
+        "/src/%00",
+      ]) {
+        const result = await raw(origin, path);
+        expect(result.status, path).toBe(403);
+        expect(result.body, path).toBe(GENERIC_BODY);
+      }
+      // The app itself keeps loading.
+      const index = await raw(origin, "/");
+      expect(index.status).toBe(200);
+      expect(index.body).toContain("/src/studio/main.tsx");
+      for (const path of [
+        "/index.html",
+        "/src/studio/main.tsx",
+        "/src/core/adaptive-guidance.json",
+        "/@vite/client",
+        "/@react-refresh",
+        "/node_modules/zod/index.js",
+      ])
+        expect((await raw(origin, path)).status, path).toBe(200);
+    } finally {
+      await rm(ignoredFile, { force: true });
+    }
+  }, 60_000);
+
+  it("does not serve the launch directory (a broad directory such as the home directory)", async () => {
+    const broad = join(scratch, "broad-launch");
+    await mkdir(join(broad, "private"), { recursive: true });
+    await mkdir(join(broad, "node_modules", "left-pad"), { recursive: true });
+    const marker = "LAUNCH-DIRECTORY-MARKER-0123456789";
+    await writeFile(join(broad, "index.html"), `<p>${marker}</p>`);
+    await writeFile(join(broad, "notes.txt"), marker);
+    await writeFile(join(broad, "credentials"), marker);
+    await writeFile(join(broad, "main.js"), `export const x = "${marker}";`);
+    await writeFile(join(broad, "private", "key-file"), marker);
+    await writeFile(
+      join(broad, "node_modules", "left-pad", "index.js"),
+      `export default "${marker}";`,
+    );
+    const { origin } = await launch(broad);
+    for (const path of [
+      "/notes.txt",
+      "/credentials",
+      "/main.js",
+      "/private/key-file",
+      "/@fs" + join(broad, "notes.txt"),
+      "/@fs" + join(broad, "private", "key-file"),
+      "/@fs" + join(broad, "node_modules", "left-pad", "index.js"),
+      "/src/../notes.txt",
+    ])
+      await expectRefused(origin, path, marker);
+    // Inside the allowed prefixes a missing file is Vite's HTML fallback, never the launch directory's file.
+    for (const path of ["/node_modules/left-pad/index.js", "/src/notes.txt"]) {
+      const result = await raw(origin, path);
+      expect(result.body, path).not.toContain(marker);
+    }
+    // `/` is the packaged app, not the launch directory's index.html.
+    const index = await raw(origin, "/");
+    expect(index.status).toBe(200);
+    expect(index.body).not.toContain(marker);
+    expect(index.body).toContain("/src/studio/main.tsx");
+    expect((await raw(origin, "/src/studio/main.tsx")).status).toBe(200);
+  }, 60_000);
+
+  it("serves the optimizer dependency URLs Vite emits, without a token", async () => {
+    const { origin } = await launch(projectRoot);
+    const main = await raw(origin, "/src/studio/main.tsx");
+    const urls = [...main.body.matchAll(/\/@fs\/[^"'\s]+\/deps\/[^"'\s]+/g)];
+    expect(urls.length).toBeGreaterThan(0);
+    for (const [url] of urls) {
+      const response = await fetch(origin + url);
+      expect(response.status, url).toBe(200);
+      expect(response.headers.get("content-type"), url).toMatch(/javascript/);
+    }
+  }, 60_000);
+});
+
+describe("isInsideFsRoot", () => {
+  it("compares roots and /@fs tails in one form, on Windows and POSIX paths", () => {
+    const win = "C:\\Temp\\vite-x";
+    const cases: Array<[string, string, boolean, boolean]> = [
+      ["/C:/Temp/vite-x/deps/react.js", win, true, true],
+      ["/c:/temp/VITE-X/deps/a.js", win, true, true],
+      ["/C:/Temp/vite-x2/a.js", win, true, false],
+      ["/C:/Temp/secret.txt", win, true, false],
+      ["/D:/Temp/vite-x/a.js", win, true, false],
+      ["/tmp/cache/deps/a.js", "/tmp/cache", false, true],
+      ["/tmp/cache2/a.js", "/tmp/cache", false, false],
+      ["/TMP/cache/a.js", "/tmp/cache", false, false],
+    ];
+    for (const [tail, root, fold, expected] of cases)
+      expect(isInsideFsRoot(tail, root, fold), tail).toBe(expected);
+  });
+});
+
+describe("isPagePath", () => {
+  it("matches the paths Vite answers with HTML, not modules or API routes", () => {
+    for (const path of ["/", "/index.html", "/a/b.HTML", "/x.htm", "/dir/"])
+      expect(isPagePath(path), path).toBe(true);
+    for (const path of [
+      "/src/studio/main.tsx",
+      "/@vite/client",
+      "/__agent_visual/snapshot",
+      "/node_modules/x/index.js",
+    ])
+      expect(isPagePath(path), path).toBe(false);
+  });
+});
+
+describe("session input is decoded strictly and never echoed", () => {
+  const context = JSON.parse(bundleText).brief.context;
+  const INVALID_UTF8 = Buffer.from([0xc3, 0x28]); // a lead byte followed by ASCII
+  const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+  const NOT_JSON = "Input is not valid JSON.";
+  const NOT_UTF8 = "Input is not valid UTF-8.";
+
+  async function* chunks(...parts: Uint8Array[]) {
+    yield* parts;
+  }
+
+  it("`request` reports invalid JSON generically, without echoing the input", async () => {
+    const marker = "DISTINCTIVE_MARKER_8f3a1c";
+    for (const input of [
+      `{"note": ${marker}}`,
+      `${marker} {`,
+      `{"id": "${marker}"`,
+    ]) {
+      const result = await cli("request", input).exit;
+      expect(result.code, input).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(JSON.parse(result.stderr)).toEqual({ error: NOT_JSON });
+      expect(result.stderr).not.toContain(marker);
+    }
+  });
+
+  it("`request` does not echo input keys from a rejected context either", async () => {
+    const marker = "LEAKY_KEY_7c1d90";
+    const result = await cli(
+      "request",
+      JSON.stringify({ ...context, [marker]: 1 }),
+    ).exit;
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(Object.keys(JSON.parse(result.stderr))).toEqual(["error"]);
+    expect(result.stderr).not.toContain(marker);
+  });
+
+  it("the CLI rejects invalid UTF-8 on stdin and accepts valid multibyte text", async () => {
+    const bad = Buffer.concat([
+      Buffer.from(
+        JSON.stringify({ ...context, projectName: "@@" }).split("@@")[0]!,
+      ),
+      INVALID_UTF8,
+      Buffer.from(
+        JSON.stringify({ ...context, projectName: "@@" }).split("@@")[1]!,
+      ),
+    ]);
+    const request = await cli("request", bad).exit;
+    expect(request.code).toBe(1);
+    expect(request.stdout).toBe("");
+    expect(JSON.parse(request.stderr)).toEqual({ error: NOT_UTF8 });
+    // `serve` stops before binding or starting a session.
+    const serve = await cli(
+      "serve",
+      Buffer.concat([Buffer.from(bundleText), INVALID_UTF8]),
+    ).exit;
+    expect(serve.code).toBe(1);
+    expect(serve.stdout).toBe("");
+    expect(JSON.parse(serve.stderr)).toEqual({ error: NOT_UTF8 });
+
+    const good = await cli(
+      "request",
+      Buffer.from(JSON.stringify({ ...context, projectName: "Señal" }), "utf8"),
+    ).exit;
+    expect(good.code).toBe(0);
+    expect(JSON.parse(good.stdout).issues).toBeDefined();
+  });
+
+  it("a leading UTF-8 BOM is accepted and stripped, a BOM in the middle is not", async () => {
+    const withBom = Buffer.concat([BOM, Buffer.from(JSON.stringify(context))]);
+    const accepted = await cli("request", withBom).exit;
+    expect(accepted.code).toBe(0);
+    expect(JSON.parse(accepted.stdout).request.kind).toBe(
+      "adaptive-conversation-request",
+    );
+    expect(await readBounded(chunks(BOM, Buffer.from("{}")))).toBe("{}");
+    // Only one BOM is a BOM; a second one is text and invalid JSON.
+    const twice = await cli("request", Buffer.concat([BOM, withBom])).exit;
+    expect(twice.code).toBe(1);
+    expect(JSON.parse(twice.stderr)).toEqual({ error: NOT_JSON });
+  });
+
+  it("readBounded decodes strictly, including sequences split across chunks", async () => {
+    const señal = Buffer.from("Señal ✓ 🙂", "utf8");
+    expect(await readBounded(chunks(señal))).toBe("Señal ✓ 🙂");
+    // Split inside the two-byte `ñ` and the four-byte emoji.
+    expect(
+      await readBounded(
+        chunks(señal.subarray(0, 3), señal.subarray(3, 14), señal.subarray(14)),
+      ),
+    ).toBe("Señal ✓ 🙂");
+    for (const bytes of [
+      INVALID_UTF8,
+      Buffer.from([0xff]),
+      Buffer.from([0xc0, 0x80]), // overlong NUL
+      Buffer.from([0xed, 0xa0, 0x80]), // a surrogate
+      Buffer.from([0xe2, 0x82]), // truncated at the end
+    ])
+      await expect(readBounded(chunks(bytes))).rejects.toThrow(NOT_UTF8);
+    await expect(readBounded(chunks(Buffer.from("abcdef")), 3)).rejects.toThrow(
+      "Input exceeds size limit.",
+    );
+  });
+
+  it("check-distinct reports invalid UTF-8 as «could not run» (exit 2) before doing anything", async () => {
+    const child = spawn(
+      resolve(projectRoot, "node_modules/.bin/tsx"),
+      [resolve(projectRoot, "scripts/check-distinct.ts"), "--json"],
+      {
+        stdio: "pipe",
+        cwd: scratch,
+        env: { ...process.env, TMPDIR: tempRoot },
+      },
+    );
+    child.stdin.end(Buffer.concat([Buffer.from(bundleText), INVALID_UTF8]));
+    let stdout = "",
+      stderr = "";
+    child.stdout.on("data", (data: Buffer) => (stdout += data.toString()));
+    child.stderr.on("data", (data: Buffer) => (stderr += data.toString()));
+    const code = await new Promise((done) => child.on("close", done));
+    expect(code).toBe(2);
+    expect(stdout).toBe("");
+    expect(JSON.parse(stderr)).toEqual({ error: NOT_UTF8 });
+  });
+
+  describe("HTTP routes", () => {
+    let session: Awaited<ReturnType<typeof startVisualSession>>;
+    let id: string;
+    const browser = () => ({ Authorization: `Bearer ${session.browserToken}` });
+    const agent = () => ({ Authorization: `Bearer ${session.agentToken}` });
+    beforeAll(async () => {
+      session = await startVisualSession(bundleText);
+    });
+    afterAll(async () => {
+      await session.close();
+    });
+
+    function post(
+      path: string,
+      token: Record<string, string>,
+      body: Uint8Array,
+    ) {
+      return new Promise<{ status: number; body: string }>((done, fail) => {
+        const url = new URL(session.origin);
+        const request = httpRequest(
+          {
+            host: url.hostname,
+            port: url.port,
+            path: `/__agent_visual/${path}`,
+            method: "POST",
+            headers: {
+              ...token,
+              Origin: session.origin,
+              "Content-Type": "application/json",
+            },
+          },
+          (response) => {
+            let text = "";
+            response.setEncoding("utf8");
+            response.on("data", (chunk: string) => (text += chunk));
+            response.on("end", () =>
+              done({ status: response.statusCode ?? 0, body: text }),
+            );
+          },
+        );
+        request.on("error", fail);
+        request.end(body);
+      });
+    }
+    const snapshot = async () =>
+      (
+        await fetch(session.origin + "/__agent_visual/snapshot", {
+          headers: browser(),
+        })
+      ).json();
+    const GENERIC = JSON.stringify({ error: "Invalid or oversized JSON." });
+    /** The JSON text of `value` with every "@@BAD@@" replaced by `bytes`. */
+    const splice = (value: unknown, bytes: Uint8Array) => {
+      const [head, ...rest] = JSON.stringify(value).split("@@BAD@@");
+      return Buffer.concat([
+        Buffer.from(head!),
+        ...rest.flatMap((part) => [Buffer.from(bytes), Buffer.from(part)]),
+      ]);
+    };
+
+    it("answers a generic 400 for invalid UTF-8 and leaves the session unchanged", async () => {
+      const first = await snapshot();
+      id = first.bundle.proposals[0].id;
+      const chosen = await post(
+        "choose",
+        browser(),
+        Buffer.from(JSON.stringify({ id, version: 0 })),
+      );
+      expect(chosen.status).toBe(200);
+      const before = await snapshot();
+      expect(before.version).toBe(1);
+
+      // /choose: invalid bytes inside the id string.
+      const choose = await post(
+        "choose",
+        browser(),
+        splice({ id: "@@BAD@@", version: 1 }, INVALID_UTF8),
+      );
+      expect(choose.status).toBe(400);
+      expect(choose.body).toBe(GENERIC);
+
+      // /replace: a candidate that is valid except for one invalid byte sequence.
+      const candidate = structuredClone(before.bundle);
+      candidate.proposals[0].name = "@@BAD@@";
+      const replace = await post(
+        "replace",
+        agent(),
+        splice({ id, version: 1, bundle: candidate }, INVALID_UTF8),
+      );
+      expect(replace.status).toBe(400);
+      expect(replace.body).toBe(GENERIC);
+      expect(replace.body).not.toContain("\ufffd");
+
+      expect(await snapshot()).toEqual(before);
+      expect(
+        await (
+          await fetch(session.origin + "/__agent_visual/status", {
+            headers: agent(),
+          })
+        ).json(),
+      ).toEqual({ selectedId: id, version: 1 });
+    });
+
+    it("still accepts valid multibyte text, with or without a leading BOM", async () => {
+      const before = await snapshot();
+      const named = structuredClone(before.bundle);
+      named.proposals[0].name = "Señal";
+      const ok = await post(
+        "replace",
+        agent(),
+        Buffer.from(
+          JSON.stringify({ id, version: before.version, bundle: named }),
+          "utf8",
+        ),
+      );
+      expect(ok.status).toBe(200);
+      expect((await snapshot()).bundle.proposals[0].name).toBe("Señal");
+
+      named.proposals[0].name = "Señal 2";
+      const bom = await post(
+        "replace",
+        agent(),
+        Buffer.concat([
+          BOM,
+          Buffer.from(
+            JSON.stringify({ id, version: before.version + 1, bundle: named }),
+            "utf8",
+          ),
+        ]),
+      );
+      expect(bom.status).toBe(200);
+      const after = await snapshot();
+      expect(after.bundle.proposals[0].name).toBe("Señal 2");
+      expect(after.version).toBe(before.version + 2);
+    });
   });
 });
