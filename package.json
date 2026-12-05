@@ -11,6 +11,7 @@
     "dev:server": "tsx watch server/index.ts",
     "typecheck": "tsc --noEmit",
     "check:distinct": "tsx scripts/check-distinct.ts",
+    "check:layout": "tsx scripts/check-layout.ts",
     "test": "vitest",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
