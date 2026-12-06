@@ -122,9 +122,11 @@ function authorized(req: IncomingMessage, token: string) {
 }
 
 /**
- * The package directory (the parent of `server/`), derived from this module and
- * never from `process.cwd()`: the studio build is looked up here, so what the
- * session serves does not depend on where the CLI was launched.
+ * The package directory, derived from this module and never from
+ * `process.cwd()`: the studio build is looked up here, so what the session
+ * serves does not depend on where the CLI was launched. This module sits one
+ * level below the package root both from source (`server/`) and inside the
+ * bundled command (`dist-cli/designit.js`), so `..` is the root in both.
  */
 const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 

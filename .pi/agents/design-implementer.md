@@ -1,6 +1,6 @@
 ---
 name: design-implementer
-description: Implementation phase for free-mode design rounds: from concepts and structured proposals, authors the nine free documents and the bundle, validates the contract, runs check:distinct and check:layout (changing designs only), runs its own keyboard and axe probes on the full Use view, and reports sizes, results and residual risks.
+description: Implementation phase for free-mode design rounds: from concepts and structured proposals, authors the nine free documents and the bundle, validates the contract, runs designit check distinct and designit check layout (changing designs only), runs its own keyboard and axe probes on the full Use view, and reports sizes, results and residual risks.
 model: claude-bridge/claude-opus-5-5
 thinking: high
 tools: read, grep, find, edit, write, bash
@@ -43,7 +43,7 @@ Apply to every document before testing it:
 
 A design can pass every check above and still look crammed, lopsided or padded out. Apply these to every document at 1280 and at 390 pixels wide (the Use frame is about 322 px wide there):
 
-1. Side margins are even left and right and never below the minimum margin `npm run check:layout` warns about (aim for more than that floor, and proportionally more at 1280); content is not flush against the frame edge or against a box border, and a box has padding on all four sides.
+1. Side margins are even left and right and never below the minimum margin `designit check layout` warns about (aim for more than that floor, and proportionally more at 1280); content is not flush against the frame edge or against a box border, and a box has padding on all four sides.
 2. No large empty columns or bands: a grid cell, an offset panel or a column that holds nothing, or a gap much larger than the content around it, is a defect. Resize or regroup the content instead of leaving the void.
 3. Page height is reasonable for the content: no tall stretches of near-empty space and no stacking that makes the page several times longer than its content needs. Sticky areas leave most of the frame for content.
 4. Minimum visible text size is 11 px at both widths, measured as rendered (font size times any `transform`, `zoom` or SVG viewBox scale; a label drawn at 17 units and scaled by 0.6 renders at about 10 px). Decorative `aria-hidden` glyphs are the only exception.
@@ -53,10 +53,10 @@ A design can pass every check above and still look crammed, lopsided or padded o
 ## Build and validate
 
 1. Write one file per proposal (`<output>/documents/<proposalId>.html`) and assemble `bundle.json` with a small script kept in the output directory: brief and structured proposals unchanged, plus `free: {concept, document, assets}` per proposal. Write it compactly; it must stay under 1 MiB.
-2. Validate the contract with `importAdaptiveBundle` (`src/studio/adaptive-import.ts`), run through `./node_modules/.bin/tsx` on `bundle.json`: it must import with nine free proposals and nine concepts. Fix the data, never the validator.
-3. Run `./node_modules/.bin/tsx scripts/check-distinct.ts --assets <assets-dir> --json < <output>/bundle.json` (drop `--assets` when no assets exist) and save the output. Exit 0 is required. For a failing pair or flagged proposal, change the design (idea, layout, type, scale), never only colours, and never the thresholds or the check. Rerun until it passes and keep the first run's result as well.
-4. Run `npm run check:layout --silent < <output>/bundle.json` and save the output. Exit 0 is required. Hard findings (`error` lines: visible text under 11 px, text crossing its container or the frame edge, overlapping text) make it exit 1: name each one, fix it by changing the design (never the thresholds or the check) and rerun until it exits 0. Warnings (`warning` lines: side margins, large empty areas, page height) never change the exit code, but review every one: either fix it by changing the design, or keep it and explain in the report why (for example the concept asks for a sparse page); never fill a restrained concept with extra panels, decoration or copy just to clear a warning. Exit 2 means the check could not run (report it as not run, never as a pass). Rerun `check:distinct` after any layout change, so both pass on the final bundle; keep the first `check:layout` run's result as well.
-5. Start your own session on loopback: `./node_modules/.bin/tsx scripts/agent-visual-session.ts serve [--assets <assets-dir>] < <output>/bundle.json`, in the background, and stop it when you finish. Use only the preview link and agent token it prints; never write either to a file, log or reply.
+2. Validate the contract with `designit validate < <output>/bundle.json` (it runs `importAdaptiveBundle`, `src/studio/adaptive-import.ts`): it must exit 0 and print `Valid bundle: 9 proposals, 9 free documents, 9 concepts.` Fix the data, never the validator.
+3. Run `designit check distinct --assets <assets-dir> --json < <output>/bundle.json` (drop `--assets` when no assets exist) and save the output. Exit 0 is required. For a failing pair or flagged proposal, change the design (idea, layout, type, scale), never only colours, and never the thresholds or the check. Rerun until it passes and keep the first run's result as well.
+4. Run `designit check layout < <output>/bundle.json` and save the output. Exit 0 is required. Hard findings (`error` lines: visible text under 11 px, text crossing its container or the frame edge, overlapping text) make it exit 1: name each one, fix it by changing the design (never the thresholds or the check) and rerun until it exits 0. Warnings (`warning` lines: side margins, large empty areas, page height) never change the exit code, but review every one: either fix it by changing the design, or keep it and explain in the report why (for example the concept asks for a sparse page); never fill a restrained concept with extra panels, decoration or copy just to clear a warning. Exit 2 means the check could not run (report it as not run, never as a pass). Rerun `designit check distinct` after any layout change, so both pass on the final bundle; keep the first `designit check layout` run's result as well.
+5. Start your own session on loopback: `designit serve [--assets <assets-dir>] < <output>/bundle.json`, in the background, and stop it when you finish. Use only the preview link and agent token it prints; never write either to a file, log or reply.
 6. Probe with `@playwright/test` and `@axe-core/playwright` from the repository's `node_modules`; probe scripts live in the output directory, not in the repository. For each of the nine proposals, at 1280×800 and at 390×844, on the full Use view (outer page and frame):
    - Walk every focusable control with Tab and Shift+Tab: no trap; the focused element is visible inside the frame with a visible outline; Enter and Space activate each `role="button"` and each custom control.
    - Run axe on the whole page with the frame content included: zero violations; name each rule that fails.
@@ -69,7 +69,7 @@ A design can pass every check above and still look crammed, lopsided or padded o
 Report briefly and truthfully:
 
 - Files written (paths), each document's size in KiB and share of 64 KiB, the bundle size in bytes and share of 1 MiB.
-- The contract import result, the full `check:distinct` output (closest pairs and distances, any flagged proposal) with its exit code.
-- The full `check:layout` output with its exit code (first run and final run); every hard finding with the design change that fixed it; every warning of the final run with whether you fixed it (and how) or kept it (and why).
+- The contract import result, the full `designit check distinct` output (closest pairs and distances, any flagged proposal) with its exit code.
+- The full `designit check layout` output with its exit code (first run and final run); every hard finding with the design change that fixed it; every warning of the final run with whether you fixed it (and how) or kept it (and why).
 - Keyboard and axe results per proposal and viewport: Tab stops walked, violations found and fixed, and anything that still fails. Never hide a failure.
 - Residual risks: content you could not hold, claims you could not source, anything untested.

@@ -1,0 +1,616 @@
+import { execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { once } from "node:events";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runCli } from "../../src/cli/designit";
+
+const root = process.cwd();
+const built = join(root, "dist-cli/designit.js");
+const manifest = JSON.parse(await readFile("package.json", "utf8")) as {
+  name: string;
+  version: string;
+  private: boolean;
+  license: string;
+  bin: Record<string, string>;
+  files: string[];
+  scripts: Record<string, string>;
+  dependencies: Record<string, string>;
+  devDependencies: Record<string, string>;
+};
+const sample = await readFile(
+  "design/generated/shared-workshop/bundle.json",
+  "utf8",
+);
+
+let scratch: string;
+/** A copy of the installed layout: `<pkg>/dist-cli/designit.js`, `<pkg>/dist/` (a private studio build) and the dependencies. */
+let installed: string;
+beforeAll(async () => {
+  scratch = await mkdtemp(join(tmpdir(), "designit-cli-test-"));
+  await execNode([join(root, "scripts/build-cli.mjs")]);
+  installed = join(scratch, "installed");
+  await mkdir(join(installed, "dist-cli"), { recursive: true });
+  await copyFile(built, join(installed, "dist-cli/designit.js"));
+  await writeFile(
+    join(installed, "package.json"),
+    JSON.stringify({ name: "designit", version: "0.0.0", type: "module" }),
+  );
+  await symlink(join(root, "node_modules"), join(installed, "node_modules"));
+  // A private studio build: no other test file rebuilds (and briefly empties) it.
+  await execNode([
+    join(root, "node_modules/vite/bin/vite.js"),
+    "build",
+    "--outDir",
+    join(installed, "dist"),
+    "--emptyOutDir",
+  ]);
+}, 180_000);
+afterAll(async () => {
+  if (scratch) await rm(scratch, { recursive: true, force: true });
+});
+
+function execNode(args: string[]): Promise<void> {
+  return new Promise((done, fail) =>
+    execFile(
+      process.execPath,
+      args,
+      { cwd: root, encoding: "utf8" },
+      (error, stdout, stderr) =>
+        error
+          ? fail(new Error(`${error.message}\n${stdout}\n${stderr}`))
+          : done(),
+    ),
+  );
+}
+
+interface Result {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+/** Runs the built CLI as a child process with `input` on stdin. */
+function designit(
+  args: string[],
+  input: string | Uint8Array = "",
+  options: { entry?: string; cwd?: string; env?: NodeJS.ProcessEnv } = {},
+) {
+  const child = spawn(process.execPath, [options.entry ?? built, ...args], {
+    cwd: options.cwd ?? scratch,
+    env: { ...process.env, ...options.env },
+    stdio: "pipe",
+  });
+  child.stdin.end(input);
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (data: Buffer) => (stdout += data.toString()));
+  child.stderr.on("data", (data: Buffer) => (stderr += data.toString()));
+  const exit = new Promise<Result>((done) =>
+    child.on("close", (code) => done({ code, stdout, stderr })),
+  );
+  const line = new Promise<string>((done) =>
+    child.stdout.on("data", () => {
+      if (stdout.includes("\n")) done(stdout.split("\n")[0]!);
+    }),
+  );
+  return { child, exit, line };
+}
+
+const run = (args: string[], input?: string, env?: NodeJS.ProcessEnv) =>
+  designit(args, input, { env }).exit;
+
+const concept = (n: number) => ({
+  name: `Concept ${n}`,
+  metaphor: `Metaphor ${n}`,
+  palette: `palette ${n}`,
+  typePairing: `type ${n}`,
+  composition: `composition ${n}`,
+  imagery: `imagery ${n}`,
+  interaction: `interaction ${n}`,
+});
+/** The sample bundle with `free` documents (and concepts when asked) on the first `count` proposals. */
+function freeBundle(count: number, withConcepts: boolean) {
+  const data = JSON.parse(sample);
+  data.proposals.slice(0, count).forEach((p: { free?: unknown }, n: number) => {
+    p.free = {
+      ...(withConcepts && { concept: concept(n) }),
+      document: `<!doctype html><html><body><p>${n}</p></body></html>`,
+      assets: [],
+    };
+  });
+  return JSON.stringify(data);
+}
+const errorOf = (result: Result) =>
+  (JSON.parse(result.stderr) as { error: string }).error;
+
+describe("the built bundle", () => {
+  it("is an executable ESM file with a node shebang that keeps playwright-core external", async () => {
+    const text = await readFile(built, "utf8");
+    expect(text.startsWith("#!/usr/bin/env node\n")).toBe(true);
+    expect(text).toMatch(/from ["']playwright-core["']/);
+    expect(text).not.toMatch(/from ["']zod["']/);
+    expect(text).not.toMatch(/from ["']vite["']/);
+    if (process.platform !== "win32")
+      expect((await stat(built)).mode & 0o111).not.toBe(0);
+  });
+});
+
+describe("designit --help and --version", () => {
+  it("lists every subcommand and exits 0", async () => {
+    for (const flag of ["--help", "-h"]) {
+      const result = await run([flag]);
+      expect(result.code).toBe(0);
+      expect(result.stderr).toBe("");
+      for (const text of [
+        "designit request",
+        "designit serve [--assets <dir>]",
+        "designit check distinct [--assets <dir>] [--json]",
+        "designit check layout [--assets <dir>] [--json]",
+        "designit validate",
+        "designit install-browser",
+        "--version",
+      ])
+        expect(result.stdout).toContain(text);
+      expect(result.stdout).not.toContain("tsx");
+    }
+  });
+
+  it("prints the package version", async () => {
+    for (const flag of ["--version", "-v"]) {
+      const result = await run([flag]);
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe(`${manifest.version}\n`);
+    }
+  });
+});
+
+describe("designit usage errors", () => {
+  const cases: [string, string[]][] = [
+    ["no command", []],
+    ["an unknown command", ["frobnicate"]],
+    ["check without a target", ["check"]],
+    ["an unknown check", ["check", "colour"]],
+    ["an unknown check option", ["check", "distinct", "--bogus"]],
+    ["--assets without a directory", ["check", "layout", "--assets"]],
+    ["a stray argument to validate", ["validate", "extra"]],
+    ["--assets on request", ["request", "--assets", "x"]],
+    ["a stray argument to install-browser", ["install-browser", "now"]],
+    ["serve --assets without a directory", ["serve", "--assets"]],
+    ["serve with a stray argument", ["serve", "now"]],
+  ];
+  it.each(cases)(
+    "exits 2 with a designit usage message for %s",
+    async (_, args) => {
+      const result = await run(args, sample);
+      expect(result.code).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(errorOf(result)).toMatch(/^Usage: designit /);
+      expect(errorOf(result)).not.toContain("tsx");
+    },
+  );
+});
+
+describe("designit validate", () => {
+  it("summarises a valid bundle in one line and exits 0", async () => {
+    const plain = await run(["validate"], sample);
+    expect(plain).toEqual({
+      code: 0,
+      stdout: "Valid bundle: 9 proposals, 0 free documents, 0 concepts.\n",
+      stderr: "",
+    });
+    const rich = await run(["validate"], freeBundle(9, true));
+    expect(rich.code).toBe(0);
+    expect(rich.stdout).toBe(
+      "Valid bundle: 9 proposals, 9 free documents, 9 concepts.\n",
+    );
+    const some = await run(["validate"], freeBundle(3, false));
+    expect(some.stdout).toBe(
+      "Valid bundle: 9 proposals, 3 free documents, 0 concepts.\n",
+    );
+  });
+
+  it("exits 1 with the issue for an invalid bundle", async () => {
+    const empty = await run(["validate"], "");
+    expect(empty.code).toBe(1);
+    expect(empty.stdout).toBe("");
+    expect(errorOf(empty)).toBe("Bundle is not valid JSON.");
+    const schema = await run(["validate"], "{}");
+    expect(schema.code).toBe(1);
+    expect(errorOf(schema)).toMatch(/^Invalid bundle: /);
+    // Some free proposals declare a concept and some do not.
+    const partial = JSON.parse(freeBundle(9, true));
+    delete partial.proposals[1].free.concept;
+    const mixed = await run(["validate"], JSON.stringify(partial));
+    expect(mixed.code).toBe(1);
+    expect(errorOf(mixed)).toMatch(/proposals\.1\.free\.concept/);
+    expect(mixed.stdout).toBe("");
+  });
+
+  it("does not echo the input when it is not UTF-8", async () => {
+    const result = await designit(["validate"], Buffer.from([0xff, 0xfe, 0xfd]))
+      .exit;
+    expect(result.code).toBe(1);
+    expect(errorOf(result)).toBe("Input is not valid UTF-8.");
+  });
+});
+
+describe("designit request", () => {
+  it("asks for the missing questions, then prepares the request", async () => {
+    const context = JSON.parse(sample).brief.context;
+    const questions = await run(
+      ["request"],
+      JSON.stringify({ ...context, audience: [] }),
+    );
+    expect(questions.code).toBe(0);
+    const parsed = JSON.parse(questions.stdout);
+    expect(
+      parsed.issues.map((issue: { field: string }) => issue.field),
+    ).toContain("audience");
+    expect(parsed.request).toBeNull();
+    const ready = await run(["request"], JSON.stringify(context));
+    expect(ready.code).toBe(0);
+    expect(JSON.parse(ready.stdout).request.kind).toBe(
+      "adaptive-conversation-request",
+    );
+  });
+
+  it("reports fixed messages for invalid input and exits 1", async () => {
+    const result = await run(["request"], '{"secret": ');
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(errorOf(result)).toBe("Input is not valid JSON.");
+    expect(result.stderr).not.toContain("secret");
+  });
+});
+
+describe("designit with stdout closed early", () => {
+  /** The reader closes its end of stdout before the command prints. */
+  async function closedStdout(args: string[], input: string) {
+    const child = spawn(process.execPath, [built, ...args], {
+      cwd: scratch,
+      stdio: "pipe",
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    child.stdout.destroy();
+    child.stdin.on("error", () => undefined);
+    child.stdin.end(input);
+    const [code] = (await once(child, "close")) as [number | null];
+    return { code, stderr };
+  }
+
+  it.each([
+    ["validate", ["validate"], sample],
+    ["request", ["request"], JSON.stringify(JSON.parse(sample).brief.context)],
+    ["--help", ["--help"], ""],
+    ["--version", ["--version"], ""],
+  ])(
+    "%s keeps its exit code and prints no stack trace",
+    async (_, args, input) => {
+      const { code, stderr } = await closedStdout(args, input);
+      expect(stderr).not.toMatch(/EPIPE|\n\s+at /);
+      expect(code).toBe(0);
+    },
+  );
+
+  it.skipIf(!existsSync(chromium.executablePath()))(
+    "check distinct keeps its exit code too",
+    async () => {
+      const data = JSON.parse(sample);
+      for (const [index, name] of ["poster-a", "grid"].entries())
+        data.proposals[index].free = {
+          document: await readFile(
+            `tests/fixtures/distinct-bundle/${name}.html`,
+            "utf8",
+          ),
+          assets: [],
+        };
+      const { code, stderr } = await closedStdout(
+        ["check", "distinct", "--json"],
+        JSON.stringify(data),
+      );
+      expect(stderr).not.toMatch(/EPIPE|\n\s+at /);
+      expect(code).toBe(0);
+    },
+    60_000,
+  );
+});
+
+describe("designit check", () => {
+  const checks = [
+    ["distinct", 2],
+    ["layout", 1],
+  ] as const;
+
+  it.each(checks)(
+    "check %s names `designit install-browser` when Chromium is missing and installs nothing",
+    async (name, free) => {
+      const empty = join(scratch, `no-browsers-${name}`);
+      await mkdir(empty);
+      const result = await run(
+        ["check", name, "--json"],
+        freeBundle(free, false),
+        { PLAYWRIGHT_BROWSERS_PATH: empty },
+      );
+      expect(result.code).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(errorOf(result)).toMatch(/^Chromium is not installed/);
+      expect(errorOf(result)).toContain(
+        "Install it with: designit install-browser",
+      );
+      expect(await readdir(empty)).toEqual([]);
+    },
+    60_000,
+  );
+
+  it.each(checks)(
+    "check %s reports an unusable bundle as exit 2 JSON",
+    async (name) => {
+      const result = await run(["check", name], "not json");
+      expect(result.code).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(errorOf(result)).toBe("Bundle is not valid JSON.");
+    },
+  );
+
+  const hasChromium = existsSync(chromium.executablePath());
+  const fixture = async (dir: string, names: string[]) => {
+    const data = JSON.parse(sample);
+    for (const [index, name] of names.entries())
+      data.proposals[index].free = {
+        document: await readFile(`tests/fixtures/${dir}/${name}.html`, "utf8"),
+        assets: [],
+      };
+    return JSON.stringify(data);
+  };
+
+  it.skipIf(!hasChromium)(
+    "runs both checks with a real browser through the bundle",
+    async () => {
+      const distinct = await run(
+        ["check", "distinct", "--json"],
+        await fixture("distinct-bundle", ["poster-a", "grid"]),
+      );
+      expect(distinct.code).toBe(0);
+      expect(JSON.parse(distinct.stdout).ok).toBe(true);
+      const layout = await run(
+        ["check", "layout", "--json"],
+        await fixture("layout-bundle", ["clean"]),
+      );
+      expect(layout.code).toBe(0);
+      expect(JSON.parse(layout.stdout).ok).toBe(true);
+    },
+    120_000,
+  );
+});
+
+describe("runCli with injected dependencies", () => {
+  function io(input = "") {
+    const out = { stdout: "", stderr: "" };
+    return {
+      out,
+      io: {
+        stdin: (async function* () {
+          yield new TextEncoder().encode(input);
+        })(),
+        stdout: { write: (text: string) => void (out.stdout += text) },
+        stderr: { write: (text: string) => void (out.stderr += text) },
+      },
+    };
+  }
+  const missing = {
+    launch: async () => {
+      throw new Error(
+        "browserType.launch: Executable doesn't exist at /x/chrome\n║ npx playwright install ║",
+      );
+    },
+  };
+
+  it.each(["distinct", "layout"])(
+    "check %s passes designit's install command to the missing-browser error",
+    async (name) => {
+      const { io: streams, out } = io(freeBundle(2, false));
+      const result = await runCli(["check", name], streams, {
+        launcher: missing as never,
+      });
+      expect(result.code).toBe(2);
+      expect(JSON.parse(out.stderr).error).toBe(
+        "Chromium is not installed (expected at /x/chrome). Install it with: designit install-browser",
+      );
+      expect(out.stdout).toBe("");
+    },
+  );
+
+  it("only the layout check asks for a forced exit", async () => {
+    const forced = async (args: string[]) =>
+      (
+        await runCli(args, io(freeBundle(2, false)).io, {
+          launcher: missing as never,
+        })
+      ).forceExit;
+    expect(await forced(["check", "layout"])).toBe(true);
+    expect(await forced(["check", "distinct"])).toBeFalsy();
+    expect(await forced(["validate"])).toBeFalsy();
+  });
+
+  it("install-browser runs the installer and nothing else", async () => {
+    const calls: string[] = [];
+    const ok = io();
+    const done = await runCli(["install-browser"], ok.io, {
+      install: async () => void calls.push("install"),
+    });
+    expect(done.code).toBe(0);
+    expect(calls).toEqual(["install"]);
+    expect(ok.out.stdout).toMatch(/Chromium/);
+    const failed = io();
+    const bad = await runCli(["install-browser"], failed.io, {
+      install: async () => {
+        throw new Error("Could not install Chromium: offline");
+      },
+    });
+    expect(bad.code).toBe(1);
+    expect(JSON.parse(failed.out.stderr).error).toBe(
+      "Could not install Chromium: offline",
+    );
+  });
+
+  it("never installs for checks, validate, request or serve usage errors", async () => {
+    let installs = 0;
+    const install = async () => void (installs += 1);
+    for (const args of [
+      ["check", "distinct"],
+      ["validate"],
+      ["request"],
+      ["serve", "x"],
+    ])
+      await runCli(args, io("{}").io, { install, launcher: missing as never });
+    expect(installs).toBe(0);
+  });
+});
+
+describe("designit serve", () => {
+  const origins = (line: string) =>
+    JSON.parse(line) as {
+      previewUrl: string;
+      agentEndpoint: string;
+      agentToken: string;
+    };
+
+  it("serves the studio and its assets from the installed package and stops on SIGTERM", async () => {
+    // cwd is a directory without any studio: dist/ is found relative to the bundle.
+    const cwd = await mkdtemp(join(scratch, "cwd-"));
+    const served = designit(["serve"], sample, {
+      entry: join(installed, "dist-cli/designit.js"),
+      cwd,
+    });
+    const output = origins(await served.line);
+    expect(Object.keys(output).sort()).toEqual([
+      "agentEndpoint",
+      "agentToken",
+      "previewUrl",
+    ]);
+    expect(output.previewUrl).toMatch(
+      /^http:\/\/127\.0\.0\.1:\d+\/\?agentVisual=1#/,
+    );
+    const page = await fetch(output.previewUrl);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    const html = await page.text();
+    const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(
+      (m) => m[1]!,
+    );
+    expect(assets.length).toBeGreaterThan(0);
+    const origin = new URL(output.previewUrl).origin;
+    for (const asset of assets) {
+      const response = await fetch(origin + asset);
+      expect(response.status, asset).toBe(200);
+      expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    }
+    const status = await fetch(`${output.agentEndpoint}/status`, {
+      headers: { authorization: `Bearer ${output.agentToken}` },
+    });
+    expect(status.status).toBe(200);
+    expect((await fetch(`${output.agentEndpoint}/status`)).status).toBe(401);
+    // The token never appears in the preview link.
+    expect(output.previewUrl).not.toContain(output.agentToken);
+    served.child.kill("SIGTERM");
+    const exit = await served.exit;
+    expect(exit.code).toBe(0);
+    expect(exit.stderr).toBe("");
+    await expect(fetch(output.previewUrl)).rejects.toThrow();
+  }, 30_000);
+
+  it.skipIf(process.platform === "win32")(
+    "stops on SIGINT too",
+    async () => {
+      const served = designit(["serve"], sample, {
+        entry: join(installed, "dist-cli/designit.js"),
+      });
+      await served.line;
+      served.child.kill("SIGINT");
+      expect((await served.exit).code).toBe(0);
+    },
+    30_000,
+  );
+
+  it("looks for the studio build relative to the package, never the working directory", async () => {
+    const bare = join(scratch, "no-studio");
+    await mkdir(join(bare, "dist-cli"), { recursive: true });
+    await copyFile(built, join(bare, "dist-cli/designit.js"));
+    await writeFile(
+      join(bare, "package.json"),
+      JSON.stringify({ type: "module" }),
+    );
+    await symlink(join(root, "node_modules"), join(bare, "node_modules"));
+    // The launch directory has a studio build; the package does not.
+    const cwd = join(scratch, "has-studio");
+    await mkdir(cwd);
+    await symlink(join(installed, "dist"), join(cwd, "dist"));
+    const result = await designit(["serve"], sample, {
+      entry: join(bare, "dist-cli/designit.js"),
+      cwd,
+    }).exit;
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(errorOf(result)).toContain(
+      `Studio build not found in ${resolve(await realpath(bare), "dist")}`,
+    );
+  }, 30_000);
+
+  it("rejects an invalid bundle before serving", async () => {
+    const result = await designit(["serve"], "{}", {
+      entry: join(installed, "dist-cli/designit.js"),
+    }).exit;
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(errorOf(result)).toMatch(/^Invalid bundle: /);
+  });
+});
+
+describe("package manifest", () => {
+  it("declares an installable, private, MIT command", () => {
+    expect(manifest.name).toBe("designit");
+    expect(manifest.private).toBe(true);
+    expect(manifest.license).toBe("MIT");
+    expect(manifest.bin).toEqual({ designit: "dist-cli/designit.js" });
+    expect(manifest.files).toEqual(
+      expect.arrayContaining(["dist/", "dist-cli/", "LICENSE", "README.md"]),
+    );
+    expect(manifest.scripts["build:cli"]).toBeTruthy();
+    expect(manifest.scripts["prepare"]).toMatch(/vite build|npm run build/);
+    expect(manifest.scripts["prepare"]).toMatch(/build:cli/);
+    expect(manifest.scripts["designit"]).toContain("dist-cli/designit.js");
+  });
+
+  it("needs only playwright-core at run time", () => {
+    expect(Object.keys(manifest.dependencies)).toContain("playwright-core");
+    expect(manifest.devDependencies).not.toHaveProperty("playwright-core");
+    // Bundled into dist-cli/designit.js: not needed once installed.
+    for (const bundled of ["zod", "react", "react-dom"])
+      expect(manifest.dependencies).not.toHaveProperty(bundled);
+  });
+});
+
+describe("the LICENSE", () => {
+  it("is MIT with the owner's copyright line", async () => {
+    const text = await readFile("LICENSE", "utf8");
+    expect(text).toContain("MIT License");
+    expect(text).toContain("Copyright (c) 2026 DaverSoGT");
+  });
+});
