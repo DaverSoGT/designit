@@ -1,0 +1,57 @@
+---
+name: designit
+description: "Trigger: explore new design directions with designit, nine checked proposals, then hand the chosen one to gentle-design (canvas, comments, design system, implement). Use for «new directions», «show me options», «designit», a prototype round."
+---
+
+# designit → gentle-design
+
+designit explores new directions: nine proposals, concepts first, rendered checks, a verified round. gentle-design takes the one proposal the human chooses and iterates it on the canvas. This skill is the bridge. Follow the gentle-design skill for everything after the hand-off.
+
+## 1. designit or gentle-design
+
+- **designit**: the direction is not decided; the human wants several distinct options to compare ("explore", "show me different looks", a new screen or product with no chosen style).
+- **gentle-design**: a direction already exists (a design in `design/`, or a chosen proposal); the human wants to change it, comment on it, sync the design system or implement it.
+- Unsure? Ask one question: "Do you want new directions, or to iterate on one that exists?" Do not run a designit round when a design already answers the request.
+
+## 2. The flow
+
+Run commands from the project directory. Every `designit` command except `install-browser` reads its input from stdin. Run `designit --help` if a flag is unclear.
+
+1. **Ask the prototype goal** (what the human wants to implement) before any concept or image source; see "Authoring free-mode proposals" in `docs/agent-visual-walkthrough.md`.
+2. **Request**: pipe the project context to `designit request` and ask the questions in `issues`. Repeat until `request` is present. Never ask the human to edit JSON.
+3. **Concepts**: delegate to `design-concepts` (`design-concepts-fallback` only if the primary fails to start on quota or availability). Output: nine diverge-first concepts, no HTML.
+4. **Implementation**: delegate to `design-implementer` (fallback `design-implementer-fallback`, same rule). It authors nine free documents and the bundle, validates, and runs the checks below until both exit 0, changing designs only.
+5. **Checks**: run `designit check distinct --assets <dir> < bundle.json` and `designit check layout --assets <dir> < bundle.json`. Chromium missing: `designit install-browser` once (it downloads; tell the human first).
+6. **Verification**: delegate to `design-verifier` (read-only). Send every blocker back to the implementer and re-verify until there are none. Suggestions are not blockers.
+7. **Serve**: `designit serve --assets <dir> --out <round dir> < bundle.json`, in the background. Share **only the preview link** (`previewUrl`).
+8. **Wait** for the human to explore and explicitly choose a proposal. Previewing is not choosing. Do not pick for them.
+9. **Hand off**: `designit to-design --from <round dir> --slug <slug> [--feature odd/tasks/<feature>.md]`. Pick a kebab-case slug that does not exist in `design/`. The command refuses an existing slug, a round with no choice, and a non-kebab-case slug; fix the input, never work around it. (`--root <dir>` and `--height <px>` also exist.) It writes `design/<slug>/01-<id>.html`, `design.json`, and `designit-tokens.json`/`.css`.
+10. **Open on the canvas**: call the `gentle_design` tool with `list`, then open the design by slug, and report the canvas URL to the human.
+
+Stop the `serve` process when the round is over (only the one you started).
+
+## 3. Design system
+
+The chosen proposal's `designit-tokens.json` holds only colors, typography (font family) and spacing (gap). Treat it as a proposal, not as project tokens.
+
+- **No design sources in the project** (`design/system.md` absent and no token files or stylesheets the sync can read): offer the tokens as a *proposed starter system*. Say exactly which values (colors, font family, spacing) and where they come from (`design/<slug>/designit-tokens.json`). Write `design/system.md` and `design/system.html` **only after the human accepts**, following the gentle-design design system sync rules: record only those values, name the source path, never present them as existing project tokens, and never invent radius, shadows or other tokens.
+- **Project has design sources**: do not replace them. The gentle-design sync owns `design/system.md`. If the chosen proposal conflicts with them (different palette, font, spacing), tell the human the differences and let them decide.
+- Human declines: leave `design/system.md` untouched and keep iterating on the canvas.
+
+## 4. Iteration and hand-off
+
+- **Comments**: read and answer them through `gentle_design_comments`; edit the artboard of that design, not another design.
+- **Iterate**: change `design/<slug>/01-<id>.html` (self-contained, inline CSS/JS/SVG, system fonts, no external URLs, accessible) and keep `design.json` consistent (`artboards` entries with `file`, `title`, `tradeoff`, `width`, `height`). New variations of the same direction are new artboards `NN-<name>.html` in the same design.
+- **Implement**: call `gentle_design` with `implement` and `<slug>/01-<id>.html`, then report the hand-off status the tool returns. `implement` maps the artboard to the project's components and conventions.
+- **ODD link**: when there is a feature document, `design.json` carries its path in `feature` (pass `--feature odd/tasks/<feature>.md` to `to-design`, or add it later), and add a Log entry in that document naming the design (slug) and the chosen artboard.
+
+## 5. Never
+
+- Overwrite an existing design slug, or write into another design's folder.
+- Write `design/system.md` or `design/system.html` without the human's acceptance, or present proposal tokens as existing project tokens.
+- Invent radius, shadows or any token that is not in `designit-tokens.json` or the project's own sources.
+- Share the agent token (not in messages, logs, tickets or links); share only the preview link, and only with the person working with you.
+- Copy the free document into production code verbatim. It is a design reference; `implement` maps it to the project's components.
+- Skip the checks or the verifier, or lower thresholds to make a check pass.
+- Choose the proposal for the human, or run `to-design` before they have chosen.
+- Commit, unless the human asks.

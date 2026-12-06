@@ -5,6 +5,7 @@ This is an opt-in, ephemeral local tool for the conversation agent, not a provid
 ```sh
 designit request < context.json
 designit serve [--assets <dir>] [--out <dir>] < bundle.json
+designit to-design --from <round dir> --slug <slug>   # after the person chooses; see below
 ```
 
 These redirects illustrate stdin; the agent can pipe JSON directly and need not ask the person to edit JSON. `request` takes the existing adaptive context and prints `{issues, request}`: required context keys must be present, with unanswered text fields as empty strings and unanswered list fields as empty arrays; those empty values produce questions in `issues` and `request: null`. Omitting a required key is invalid input, not a request for a question. Otherwise `request` contains the brief, guidance, expected proposal counts and schema. The agent produces a complete bundle using that request. `serve` validates it before binding and prints one JSON line: `{previewUrl, agentEndpoint, agentToken}`. Give only `previewUrl` to the person; retain the agent token privately. Keep the process running; SIGINT/SIGTERM closes it and destroys the session. It binds 127.0.0.1 on an OS-selected port. The session is a plain `node:http` server: no Vite (and no dev server, cache or temporary directory) is involved at run time, and it writes nothing to disk unless `--out` is given (see «Saving the round»). Input is limited to 1 MiB of strictly valid UTF-8 (invalid bytes are rejected, never replaced; one leading byte order mark is accepted and ignored); invalid input produces JSON `{error}` on stderr and a nonzero exit, with no startup line. For `request`, input that is not JSON (`Input is not valid JSON.`), not valid UTF-8 (`Input is not valid UTF-8.`) or not an adaptive context (`Input is not a valid adaptive context.`) gets those fixed messages, which never quote the input.
@@ -39,6 +40,31 @@ These redirects illustrate stdin; the agent can pipe JSON directly and need not 
   The font stack is `system-ui, sans-serif` (`system`), `Georgia, serif` (`serif`) or `ui-monospace, monospace` (`mono`); the gap is 12 px (`compact`), 24 px (`balanced`) or 40 px (`spacious`). These are the values `src/studio/adaptive.css` renders with (a test compares them); an adaptive spec has no surface, border, radius or unit tokens, so none are invented. If the export fails, one warning is printed and `tokens.json` and `tokens.css` of an earlier choice of that id are removed, like a stale `document.html`.
 - **What is not saved.** `chosen/<proposal-id>/` is a snapshot taken when the proposal is chosen; a later `replace` of the same proposal updates `bundle.json` (and `history/`), not `chosen/`: choose it again to refresh that folder. The legacy `exportDesignArtifacts` outputs `design-spec.json` and `manifest.json` are not written: that function validates the six-direction studio's `DesignSpec` (schema 1.0), and the proposals of a session are `AdaptiveSpec` (schema 2.0), so it rejects them; the tokens come from `exportAdaptiveTokens` instead. Assets are not copied either; they stay in the `--assets` directory.
 - **Evidence.** `tests/server/round-output.test.ts` (atomic write, path resolution and overlap, queue order, failures, no link following, token files), `tests/core/adaptive-tokens.test.ts` and `tests/core/export.test.ts` (the token export and the unchanged legacy export), `tests/server/agent-visual-session.test.ts` («--out», including the script) and `tests/cli/designit.test.ts` (`designit serve --out`).
+
+## Handing the chosen proposal to gentle-design
+
+`designit to-design --from <round dir> --slug <slug> [--root <dir>] [--feature <path>] [--height <px>]` reads a round saved with `--out` and writes the chosen proposal as a gentle-design design. It needs no session, no network, no browser and no stdin.
+
+| Input (below `<round dir>`)                              | Used for                                                                                   |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `session.json`                                           | `selectedId`: which `chosen/<id>/` to read. `null` (nothing chosen) is refused.            |
+| `bundle.json`                                            | `brief.context`: `projectName` (design `title`) and `description` (design `brief`).        |
+| `chosen/<id>/proposal.json`                              | `name` (artboard `title`) and `tradeoff`; its `id` must equal `selectedId`.                |
+| `chosen/<id>/document.html`                              | The artboard, copied byte for byte (a read of the file as bytes, never decoded).           |
+| `chosen/<id>/tokens.json`, `chosen/<id>/tokens.css`      | Copied unchanged next to the design.                                                       |
+
+| Output (below `<root>/design/<slug>/`) | Content |
+| -------------------------------------- | ------- |
+| `01-<id>.html`                         | The chosen document, the design's only artboard. |
+| `design.json`                          | `{title, brief, feature?, artboards: [{file, title, tradeoff, width: 1440, height}]}`, two-space JSON and a final newline. `feature` appears only with `--feature`; `height` is `--height` or 900. |
+| `designit-tokens.json`, `designit-tokens.css` | The proposal's tokens, for a starter design system that the person must accept. |
+
+- **Fallbacks, so a valid choice is never blocked by an optional field.** `title`: the bundle's `projectName`, else the proposal's `name`. `brief`: `description`, else the `successGoals` joined by a space, else the proposal's `rationale`. Artboard `tradeoff`: the proposal's `tradeoff` (only exploratory proposals must have one), else its `rationale`. The command never invents text.
+- **Checked first.** The slug (kebab-case, at most 64 characters), the whole round and the root (an existing directory) are validated before anything is created. The proposal id from `session.json` must be a plain id (`[a-z0-9][a-z0-9-]*`), so it can never become a path outside the round.
+- **Exclusive and atomic.** `<root>/design/` is created when missing; `<root>/design/<slug>/` is created without `recursive`, so an existing slug (directory or file) is refused with `The design "<slug>" already exists` and left untouched, and of two concurrent runs only one wins. Files are written to a temporary name in that directory (exclusive create, synced) and renamed into place, `design.json` last, so a design that has `design.json` is complete. If a write fails, the files this run wrote and the directory it created are removed.
+- **Output.** One JSON line on stdout with absolute paths: `{slug, dir, artboard, designJson, tokens: {json, css}}`. Errors are `{"error": "..."}` on stderr. Exit 0 success; 1 invalid round, slug or destination (including an existing slug, a round without a choice, a missing `document.html` or token file); 2 usage error (missing, repeated or unknown option, a value that is another option, `--height` not a whole number from 1 to 10000).
+- **Not done here.** It does not run gentle-design, create `design/system.md`, write the ODD Log entry or decide the starter system; those are steps of the agent's flow (the `designit` project skill). The tokens it copies are the proposal's own values (`color.*`, `typography.family`, `spacing.gap`), not project tokens, until the person accepts them.
+- **Evidence.** `tests/cli/to-design.test.ts` (round fixtures written to a temporary directory: exact `design.json`, byte-identical artboard, `--feature`/`--height`, fallbacks, existing and bad slugs, missing round files, concurrency, usage errors) and `tests/cli/designit.test.ts` (help, usage and the built command).
 
 ## Browser integration contract for T2
 
