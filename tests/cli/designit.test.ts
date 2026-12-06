@@ -192,6 +192,10 @@ describe("designit usage errors", () => {
     ["a stray argument to install-browser", ["install-browser", "now"]],
     ["serve --assets without a directory", ["serve", "--assets"]],
     ["serve with a stray argument", ["serve", "now"]],
+    ["--version with an argument", ["--version", "--json"]],
+    ["-v with an argument", ["-v", "x"]],
+    ["--help with an argument", ["--help", "check"]],
+    ["-h with an argument", ["-h", "--version"]],
   ];
   it.each(cases)(
     "exits 2 with a designit usage message for %s",
@@ -202,6 +206,50 @@ describe("designit usage errors", () => {
       expect(errorOf(result)).toMatch(/^Usage: designit /);
       expect(errorOf(result)).not.toContain("tsx");
     },
+  );
+});
+
+describe("the session script run through a symlink", () => {
+  const context = () => JSON.stringify(JSON.parse(sample).brief.context);
+  /** tsx runs the script by the spelling given: through a file link, or a path crossing a directory link. */
+  async function viaLink(kind: "file" | "dir", input: string) {
+    const dir = await mkdtemp(join(scratch, "link-"));
+    const script = join(root, "scripts/agent-visual-session.ts");
+    const target =
+      kind === "file" ? join(dir, "session-link.ts") : join(dir, "scripts");
+    await symlink(kind === "file" ? script : join(root, "scripts"), target);
+    const path =
+      kind === "file" ? target : join(target, "agent-visual-session.ts");
+    const child = spawn(
+      join(root, "node_modules/.bin/tsx"),
+      [path, "request"],
+      {
+        cwd: scratch,
+        stdio: "pipe",
+      },
+    );
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (data: Buffer) => (stdout += data.toString()));
+    child.stderr.on("data", (data: Buffer) => (stderr += data.toString()));
+    child.stdin.end(input);
+    const [code] = (await once(child, "close")) as [number | null];
+    return { code, stdout, stderr };
+  }
+
+  it.skipIf(process.platform === "win32").each(["file", "dir"] as const)(
+    "a %s link still runs the command",
+    async (kind) => {
+      const ok = await viaLink(kind, context());
+      expect(ok.code).toBe(0);
+      expect(JSON.parse(ok.stdout).request.kind).toBe(
+        "adaptive-conversation-request",
+      );
+      const bad = await viaLink(kind, "{");
+      expect(bad.code).toBe(1);
+      expect(JSON.parse(bad.stderr).error).toBe("Input is not valid JSON.");
+    },
+    30_000,
   );
 });
 
@@ -531,8 +579,11 @@ describe("designit serve", () => {
     expect(output.previewUrl).not.toContain(output.agentToken);
     served.child.kill("SIGTERM");
     const exit = await served.exit;
-    expect(exit.code).toBe(0);
-    expect(exit.stderr).toBe("");
+    // Windows terminates the child instead of delivering a graceful SIGTERM.
+    if (process.platform !== "win32") {
+      expect(exit.code).toBe(0);
+      expect(exit.stderr).toBe("");
+    }
     await expect(fetch(output.previewUrl)).rejects.toThrow();
   }, 30_000);
 

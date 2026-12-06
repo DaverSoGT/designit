@@ -1,5 +1,6 @@
+import { realpathSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { createConversationRequest } from "../src/core/adaptive-workflow";
 import { readBounded } from "../server/input";
 import { startVisualSession } from "../server/agent-visual-session";
@@ -140,15 +141,25 @@ export function stopOnSignals(
   for (const signal of signals) host.once(signal, stop);
 }
 
+// Canonical paths on both sides: argv[1] keeps the symlinked spelling, the module URL does not.
+function isEntry(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    const real = realpathSync(entry);
+    return (
+      realpathSync(fileURLToPath(import.meta.url)) === real &&
+      /^agent-visual-session\.[cm]?[jt]s$/.test(basename(real))
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Only `tsx scripts/agent-visual-session.ts` runs this file directly. The file
 // name is checked too: a bundle whose entry file is the executed one must not
 // read stdin and start a session; it imports `run` instead.
-const entry = process.argv[1];
-if (
-  entry &&
-  import.meta.url === pathToFileURL(entry).href &&
-  /^agent-visual-session\.[cm]?[jt]s$/.test(basename(entry))
-) {
+if (isEntry()) {
   // Like console, ignore write errors (a reader that closed the pipe early
   // must not change the command's own exit code).
   for (const stream of [process.stdout, process.stderr])

@@ -120,10 +120,12 @@ export async function runCli(
   switch (command) {
     case "--help":
     case "-h":
+      if (rest.length) return usage(`Usage: designit ${command}`);
       io.stdout.write(HELP);
       return { code: 0 };
     case "--version":
     case "-v":
+      if (rest.length) return usage(`Usage: designit ${command}`);
       io.stdout.write(`${version}\n`);
       return { code: 0 };
     case "request":
@@ -216,5 +218,10 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   });
   process.exitCode = code;
   // A hung page must not keep the process alive after the result is known.
-  if (forceExit && !session) setTimeout(() => process.exit(code), 100).unref();
+  // Exit once stdout has drained; the timer is the fallback for a reader that never reads.
+  if (forceExit && !session) {
+    const leave = () => process.exit(code);
+    setTimeout(leave, 2_000).unref();
+    process.stderr.write("", () => process.stdout.write("", leave));
+  }
 }
