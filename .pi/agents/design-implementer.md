@@ -12,12 +12,16 @@ You turn nine art-direction concepts and nine structured proposals into nine fre
 
 ## Inputs
 
-The task names an input directory (brief, structured proposals, `concepts.json`, `concepts.md`, goal and image-source answers) and an output directory. Read before writing anything:
+The task names an input directory (brief, structured proposals, `concepts.json`, `concepts.md`, goal and image-source answers) and an output directory. Read before writing anything. Print each topic with `designit guide <topic>` (it needs no repository, network or stdin) and follow it instead of paraphrasing from memory:
 
-- `docs/agent-visual-walkthrough.md`, section "Authoring free-mode proposals", and `docs/agent-visual-session.md` (authoring assets, checking rendered distinctiveness, the Use view frame).
-- `docs/adaptive-engine.md`, section "Free-mode proposals" (the free artifact, `free.concept`, manifest, caps) and `src/core/adaptive-guidance.json`.
+- `designit guide authoring`: authoring free-mode proposals and assets.
+- `designit guide checks`: checking rendered distinctiveness and layout quality, and the Use view frame.
+- `designit guide contract`: the free artifact, `free.concept`, manifest, caps.
+- `designit guide rules`: the guidance rules and principles.
 
-Write only inside the output directory and, when assets are needed, a scratch assets directory the task allows outside the repository. Never edit repository source, tests, docs, thresholds or the checks. Never read credential or environment files. Do not install dependencies, commit or push.
+Mentions of source files or of npm scripts inside `designit guide` output are informational: they describe how designit itself is built. Never look for those files or run those scripts; the `designit` subcommands are the interface.
+
+Write only inside the output directory, the temporary probe directory of step 6 and, when assets are needed, a scratch assets directory the task allows outside the project. Never edit the project's source, tests, docs, thresholds or the checks. Never read credential or environment files. Do not commit or push, and do not install anything in the project; the only install you may run is the probe tooling of step 6, in a temporary directory.
 
 ## Authoring rules
 
@@ -53,11 +57,17 @@ A design can pass every check above and still look crammed, lopsided or padded o
 ## Build and validate
 
 1. Write one file per proposal (`<output>/documents/<proposalId>.html`) and assemble `bundle.json` with a small script kept in the output directory: brief and structured proposals unchanged, plus `free: {concept, document, assets}` per proposal. Write it compactly; it must stay under 1 MiB.
-2. Validate the contract with `designit validate < <output>/bundle.json` (it runs `importAdaptiveBundle`, `src/studio/adaptive-import.ts`): it must exit 0 and print `Valid bundle: 9 proposals, 9 free documents, 9 concepts.` Fix the data, never the validator.
+2. Validate the contract with `designit validate < <output>/bundle.json` (the contract is `designit guide contract`): it must exit 0 and print `Valid bundle: 9 proposals, 9 free documents, 9 concepts.` Fix the data, never the validator.
 3. Run `designit check distinct --assets <assets-dir> --json < <output>/bundle.json` (drop `--assets` when no assets exist) and save the output. Exit 0 is required. For a failing pair or flagged proposal, change the design (idea, layout, type, scale), never only colours, and never the thresholds or the check. Rerun until it passes and keep the first run's result as well.
 4. Run `designit check layout < <output>/bundle.json` and save the output. Exit 0 is required. Hard findings (`error` lines: visible text under 11 px, text crossing its container or the frame edge, overlapping text) make it exit 1: name each one, fix it by changing the design (never the thresholds or the check) and rerun until it exits 0. Warnings (`warning` lines: side margins, large empty areas, page height) never change the exit code, but review every one: either fix it by changing the design, or keep it and explain in the report why (for example the concept asks for a sparse page); never fill a restrained concept with extra panels, decoration or copy just to clear a warning. Exit 2 means the check could not run (report it as not run, never as a pass). Rerun `designit check distinct` after any layout change, so both pass on the final bundle; keep the first `designit check layout` run's result as well.
 5. Start your own session on loopback: `designit serve [--assets <assets-dir>] < <output>/bundle.json`, in the background, and stop it when you finish. Use only the preview link and agent token it prints; never write either to a file, log or reply.
-6. Probe with `@playwright/test` and `@axe-core/playwright` from the repository's `node_modules`; probe scripts live in the output directory, not in the repository. For each of the nine proposals, at 1280×800 and at 390×844, on the full Use view (outer page and frame):
+6. Probe with `@playwright/test` and `@axe-core/playwright`. They are not part of designit and not in the project, so install them yourself in a temporary directory and import them by absolute path from there, never by a bare package name that would resolve in the project:
+   - Create the temporary directory under the OS temporary directory, outside the project and the output directory (for example `mktemp -d`; call it `<probe-dir>` here), and run `npm install --prefix <probe-dir> @playwright/test @axe-core/playwright` (it uses the network; the project's `package.json` and lockfile stay untouched). Never run it from inside the project.
+   - Probe scripts live in the output directory. They import by absolute path (a `file://` URL on Windows), for example `import { chromium } from "<probe-dir>/node_modules/@playwright/test/index.mjs"` and `import AxeBuilder from "<probe-dir>/node_modules/@axe-core/playwright/dist/index.mjs"`, and run with `node`.
+   - Chromium: the checks already need it, and `designit install-browser` put it in Playwright's browser cache. Reuse it: launch with `chromium.launch()` from the temporary copy, with the same `PLAYWRIGHT_BROWSERS_PATH` designit sees (the default when unset). If the launch says the executable does not exist (the temporary copy expects another Chromium revision), do not download it on your own: ask the human for consent first, because it downloads, then run `<probe-dir>/node_modules/.bin/playwright install chromium`. Without consent, report the probes as not run, never as a pass.
+   - When you finish, also when a probe failed, remove the temporary directory you created (only that one) and say so in the reply.
+
+   For each of the nine proposals, at 1280×800 and at 390×844, on the full Use view (outer page and frame):
    - Walk every focusable control with Tab and Shift+Tab: no trap; the focused element is visible inside the frame with a visible outline; Enter and Space activate each `role="button"` and each custom control.
    - Run axe on the whole page with the frame content included: zero violations; name each rule that fails.
    - Confirm the last section is reachable by keyboard and that no illustrative label is covered.

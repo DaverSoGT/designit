@@ -10,6 +10,8 @@
   "files": [
     "dist/",
     "dist-cli/",
+    "agents/",
+    "skills/",
     "LICENSE",
     "README.md"
   ],
