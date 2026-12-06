@@ -16,6 +16,14 @@ export interface DesignArtifacts {
   manifest: SelectionManifest;
   manifestJson: string;
 }
+/** One design token in the DTCG shape (`$type`, `$value`); shared by every token export. */
+export const dtcgToken = (type: string, value: string | number) => ({
+  $type: type,
+  $value: value,
+});
+/** A `:root` block of CSS custom properties, one `[--name, value]` per line; shared by every token export. */
+export const cssRoot = (properties: readonly (readonly [string, string])[]) =>
+  `:root {\n${properties.map(([name, value]) => `  ${name}: ${value};`).join("\n")}\n}\n`;
 /** Pure export: caller chooses file paths and persists/downloads the returned strings. */
 export function exportDesignArtifacts(
   input: unknown,
@@ -46,10 +54,7 @@ export function exportDesignArtifacts(
     "accent-text": spec.tokens.accentText,
     border: spec.tokens.border,
   };
-  const token = (type: string, value: string | number) => ({
-    $type: type,
-    $value: value,
-  });
+  const token = dtcgToken;
   const dtcg = {
     color: Object.fromEntries(
       Object.entries(colors).map(([key, value]) => [
@@ -66,11 +71,15 @@ export function exportDesignArtifacts(
       surface: token("dimension", `${spec.radius.surface}px`),
     },
   };
-  const css = `:root {\n${Object.entries(colors)
-    .map(([key, value]) => `  --color-${key}: ${value};`)
-    .join(
-      "\n",
-    )}\n  --spacing-unit: ${spec.spacing.unit}px;\n  --spacing-gap: ${spec.spacing.gap}px;\n  --radius-control: ${spec.radius.control}px;\n  --radius-surface: ${spec.radius.surface}px;\n}\n`;
+  const css = cssRoot([
+    ...Object.entries(colors).map(
+      ([key, value]) => [`--color-${key}`, value] as const,
+    ),
+    ["--spacing-unit", `${spec.spacing.unit}px`],
+    ["--spacing-gap", `${spec.spacing.gap}px`],
+    ["--radius-control", `${spec.radius.control}px`],
+    ["--radius-surface", `${spec.radius.surface}px`],
+  ]);
   return {
     specJson: JSON.stringify(spec, null, 2),
     tokensJson: JSON.stringify(dtcg, null, 2),

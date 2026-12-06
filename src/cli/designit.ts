@@ -34,7 +34,7 @@ export const INSTALL_COMMAND = "designit install-browser";
 
 const COMMANDS = {
   request: "designit request",
-  serve: "designit serve [--assets <dir>]",
+  serve: "designit serve [--assets <dir>] [--out <dir>]",
   distinct: "designit check distinct [--assets <dir>] [--json]",
   layout: "designit check layout [--assets <dir>] [--json]",
   validate: "designit validate",
@@ -56,6 +56,10 @@ Usage:
       Bundle on stdin. Serves the preview on loopback and prints
       {previewUrl, agentEndpoint, agentToken}. Keeps running until Ctrl-C
       or SIGTERM. Share only the preview link; never the token.
+      --out <dir> saves the round there (created if missing, outside the
+      studio install): bundle.json, history/ for each replacement and, per
+      chosen proposal, chosen/<id>/ with proposal.json and document.html.
+      The tokens are never written. Without --out nothing is written.
   ${COMMANDS.distinct}
       Bundle on stdin. Renders the free documents and checks that the
       proposals look different from each other.

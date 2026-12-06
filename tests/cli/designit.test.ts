@@ -158,7 +158,7 @@ describe("designit --help and --version", () => {
       expect(result.stderr).toBe("");
       for (const text of [
         "designit request",
-        "designit serve [--assets <dir>]",
+        "designit serve [--assets <dir>] [--out <dir>]",
         "designit check distinct [--assets <dir>] [--json]",
         "designit check layout [--assets <dir>] [--json]",
         "designit validate",
@@ -192,6 +192,14 @@ describe("designit usage errors", () => {
     ["a stray argument to install-browser", ["install-browser", "now"]],
     ["serve --assets without a directory", ["serve", "--assets"]],
     ["serve with a stray argument", ["serve", "now"]],
+    ["serve --out without a directory", ["serve", "--out"]],
+    ["serve --out twice", ["serve", "--out", "a", "--out", "b"]],
+    [
+      "serve --out taking an option as its value",
+      ["serve", "--out", "--assets"],
+    ],
+    ["--out on request", ["request", "--out", "x"]],
+    ["--out on validate", ["validate", "--out", "x"]],
     ["--version with an argument", ["--version", "--json"]],
     ["-v with an argument", ["-v", "x"]],
     ["--help with an argument", ["--help", "check"]],
@@ -622,6 +630,96 @@ describe("designit serve", () => {
     expect(errorOf(result)).toContain(
       `Studio build not found in ${resolve(await realpath(bare), "dist")}`,
     );
+  }, 30_000);
+
+  it("saves the round under --out, resolved against the working directory, without any token", async () => {
+    const cwd = await mkdtemp(join(scratch, "out-cwd-"));
+    const served = designit(["serve", "--out", "round"], sample, {
+      entry: join(installed, "dist-cli/designit.js"),
+      cwd,
+    });
+    const output = origins(await served.line);
+    const out = join(cwd, "round");
+    const files = async () =>
+      (await readdir(out, { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile())
+        .map((entry) =>
+          join(entry.parentPath, entry.name).slice(out.length + 1),
+        )
+        .sort();
+    expect(await files()).toEqual(["bundle.json", "session.json"]);
+    const url = new URL(output.previewUrl);
+    const browserToken = url.hash.slice(1);
+    const bundle = JSON.parse(await readFile(join(out, "bundle.json"), "utf8"));
+    expect(bundle).toEqual(JSON.parse(sample));
+    const id = bundle.proposals[0].id as string;
+    const chosen = await fetch(`${url.origin}/__agent_visual/choose`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${browserToken}`,
+        origin: url.origin,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ id, version: 0 }),
+    });
+    expect(chosen.status).toBe(200);
+    expect(await files()).toEqual([
+      "bundle.json",
+      `chosen/${id}/proposal.json`,
+      `chosen/${id}/tokens.css`,
+      `chosen/${id}/tokens.json`,
+      "session.json",
+    ]);
+    for (const name of await files()) {
+      const text = await readFile(join(out, name), "utf8");
+      expect(text, name).not.toContain(browserToken);
+      expect(text, name).not.toContain(output.agentToken);
+    }
+    served.child.kill("SIGTERM");
+    const exit = await served.exit;
+    if (process.platform !== "win32") {
+      expect(exit.code).toBe(0);
+      expect(exit.stderr).toBe("");
+    }
+  }, 30_000);
+
+  it("writes nothing without --out", async () => {
+    const cwd = await mkdtemp(join(scratch, "no-out-cwd-"));
+    const served = designit(["serve"], sample, {
+      entry: join(installed, "dist-cli/designit.js"),
+      cwd,
+    });
+    const url = new URL(origins(await served.line).previewUrl);
+    await fetch(`${url.origin}/__agent_visual/choose`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${url.hash.slice(1)}`,
+        origin: url.origin,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        id: JSON.parse(sample).proposals[0].id,
+        version: 0,
+      }),
+    });
+    served.child.kill("SIGTERM");
+    await served.exit;
+    expect(await readdir(cwd)).toEqual([]);
+  }, 30_000);
+
+  it("refuses an --out that is a file or lies inside the studio build, with no startup line", async () => {
+    const file = join(scratch, "out-is-a-file");
+    await writeFile(file, "keep");
+    for (const target of [file, join(installed, "dist", "round")]) {
+      const result = await designit(["serve", "--out", target], sample, {
+        entry: join(installed, "dist-cli/designit.js"),
+      }).exit;
+      expect(result.code, target).toBe(1);
+      expect(result.stdout, target).toBe("");
+      expect(errorOf(result), target).toMatch(/output directory|outside/i);
+    }
+    expect(await readFile(file, "utf8")).toBe("keep");
+    expect(existsSync(join(installed, "dist", "round"))).toBe(false);
   }, 30_000);
 
   it("rejects an invalid bundle before serving", async () => {

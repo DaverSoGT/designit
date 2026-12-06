@@ -32,7 +32,7 @@ Every command except `install-browser` reads its input from stdin and writes one
 | Command                                                           | What it does                                                                                                                                         |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `designit request < context.json`                                 | Prints the questions still to ask (`issues`) or, once the context is complete, the request for the conversation agent.                               |
-| `designit serve [--assets <dir>] < bundle.json`                   | Serves the preview on loopback and prints `{previewUrl, agentEndpoint, agentToken}`. Keep it running; stop it with Ctrl-C or SIGTERM.                |
+| `designit serve [--assets <dir>] [--out <dir>] < bundle.json`     | Serves the preview on loopback and prints `{previewUrl, agentEndpoint, agentToken}`. Keep it running; stop it with Ctrl-C or SIGTERM. `--out` saves the round (below). |
 | `designit check distinct [--assets <dir>] [--json] < bundle.json` | Renders the free documents and fails (exit 1) when two proposals look too alike or one is generic.                                                   |
 | `designit check layout [--assets <dir>] [--json] < bundle.json`   | Renders the free documents at the two Use-view widths and fails (exit 1) on hard findings: tiny text, text crossing its container, overlapping text. |
 | `designit validate < bundle.json`                                 | Validates the bundle and prints a one-line summary; exit 1 with the issue when it is invalid.                                                        |
@@ -45,10 +45,26 @@ designit validate < bundle.json
 # Valid bundle: 9 proposals, 9 free documents, 9 concepts.
 designit check distinct --assets ./assets --json < bundle.json
 designit check layout --assets ./assets < bundle.json
-designit serve --assets ./assets < bundle.json &
+designit serve --assets ./assets --out ./rounds/first < bundle.json &
 ```
 
 `--assets <dir>` is resolved against the working directory; free documents reference its files as `asset:<id>`.
+
+### Saving the round (`--out`)
+
+By default `serve` writes nothing to disk. With `--out <dir>` (resolved against the working directory, created when missing) the round is saved inside your project:
+
+```
+<dir>/bundle.json                     the bundle being served now
+<dir>/session.json                    {startedAt, version, selectedId}
+<dir>/history/bundle-<n>.json         the bundle that was live up to session version n (one per replacement)
+<dir>/chosen/<proposal-id>/proposal.json   the proposal the person chose
+<dir>/chosen/<proposal-id>/tokens.json     its design tokens, DTCG-style JSON (color, typography, spacing)
+<dir>/chosen/<proposal-id>/tokens.css      the same tokens as CSS custom properties
+<dir>/chosen/<proposal-id>/document.html   its free document, composed exactly as the preview frame gets it (only for free proposals)
+```
+
+`bundle.json` is rewritten after every replacement, and `chosen/<proposal-id>/` after every choice. Files are written atomically (a temporary file in the same directory, then a rename) and never contain the preview token or the agent token. A directory that is a file, or that lies inside or around the studio install, is refused before anything is served. If a later write fails (disk full, permissions) the session keeps running, answers exactly as before and prints one `{"warning": "..."}` line on stderr per failure. The structured proposal is saved as the validated adaptive spec (`proposal.json`). Its tokens are the three colours (`--color-background`, `--color-text`, `--color-accent`), the font family (`--font-family`: `system-ui, sans-serif`, `Georgia, serif` or `ui-monospace, monospace`) and the spacing of its density (`--spacing-gap`: 12, 24 or 40 px), with the values the preview renders; `tokens.json` and `tokens.css` always carry the same values. The legacy six-direction exports (`design-spec.json`, `manifest.json`) are not produced.
 
 ### The session link and token
 

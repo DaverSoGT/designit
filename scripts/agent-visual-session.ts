@@ -7,7 +7,7 @@ import { startVisualSession } from "../server/agent-visual-session";
 import { MAX_BUNDLE_BYTES } from "../src/studio/adaptive-import";
 
 const usage =
-  "Usage: tsx scripts/agent-visual-session.ts request|serve [--assets <dir>] < input.json";
+  "Usage: tsx scripts/agent-visual-session.ts request|serve [--assets <dir>] [--out <dir>] < input.json";
 
 /** Thrown for an unusable command line; callers map it to their own exit code. */
 export class UsageError extends Error {
@@ -18,24 +18,30 @@ export class UsageError extends Error {
 }
 
 /**
- * Parses `request|serve [--assets <dir>]` (arguments without node and the
- * script). Throws a `UsageError` carrying `usageText` on anything else.
+ * Parses `request|serve [--assets <dir>] [--out <dir>]` (arguments without node
+ * and the script; the two options in any order, each at most once, `serve`
+ * only). Throws a `UsageError` carrying `usageText` on anything else. Directories
+ * are resolved against the working directory.
  */
 export function parseArguments(args: string[], usageText = usage) {
   const [command, ...rest] = args;
   if (command !== "request" && command !== "serve")
     throw new UsageError(usageText);
-  if (rest.length === 0) return { command, assetsDir: undefined };
-  // Only `serve` takes one optional `--assets <dir>`; the directory is
-  // resolved against the working directory by the session.
-  if (
-    command !== "serve" ||
-    rest.length !== 2 ||
-    rest[0] !== "--assets" ||
-    !rest[1]
-  )
-    throw new UsageError(usageText);
-  return { command, assetsDir: resolve(rest[1]) };
+  let assetsDir: string | undefined;
+  let outDir: string | undefined;
+  if (rest.length > 0 && command !== "serve") throw new UsageError(usageText);
+  for (let at = 0; at < rest.length; at += 2) {
+    const flag = rest[at];
+    const value = rest[at + 1];
+    // A missing value, or the next option standing in for it, is a usage error.
+    if (!value || value === "--assets" || value === "--out")
+      throw new UsageError(usageText);
+    if (flag === "--assets" && assetsDir === undefined)
+      assetsDir = resolve(value);
+    else if (flag === "--out" && outDir === undefined) outDir = resolve(value);
+    else throw new UsageError(usageText);
+  }
+  return { command, assetsDir, outDir };
 }
 
 /** Streams a run reads and writes; `process` supplies them for the real command, tests and the bundled CLI inject their own. */
@@ -92,7 +98,7 @@ export async function run(
   } = {},
 ): Promise<SessionRun> {
   try {
-    const { command, assetsDir } = parseArguments(argv, options.usage);
+    const { command, assetsDir, outDir } = parseArguments(argv, options.usage);
     const input = await readBounded(io.stdin, MAX_BUNDLE_BYTES);
     if (command === "request") {
       io.stdout.write(`${requestOutput(input)}\n`);
@@ -100,6 +106,9 @@ export async function run(
     }
     const session = await startVisualSession(input, {
       assetsDir,
+      outDir,
+      // A failed write to --out is a warning line on stderr; the session goes on.
+      onOutputError: (line) => void io.stderr.write(line),
       studioDir: options.studioDir,
     });
     options.onServing?.(session);

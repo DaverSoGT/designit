@@ -9,7 +9,9 @@ import {
   type ServerResponse,
 } from "node:http";
 import { importAdaptiveBundle } from "../src/studio/adaptive-import";
+import { exportAdaptiveTokens } from "../src/core/adaptive-tokens";
 import { decodeUtf8, REQUEST_LIMIT } from "./input";
+import { openRoundOutput, type RoundOutput } from "./round-output";
 import {
   composeFreeDocument,
   FreeDocumentError,
@@ -286,7 +288,22 @@ export interface VisualSessionOptions {
    * in the package. Meant for tests; the CLI does not expose it.
    */
   studioDir?: string | undefined;
+  /**
+   * Directory where the round is saved (see `server/round-output.ts`): the
+   * served bundle, every accepted replacement and, on choose, the chosen
+   * proposal and its free document. Created when missing; it must lie outside
+   * the package and the studio build. Without it nothing is written.
+   */
+  outDir?: string | undefined;
+  /**
+   * Receives one JSON line (`{"warning": "..."}` plus a newline) for each write
+   * to `outDir` that fails after startup; the session carries on. Defaults to
+   * stderr. It never receives a token.
+   */
+  onOutputError?: ((line: string) => void) | undefined;
 }
+
+const serialize = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 /**
  * An isolated, ephemeral session: a plain `node:http` server that serves the
@@ -309,6 +326,16 @@ export async function startVisualSession(
     options.assetsDir === undefined
       ? undefined
       : await resolveAssetsDir(options.assetsDir, [studio.root, packageRoot]);
+  const rounds: RoundOutput | undefined =
+    options.outDir === undefined
+      ? undefined
+      : await openRoundOutput({
+          dir: options.outDir,
+          protectedRoots: [studio.root, packageRoot],
+          bundle: serialize(bundle),
+          report:
+            options.onOutputError ?? ((line) => process.stderr.write(line)),
+        });
   let selectedId: string | null = null;
   let version = 0;
   const browserToken = randomBytes(32).toString("base64url");
@@ -468,6 +495,7 @@ export async function startVisualSession(
         reply(res, 409, { error: "Stale version." });
         return;
       }
+      let persisted: Promise<void> | undefined;
       if (path === `${prefix}choose`) {
         if (!bundle.proposals.some((proposal) => proposal.id === request.id)) {
           reply(res, 400, { error: "Unknown proposal." });
@@ -475,6 +503,21 @@ export async function startVisualSession(
         }
         selectedId = request.id;
         version++;
+        const chosen = bundle.proposals.find(
+          (proposal) => proposal.id === selectedId,
+        )!;
+        const { free } = chosen;
+        // Queued here, with the state change; written before the reply below.
+        persisted = rounds?.chosen({
+          id: chosen.id,
+          proposal: serialize(chosen),
+          tokens: () => exportAdaptiveTokens(chosen),
+          document: free
+            ? () =>
+                composeFreeDocument({ proposalId: chosen.id, free, assetsRoot })
+            : undefined,
+          version,
+        });
       } else {
         if (selectedId === null || request.id !== selectedId) {
           reply(res, 409, { error: "Selection changed." });
@@ -502,6 +545,7 @@ export async function startVisualSession(
             proposal.id === selectedId ? replacement : proposal,
           ),
         };
+        const previous = bundle;
         try {
           bundle = importAdaptiveBundle(JSON.stringify(nextBundle));
         } catch {
@@ -511,8 +555,19 @@ export async function startVisualSession(
           return;
         }
         version++;
+        persisted = rounds?.replaced({
+          previousBundle: serialize(previous),
+          previousVersion: request.version as number,
+          bundle: serialize(bundle),
+          version,
+          selectedId,
+        });
       }
-      reply(res, 200, { selectedId, version });
+      // Fix the answer before waiting: another request may change the state meanwhile.
+      const result = { selectedId, version };
+      // Never rejects; a failed write is reported on stderr and changes nothing here.
+      await persisted;
+      reply(res, 200, result);
     })().catch(() => {
       if (!res.headersSent) reply(res, 500, { error: "Internal error." });
       else res.end();
@@ -536,11 +591,14 @@ export async function startVisualSession(
       browserToken,
       agentToken,
       previewUrl: `${origin}/?agentVisual=1#${browserToken}`,
-      close: () =>
-        new Promise<void>((done) => {
+      close: async () => {
+        // Let queued writes settle so the saved round is complete when this returns.
+        await rounds?.idle();
+        await new Promise<void>((done) => {
           server.close(() => done());
           server.closeAllConnections();
-        }),
+        });
+      },
     };
   } catch (error) {
     server.close();

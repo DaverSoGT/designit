@@ -7,6 +7,7 @@ import {
   readdir,
   rm,
   rename,
+  stat,
   symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ import {
   startVisualSession,
 } from "../../server/agent-visual-session";
 import { readBounded } from "../../server/input";
+import { exportAdaptiveTokens } from "../../src/core/adaptive-tokens";
 import {
   FREE_COMPOSED_MAX_BYTES,
   FREE_DOCUMENT_CSP,
@@ -2029,5 +2031,385 @@ describe("session input is decoded strictly and never echoed", () => {
       expect(after.bundle.proposals[0].name).toBe("Señal 2");
       expect(after.version).toBe(before.version + 2);
     });
+  });
+});
+
+describe("agent visual session --out (the round is saved in the project)", () => {
+  const parsed = JSON.parse(bundleText);
+  const freeId: string = parsed.proposals[0].id;
+  const plainId: string = parsed.proposals[1].id;
+  const withFree = () => {
+    const data = structuredClone(parsed);
+    data.proposals[0].free = freeArtifact();
+    return JSON.stringify(data);
+  };
+  const dirs: string[] = [];
+  const sessions: { close: () => Promise<void> }[] = [];
+  afterAll(async () => {
+    await Promise.all(sessions.map((session) => session.close()));
+    await Promise.all(
+      dirs.map((dir) => rm(dir, { recursive: true, force: true })),
+    );
+  });
+  const temp = async (prefix: string) => {
+    const dir = await mkdtemp(join(tmpdir(), prefix));
+    dirs.push(dir);
+    return dir;
+  };
+  async function assets() {
+    const dir = await temp("round-assets-");
+    await mkdir(join(dir, freeId));
+    for (const [name, file] of [
+      ["grain", "grain.svg"],
+      ["hero-photo", "pixel.png"],
+    ] as const)
+      await writeFile(
+        join(dir, freeId, name),
+        await readFile(
+          resolve(projectRoot, "tests/fixtures/free-assets", file),
+        ),
+      );
+    return dir;
+  }
+  async function start(
+    input: string,
+    options: Parameters<typeof startVisualSession>[1],
+  ) {
+    const warnings: string[] = [];
+    const session = await startVisualSession(input, {
+      onOutputError: (line) => warnings.push(line),
+      ...options,
+    });
+    sessions.push(session);
+    const { origin } = session;
+    const call = (
+      path: string,
+      token: string,
+      body?: unknown,
+    ): Promise<Response> =>
+      fetch(origin + path, {
+        method: body === undefined ? "GET" : "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body === undefined
+            ? {}
+            : { Origin: origin, "Content-Type": "application/json" }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    return {
+      session,
+      warnings,
+      snapshot: async () =>
+        (
+          await call("/__agent_visual/snapshot", session.browserToken)
+        ).json() as Promise<{
+          bundle: typeof parsed;
+          selectedId: string | null;
+          version: number;
+        }>,
+      document: async (id: string) =>
+        (
+          (await (
+            await call(
+              `/__agent_visual/document?id=${id}`,
+              session.browserToken,
+            )
+          ).json()) as { document: string }
+        ).document,
+      choose: (id: string, version: number) =>
+        call("/__agent_visual/choose", session.browserToken, { id, version }),
+      replace: (id: string, version: number, bundle: unknown) =>
+        call("/__agent_visual/replace", session.agentToken, {
+          id,
+          version,
+          bundle,
+        }),
+    };
+  }
+  const json = async (path: string) =>
+    JSON.parse(await readFile(path, "utf8")) as any;
+  /** Every file below `dir`, relative, sorted. */
+  const tree = async (dir: string): Promise<string[]> =>
+    (await readdir(dir, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
+      .sort();
+
+  it("writes bundle.json and a small session.json on start, creating the directory", async () => {
+    const out = join(await temp("round-out-"), "nested", "round");
+    const { snapshot, session } = await start(bundleText, { outDir: out });
+    expect(await tree(out)).toEqual(["bundle.json", "session.json"]);
+    expect((await snapshot()).bundle).toEqual(
+      await json(join(out, "bundle.json")),
+    );
+    const info = await json(join(out, "session.json"));
+    expect(Object.keys(info).sort()).toEqual([
+      "selectedId",
+      "startedAt",
+      "version",
+    ]);
+    expect(new Date(info.startedAt).toISOString()).toBe(info.startedAt);
+    expect(info.version).toBe(0);
+    expect(info.selectedId).toBeNull();
+    // An existing, empty directory is fine too.
+    const existing = await temp("round-existing-");
+    await start(bundleText, { outDir: existing });
+    expect(await tree(existing)).toEqual(["bundle.json", "session.json"]);
+    expect(session.previewUrl).not.toContain(out);
+  });
+
+  it("writes nothing anywhere without outDir", async () => {
+    const before = await tree(scratch);
+    const { choose, replace, snapshot } = await start(bundleText, {});
+    const first = (await snapshot()).bundle.proposals[0];
+    expect((await choose(first.id, 0)).status).toBe(200);
+    const next = structuredClone(parsed);
+    next.proposals[0].name = "Renamed";
+    expect((await replace(first.id, 1, next)).status).toBe(200);
+    expect(await tree(scratch)).toEqual(before);
+  });
+
+  it("saves the chosen proposal with its free document exactly as served, and every replacement with history", async () => {
+    const out = join(await temp("round-out-"), "round");
+    const { session, snapshot, choose, replace, document, warnings } =
+      await start(withFree(), { outDir: out, assetsDir: await assets() });
+    const original = await json(join(out, "bundle.json"));
+
+    // Choose a free proposal: its structure and the composed document.
+    expect((await choose(freeId, 0)).status).toBe(200);
+    expect(await tree(out)).toEqual([
+      "bundle.json",
+      `chosen/${freeId}/document.html`,
+      `chosen/${freeId}/proposal.json`,
+      `chosen/${freeId}/tokens.css`,
+      `chosen/${freeId}/tokens.json`,
+      "session.json",
+    ]);
+    const served = await document(freeId);
+    expect(served).toContain("data:image/png;base64,");
+    expect(
+      await readFile(join(out, "chosen", freeId, "document.html"), "utf8"),
+    ).toBe(served);
+    expect(await json(join(out, "chosen", freeId, "proposal.json"))).toEqual(
+      (await snapshot()).bundle.proposals[0],
+    );
+    expect(await json(join(out, "session.json"))).toMatchObject({
+      version: 1,
+      selectedId: freeId,
+    });
+
+    // A structured-only proposal has no document.html.
+    expect((await choose(plainId, 1)).status).toBe(200);
+    expect(await tree(out)).toContain(`chosen/${plainId}/proposal.json`);
+    // The tokens are written for every chosen proposal, free or not, and are
+    // exactly what the pure adaptive export gives for the proposal as served.
+    for (const [id, index] of [
+      [freeId, 0],
+      [plainId, 1],
+    ] as const) {
+      const proposal = (await snapshot()).bundle.proposals[index];
+      const expected = exportAdaptiveTokens(proposal);
+      expect(
+        await readFile(join(out, "chosen", id, "tokens.json"), "utf8"),
+      ).toBe(expected.tokensJson);
+      expect(
+        await readFile(join(out, "chosen", id, "tokens.css"), "utf8"),
+      ).toBe(expected.css);
+    }
+    expect(await tree(out)).not.toContain(`chosen/${plainId}/document.html`);
+
+    // Replace: bundle.json is the new bundle, the previous one is kept in history.
+    expect((await choose(freeId, 2)).status).toBe(200);
+    const next = structuredClone(await json(join(out, "bundle.json")));
+    next.proposals[0].name = "Renamed by the agent";
+    expect((await replace(freeId, 3, next)).status).toBe(200);
+    expect((await json(join(out, "bundle.json"))).proposals[0].name).toBe(
+      "Renamed by the agent",
+    );
+    expect(await json(join(out, "bundle.json"))).toEqual(
+      (await snapshot()).bundle,
+    );
+    expect(await json(join(out, "history", "bundle-3.json"))).toEqual(original);
+    expect(await json(join(out, "session.json"))).toMatchObject({ version: 4 });
+
+    // A second replace keeps both previous bundles.
+    const again = structuredClone(next);
+    again.proposals[0].name = "Renamed twice";
+    expect((await replace(freeId, 4, again)).status).toBe(200);
+    expect(
+      (await json(join(out, "history", "bundle-4.json"))).proposals[0].name,
+    ).toBe("Renamed by the agent");
+    expect(await tree(out)).toContain("history/bundle-3.json");
+
+    // No temporary files stay behind, and neither token is in any written file.
+    const files = await tree(out);
+    expect(files.filter((name) => /tmp/i.test(name))).toEqual([]);
+    for (const name of files) {
+      const text = await readFile(join(out, name), "utf8");
+      expect(text, name).not.toContain(session.browserToken);
+      expect(text, name).not.toContain(session.agentToken);
+    }
+    expect(warnings).toEqual([]);
+  });
+
+  it("refuses an output path that is a file, inside a file, or overlaps the studio build or package", async () => {
+    const file = join(await temp("round-file-"), "not-a-dir");
+    await writeFile(file, "keep");
+    await expect(
+      startVisualSession(bundleText, { outDir: file }),
+    ).rejects.toThrow(/output directory/i);
+    expect(await readFile(file, "utf8")).toBe("keep");
+    await expect(
+      startVisualSession(bundleText, { outDir: join(file, "sub") }),
+    ).rejects.toThrow(/output directory/i);
+    const link = join(await temp("round-link-"), "to-build");
+    await symlink(join(projectRoot, "dist"), link);
+    const fake = join(await temp("round-fake-"), "build");
+    await fakeBuild(fake);
+    for (const refused of [
+      projectRoot,
+      join(projectRoot, ".."),
+      join(projectRoot, "tests"),
+      join(projectRoot, "round-output"),
+      join(projectRoot, "dist"),
+      join(projectRoot, "dist", "assets"),
+      join(projectRoot, "dist", "does", "not", "exist"),
+      link,
+      join(link, "assets"),
+    ])
+      await expect(
+        startVisualSession(bundleText, { outDir: refused }),
+        refused,
+      ).rejects.toThrow(/outside/i);
+    for (const refused of [fake, join(fake, "assets"), join(fake, "new")])
+      await expect(
+        startVisualSession(bundleText, { outDir: refused, studioDir: fake }),
+        refused,
+      ).rejects.toThrow(/outside/i);
+    // Nothing was created by a refusal.
+    await expect(stat(join(projectRoot, "round-output"))).rejects.toThrow();
+    await expect(stat(join(projectRoot, "dist", "does"))).rejects.toThrow();
+  });
+
+  it("reports a write failure on stderr and keeps the session and its responses unchanged", async () => {
+    const out = join(await temp("round-out-"), "round");
+    const { session, choose, snapshot, warnings, document } = await start(
+      withFree(),
+      { outDir: out, assetsDir: await assets() },
+    );
+    // Make the chosen/ directory impossible to create.
+    await writeFile(join(out, "chosen"), "in the way");
+    const response = await choose(freeId, 0);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ selectedId: freeId, version: 1 });
+    expect((await snapshot()).selectedId).toBe(freeId);
+    expect(await document(freeId)).toContain("data:image/png;base64,");
+    expect(warnings.length).toBeGreaterThan(0);
+    for (const line of warnings) {
+      expect(line.endsWith("\n")).toBe(true);
+      const report = JSON.parse(line) as Record<string, string>;
+      expect(Object.keys(report)).toEqual(["warning"]);
+      expect(report.warning).toMatch(/chosen/);
+      expect(line).not.toContain(session.browserToken);
+      expect(line).not.toContain(session.agentToken);
+    }
+    // The session keeps accepting work after the failure.
+    expect((await choose(plainId, 1)).status).toBe(200);
+  });
+
+  it("reports an unreadable asset for the document but still saves the proposal", async () => {
+    const out = join(await temp("round-out-"), "round");
+    // Free proposal with assets but no --assets directory: the document cannot be composed.
+    const { choose, warnings } = await start(withFree(), { outDir: out });
+    expect((await choose(freeId, 0)).status).toBe(200);
+    expect(await tree(out)).toContain(`chosen/${freeId}/proposal.json`);
+    expect(await tree(out)).toContain(`chosen/${freeId}/tokens.json`);
+    expect(await tree(out)).toContain(`chosen/${freeId}/tokens.css`);
+    expect(await tree(out)).not.toContain(`chosen/${freeId}/document.html`);
+    expect(warnings.map((line) => JSON.parse(line).warning).join("\n")).toMatch(
+      /document\.html/,
+    );
+  });
+
+  it("starts with --out on the session script and saves the round", async () => {
+    const out = join(await temp("round-cli-"), "round");
+    const child = spawn(
+      resolve(projectRoot, "node_modules/.bin/tsx"),
+      [
+        resolve(projectRoot, "scripts/agent-visual-session.ts"),
+        "serve",
+        "--out",
+        out,
+      ],
+      {
+        stdio: "pipe",
+        cwd: scratch,
+        env: { ...process.env, TMPDIR: tempRoot },
+      },
+    );
+    child.stdin.end(bundleText);
+    let stdout = "";
+    let stderr = "";
+    child.stderr.on("data", (data: Buffer) => (stderr += data.toString()));
+    const line = new Promise<string>((done) =>
+      child.stdout.on("data", (data: Buffer) => {
+        stdout += data.toString();
+        if (stdout.includes("\n")) done(stdout.split("\n")[0]!);
+      }),
+    );
+    const closed = new Promise((done) => child.on("close", done));
+    try {
+      const output = JSON.parse(await line);
+      expect(await tree(out)).toEqual(["bundle.json", "session.json"]);
+      const url = new URL(output.previewUrl);
+      const id = (await json(join(out, "bundle.json"))).proposals[0].id;
+      const response = await fetch(`${url.origin}/__agent_visual/choose`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${url.hash.slice(1)}`,
+          Origin: url.origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ id, version: 0 }),
+      });
+      expect(response.status).toBe(200);
+      expect(await tree(out)).toContain(`chosen/${id}/proposal.json`);
+      expect(await tree(out)).toContain(`chosen/${id}/tokens.json`);
+      expect(await tree(out)).toContain(`chosen/${id}/tokens.css`);
+      for (const name of await tree(out)) {
+        const text = await readFile(join(out, name), "utf8");
+        expect(text).not.toContain(url.hash.slice(1));
+        expect(text).not.toContain(output.agentToken);
+      }
+      expect(stderr).toBe("");
+    } finally {
+      child.kill("SIGTERM");
+      await closed;
+    }
+    // Bad arguments and a refused directory keep the usual failure shape.
+    const file = join(await temp("round-cli-file-"), "f");
+    await writeFile(file, "x");
+    for (const args of [
+      ["serve", "--out"],
+      ["serve", "--out", out, "--out", out],
+      ["request", "--out", out],
+      ["serve", "--out", file],
+      ["serve", "--out", join(projectRoot, "dist")],
+    ]) {
+      const bad = spawn(
+        resolve(projectRoot, "node_modules/.bin/tsx"),
+        [resolve(projectRoot, "scripts/agent-visual-session.ts"), ...args],
+        { stdio: "pipe", cwd: scratch },
+      );
+      bad.stdin.end(bundleText);
+      let text = "";
+      let error = "";
+      bad.stdout.on("data", (data: Buffer) => (text += data.toString()));
+      bad.stderr.on("data", (data: Buffer) => (error += data.toString()));
+      await new Promise((done) => bad.on("close", done));
+      expect(text, args.join(" ")).toBe("");
+      expect(JSON.parse(error).error, args.join(" ")).toBeTruthy();
+    }
   });
 });
