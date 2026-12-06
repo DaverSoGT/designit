@@ -354,9 +354,14 @@ if (
   entry &&
   import.meta.url === pathToFileURL(entry).href &&
   /^check-layout\.[cm]?[jt]s$/.test(basename(entry))
-)
+) {
+  // Like console, ignore write errors (a reader that closed the pipe early
+  // must not change the check's own exit code).
+  for (const stream of [process.stdout, process.stderr])
+    stream.on("error", () => undefined);
   void run(process.argv.slice(2), process).then((code) => {
     process.exitCode = code;
     // A hung page must not keep the process alive after the result is known.
     setTimeout(() => process.exit(process.exitCode), 100).unref();
   });
+}
