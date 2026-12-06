@@ -35,7 +35,7 @@ Every asset needs `alt` text or `decorative: true`; see `docs/adaptive-engine.md
 
 ### Project agents for free-mode rounds
 
-The repository versions five project agents in `.pi/agents/` (Markdown with `name`, `description`, `model`, `thinking`, `mode` and `tools` in the frontmatter). They encode the authoring workflow above so a round can be delegated; the design rounds they produce stay local and uncommitted.
+The package ships five project agents in `agents/` (Markdown with `name`, `description`, `model`, `thinking`, `mode` and `tools` in the frontmatter) and the `designit` skill in `skills/designit/`. This repository's own `.pi/agents/` and `.agents/skills/designit/` are exact copies of those sources, refreshed with `cp agents/*.md .pi/agents/ && cp skills/designit/* .agents/skills/designit/` (a test fails when they drift). To use them in another project, or for every project, run `designit agents install` (a terminal asks per project or global; scripts pass `--project <dir>` or `--global`): it writes the six files to `<dir>/.pi/agents/` and `<dir>/.agents/skills/designit/`, or to `~/.pi/agent/agents/` and `~/.agents/skills/designit/`, leaves identical files alone and refuses to overwrite a file that differs unless `--force`; `designit agents list` shows which are installed, modified or missing. They encode the authoring workflow above so a round can be delegated; the design rounds they produce stay local and uncommitted.
 
 | Role | Primary | Fallback |
 | --- | --- | --- |

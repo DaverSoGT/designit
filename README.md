@@ -38,6 +38,8 @@ Every command except `install-browser` reads its input from stdin and writes one
 | `designit to-design --from <round> --slug <slug> [--root <dir>] [--feature <path>] [--height <px>]` | Hands the chosen proposal of a saved round to gentle-design as `design/<slug>/` (below). Reads nothing from stdin. |
 | `designit validate < bundle.json`                                 | Validates the bundle and prints a one-line summary; exit 1 with the issue when it is invalid.                                                        |
 | `designit guide [topic]`                                          | Prints the bundled authoring guidance as Markdown: the topics without an argument, a topic's text with one (below).                  |
+| `designit agents install [--global \| --project <dir>] [--force]` | Installs the five design agents and the designit skill into a project or your global Pi configuration (below). Reads nothing from stdin. |
+| `designit agents list`                                            | Shows which of those six files are installed, modified or missing, globally and in the current directory.                            |
 | `designit install-browser`                                        | Downloads Chromium for the checks.                                                                                                                   |
 | `designit --help`, `designit --version`                           | Usage and version.                                                                                                                                   |
 
@@ -107,6 +109,47 @@ The authoring guidance ships inside the command, so an agent in any project can 
 | `rules`     | The adaptive guidance rules, principles and supported primitives (`src/core/adaptive-guidance.json`).                     |
 
 The text is not a copy: `npm run build:cli` embeds sections of `docs/agent-visual-walkthrough.md`, `docs/agent-visual-session.md`, `docs/adaptive-engine.md` and the guidance JSON into `dist-cli/designit.js`, so those files stay the single source. Links between documents become `designit guide <topic>`.
+
+### Install the agents in a project
+
+The package ships five Pi agents (`design-concepts`, `design-concepts-fallback`, `design-implementer`, `design-implementer-fallback`, `design-verifier`) and the `designit` skill that drives a round. `designit agents install` copies them to where Pi looks for them, so a conversation agent in any project can run the whole flow:
+
+| Choice  | Agents go to                        | Skill goes to                                  |
+| ------- | ----------------------------------- | ---------------------------------------------- |
+| project | `<dir>/.pi/agents/<file>`           | `<dir>/.agents/skills/designit/SKILL.md`       |
+| global  | `~/.pi/agent/agents/<file>`         | `~/.agents/skills/designit/SKILL.md`           |
+
+On a terminal, run it with no option and it asks (type `1` or `2` and press Enter; an invalid answer is asked once more, then the command stops with exit 2):
+
+```
+$ cd ~/work/my-app
+$ designit agents install
+Where should designit install its agents and skill?
+  1) project (current directory)
+       /Users/me/work/my-app/.pi/agents
+       /Users/me/work/my-app/.agents/skills/designit
+  2) global (your Pi configuration, for every project)
+       /Users/me/.pi/agent/agents
+       /Users/me/.agents/skills/designit
+Choose 1 or 2: 1
+wrote /Users/me/work/my-app/.pi/agents/design-concepts-fallback.md
+…
+{"scope":"project","written":["/Users/me/work/my-app/.pi/agents/design-concepts-fallback.md","…"],"unchanged":[],"overwritten":[]}
+```
+
+Without a terminal (a script, an agent) there is no prompt: pass `--project <dir>` (the directory must exist; relative paths resolve against the working directory) or `--global`, never both; without either the command exits 2 with a usage message.
+
+```sh
+designit agents install --project .      # this project
+designit agents install --global         # every project of this user
+designit agents list                     # installed / modified / missing, global and current project
+```
+
+- **Only those six files.** It creates the directories it needs and writes nothing else in them; your own agents and skills there are never touched. The source files come from the installed package (next to `dist-cli/`), never from the working directory.
+- **Overwrite rules.** A file that is missing is written. A file that already has the package's bytes is left alone and reported as `unchanged`. A file that differs (you edited it, or it is from another version) stops the whole run before anything is written: exit 1 and the files are listed. `--force` overwrites them (`overwritten` in the summary). A path that is not a regular file (a directory, a symlink) is never replaced, not even with `--force`.
+- **Output.** One JSON line on stdout, `{"scope", "written", "unchanged", "overwritten"}`, with absolute paths; a readable line per file goes to stderr. Writes are atomic (a temporary file, then a rename).
+- **`designit agents list`** prints one JSON line per file, global first and then the current directory as a project: `{"scope", "file", "path", "status"}` with `status` `installed` (same bytes as the package), `modified` (different, or not a regular file) or `missing`. It writes nothing.
+- **Update.** After upgrading designit, run `designit agents list`, then `designit agents install --force` where files show `modified` only if you have no local edits to keep.
 
 ### The session link and token
 

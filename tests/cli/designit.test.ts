@@ -165,6 +165,8 @@ describe("designit --help and --version", () => {
         "[--root <dir>] [--feature <path>] [--height <px>]",
         "designit validate",
         "designit guide [topic]",
+        "designit agents install [--global | --project <dir>] [--force]",
+        "designit agents list",
         "designit install-browser",
         "--version",
       ])
@@ -210,6 +212,21 @@ describe("designit usage errors", () => {
     ],
     ["guide with an unknown topic", ["guide", "colour"]],
     ["guide with two topics", ["guide", "rules", "session"]],
+    ["agents without a subcommand", ["agents"]],
+    ["an unknown agents subcommand", ["agents", "remove"]],
+    [
+      "agents install with no place chosen and no terminal",
+      ["agents", "install"],
+    ],
+    [
+      "agents install with --global and --project",
+      ["agents", "install", "--global", "--project", "x"],
+    ],
+    [
+      "agents install --project without a directory",
+      ["agents", "install", "--project"],
+    ],
+    ["agents list with a stray argument", ["agents", "list", "now"]],
     ["--out on request", ["request", "--out", "x"]],
     ["--out on validate", ["validate", "--out", "x"]],
     ["--version with an argument", ["--version", "--json"]],

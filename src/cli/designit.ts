@@ -33,6 +33,12 @@ import {
   renderGuideList,
 } from "./guide";
 import {
+  AGENTS_INSTALL_USAGE,
+  AGENTS_LIST_USAGE,
+  runAgents,
+  type AgentsOptions,
+} from "./agents";
+import {
   installChromium,
   launchChromium,
   type ChromiumLauncher,
@@ -53,6 +59,8 @@ const COMMANDS = {
   toDesign: TO_DESIGN_USAGE,
   validate: "designit validate",
   guide: GUIDE_USAGE,
+  agentsInstall: AGENTS_INSTALL_USAGE,
+  agentsList: AGENTS_LIST_USAGE,
   install: "designit install-browser",
 };
 
@@ -98,6 +106,25 @@ Usage:
       Prints the authoring guidance bundled in this package, as Markdown:
       without a topic, the topics (${GUIDE_TOPICS.map((topic) => topic.name).join(", ")}) with a line each;
       with one, its text. Needs no repository files, network or stdin.
+  ${COMMANDS.agentsInstall}
+      Installs the five design agents and the designit skill that ship in
+      this package, so Pi finds them in any project:
+        --project <dir>  <dir>/.pi/agents/ and <dir>/.agents/skills/designit/
+                         (the directory must exist)
+        --global         ~/.pi/agent/agents/ and ~/.agents/skills/designit/
+      With neither option on a terminal it asks which one; without a terminal
+      one of them is required. It writes only those six files, creating their
+      directories, and touches nothing else there. A file that already holds
+      the package's bytes is left alone (unchanged); a file that differs makes
+      the whole run stop before writing anything (exit 1, the files are
+      listed) unless --force overwrites it. Prints one JSON line
+      {scope, written, unchanged, overwritten} with absolute paths; reads
+      nothing from stdin.
+  ${COMMANDS.agentsList}
+      Shows, for the global place and for the current directory as a project,
+      each of the six files as installed (same as the package), modified
+      (different or not a regular file) or missing: one JSON line per file
+      {scope, file, path, status}. Writes nothing.
   ${COMMANDS.install}
       Downloads Chromium for the checks. It is the only command that uses
       the network for that, and nothing else installs it implicitly.
@@ -106,7 +133,8 @@ Options:
   -h, --help       Show this help.
   -v, --version    Show the version.
 
-Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding; to-design: an unusable round or an existing slug);
+Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding; to-design: an unusable round or an existing slug;
+agents install: a missing project directory or package files, or files that differ without --force);
 2 usage error or the command could not run (for example, Chromium is missing).
 Errors are printed to stderr as {"error": "..."}.
 `;
@@ -121,6 +149,8 @@ export interface CliOptions {
   install?: () => Promise<void>;
   /** Directory that a relative `to-design` --from and --root resolve against (default: the working directory). */
   cwd?: string;
+  /** Replaces what `agents install` and `agents list` find on their own (the package directory, the home directory, the terminal and its prompt). */
+  agents?: AgentsOptions;
   /** Called when `serve` is up, before its links are printed (the process entry arms its signal handlers here). */
   onServing?: (session: RunningSession) => void;
 }
@@ -252,6 +282,15 @@ export async function runCli(
       io.stdout.write(text);
       return { code: 0 };
     }
+    case "agents":
+      return {
+        code: await runAgents(
+          rest,
+          io,
+          options.cwd ?? process.cwd(),
+          options.agents,
+        ),
+      };
     case "install-browser": {
       if (rest.length) return usage(`Usage: ${COMMANDS.install}`);
       try {
