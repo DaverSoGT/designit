@@ -65,7 +65,8 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => {
   process.chdir(projectRoot);
-  await rm(scratch, { recursive: true, force: true });
+  // Setup may have failed before the scratch directory existed.
+  if (scratch) await rm(scratch, { recursive: true, force: true });
 });
 
 /** Entries of the temp directory made by the session (tsx keeps its own `tsx-<uid>` there). */
@@ -188,6 +189,53 @@ describe("agent visual session public protocol", () => {
     await expect(
       startVisualSession(bundleText, { studioDir: file }),
     ).rejects.toThrow(/npm run build/);
+  });
+  it("refuses to start when the build is incomplete, naming the missing file", async () => {
+    const page = (head: string) =>
+      `<!doctype html><html><head>${head}</head><body></body></html>`;
+    const cases: Array<[string, string, string]> = [
+      [
+        "script",
+        '<script type="module" src="/assets/gone-1.js"></script>',
+        "/assets/gone-1.js",
+      ],
+      [
+        "style",
+        '<link rel="stylesheet" href="/assets/gone-1.css">',
+        "/assets/gone-1.css",
+      ],
+      [
+        "preload",
+        '<link rel="modulepreload" href="/assets/gone-2.js?x=1">',
+        "/assets/gone-2.js",
+      ],
+    ];
+    for (const [name, head, missing] of cases)
+      for (const withAssets of [false, true]) {
+        const dir = join(scratch, `incomplete-${name}-${withAssets}`);
+        await mkdir(dir);
+        if (withAssets) await mkdir(join(dir, "assets"));
+        await writeFile(join(dir, "index.html"), page(head));
+        await expect(
+          startVisualSession(bundleText, { studioDir: dir }),
+          `${name} ${withAssets}`,
+        ).rejects.toThrow(
+          new RegExp(`incomplete: ${missing} is missing.*npm run build`),
+        );
+      }
+    // Without an assets/ directory the build is fine when index.html needs none;
+    // external references are not the build's business.
+    const bare = join(scratch, "bare-build");
+    await mkdir(bare);
+    await writeFile(
+      join(bare, "index.html"),
+      page('<script src="https://cdn.example/x.js"></script>'),
+    );
+    await (await startVisualSession(bundleText, { studioDir: bare })).close();
+    // A complete build still starts.
+    const full = join(scratch, "complete-build");
+    await fakeBuild(full);
+    await (await startVisualSession(bundleText, { studioDir: full })).close();
   });
   it("prepares questions and a request through the CLI and rejects invalid startup", async () => {
     const context = JSON.parse(bundleText).brief.context;
@@ -1699,6 +1747,12 @@ describe("agent visual session serves only the prebuilt studio, whatever the lau
       await fakeBuild(assetsLinked);
       await rm(join(assetsLinked, "assets"), { recursive: true });
       await symlink(join(outside, "assets"), join(assetsLinked, "assets"));
+      // The page needs its assets, so a linked (hence unread) directory is an incomplete build...
+      await expect(
+        startVisualSession(bundleText, { studioDir: assetsLinked }),
+      ).rejects.toThrow(/incomplete/);
+      // ...and with a page that needs none, the linked directory is still not served.
+      await writeFile(join(assetsLinked, "index.html"), "<!doctype html><p>x");
       const linked = await startVisualSession(bundleText, {
         studioDir: assetsLinked,
       });

@@ -228,6 +228,30 @@ async function loadStudioBuild(dir: string) {
   const assets = join(root, "assets");
   if ((await lstat(assets).catch(() => null))?.isDirectory())
     await walk(assets, "/assets");
+  // The snapshot is immutable, so a build caught mid-rebuild would never heal:
+  // every local script, stylesheet and modulepreload the page needs must be in it.
+  for (const tag of index
+    .toString("utf8")
+    .match(/<(?:script|link)\b[^>]*>/gi) ?? []) {
+    const rel = /\brel\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase();
+    const attr = /^<script/i.test(tag) ? "src" : "href";
+    if (attr === "href" && rel !== "stylesheet" && rel !== "modulepreload")
+      continue;
+    const ref = new RegExp(`\\b${attr}\\s*=\\s*["']([^"']+)["']`, "i").exec(
+      tag,
+    )?.[1];
+    if (!ref) continue;
+    let local: URL;
+    try {
+      local = new URL(ref, "http://studio.invalid/");
+    } catch {
+      continue;
+    }
+    if (local.host === "studio.invalid" && !files.has(local.pathname))
+      throw new Error(
+        `Studio build is incomplete: ${local.pathname} is missing. Run \`npm run build\` again.`,
+      );
+  }
   return { root, files };
 }
 

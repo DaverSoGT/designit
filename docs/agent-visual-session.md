@@ -1,6 +1,6 @@
 # Local agent visual session (T1)
 
-This is an opt-in, ephemeral local tool for the conversation agent, not a provider or part of the normal dev server. It does not call a model. It serves the prebuilt studio, so build it first (`npm run build`; the session refuses to start with «Run `npm run build` first» when `dist/` has no `index.html`). From the project root the agent can run:
+This is an opt-in, ephemeral local tool for the conversation agent, not a provider or part of the normal dev server. It does not call a model. It serves the prebuilt studio, so build it first (`npm run build`; the session refuses to start with «Run `npm run build` first» when `dist/` has no `index.html`, or when `index.html` references a local script, stylesheet or modulepreload that is not in the build, as after an interrupted rebuild: «Studio build is incomplete: /assets/x.js is missing. Run `npm run build` again.»). From the project root the agent can run:
 
 ```sh
 ./node_modules/.bin/tsx scripts/agent-visual-session.ts request < context.json
