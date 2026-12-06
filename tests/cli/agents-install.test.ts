@@ -51,6 +51,15 @@ interface Setup {
   home: string;
   project: string;
 }
+/** The environment of a spawned CLI: no variable can lead `os.homedir()` to the real profile, on Windows either. */
+const homeEnv = (home: string): NodeJS.ProcessEnv => ({
+  ...process.env,
+  HOME: home,
+  USERPROFILE: home,
+  HOMEDRIVE: undefined,
+  HOMEPATH: undefined,
+});
+
 /** A temp HOME and a temp project directory. */
 const setup = async (): Promise<Setup> => ({
   home: await fresh("home"),
@@ -74,6 +83,7 @@ async function cli(
     interactive?: boolean;
     answers?: (string | undefined)[];
     packageRoot?: string;
+    beforePublish?: (path: string) => Promise<void>;
   } = {},
 ): Promise<Ran> {
   let stdout = "";
@@ -93,6 +103,7 @@ async function cli(
         home: where.home,
         interactive: agents.interactive ?? false,
         packageRoot: agents.packageRoot,
+        beforePublish: agents.beforePublish,
         ask: async (question: string) => {
           questions.push(question);
           return answers.shift();
@@ -415,6 +426,48 @@ describe("overwrite rules", () => {
   });
 });
 
+describe("containment and races", () => {
+  it.each([
+    [".pi", "agents"],
+    [".agents", "skills"],
+  ])(
+    "refuses a project whose %s/%s is a symlink out of it, touching nothing",
+    async (parent, leaf) => {
+      const where = await setup();
+      const elsewhere = await fresh("global-config");
+      await mkdir(join(where.project, parent));
+      const link = join(where.project, parent, leaf);
+      await symlink(elsewhere, link);
+      const result = await cli(
+        ["agents", "install", "--project", where.project, "--force"],
+        where,
+      );
+      expect(result.code).toBe(1);
+      expect(errorOf(result)).toContain(link);
+      expect(await tree(elsewhere)).toEqual([]);
+    },
+  );
+
+  it("does not replace a file that appears after the check, and reports it", async () => {
+    const where = await setup();
+    const targets = projectTargets(where.project);
+    const result = await cli(
+      ["agents", "install", "--project", where.project],
+      where,
+      {
+        beforePublish: async (path) => {
+          if (path === targets[2]) await writeFile(path, "late\n");
+        },
+      },
+    );
+    expect(result.code).toBe(1);
+    expect(await readFile(targets[2]!, "utf8")).toBe("late\n");
+    expect(errorOf(result)).toContain(targets[2]!);
+    expect(errorOf(result)).toContain(`Already written: ${targets[0]}`);
+    expect(await tree(where.project)).toHaveLength(3);
+  });
+});
+
 describe("choosing where to install", () => {
   it("exits 2 with a usage message naming --project and --global without a terminal", async () => {
     const where = await setup();
@@ -593,6 +646,25 @@ describe("package sources", () => {
     expect(await tree(where.home)).toEqual([]);
   });
 
+  it("refuses a package with fewer than the five agents, without writing", async () => {
+    const where = await setup();
+    const partial = await fresh("package");
+    await mkdir(join(partial, "agents"));
+    await mkdir(join(partial, "skills", "designit"), { recursive: true });
+    for (const file of AGENTS.slice(1))
+      await copyFile(join(root, "agents", file), join(partial, "agents", file));
+    await copyFile(
+      join(root, "skills", "designit", SKILL),
+      join(partial, "skills", "designit", SKILL),
+    );
+    const result = await cli(["agents", "install", "--global"], where, {
+      packageRoot: partial,
+    });
+    expect(result.code).toBe(1);
+    expect(errorOf(result)).toContain(AGENTS[0]!);
+    expect(await tree(where.home)).toEqual([]);
+  });
+
   it("fails clearly when only the skill is missing", async () => {
     const where = await setup();
     const broken = await fresh("package");
@@ -753,7 +825,7 @@ describe("the built bundle", () => {
   function run(args: string[], options: { cwd: string; home: string }) {
     const child = spawn(process.execPath, [bundle, ...args], {
       cwd: options.cwd,
-      env: { ...process.env, HOME: options.home },
+      env: homeEnv(options.home),
       stdio: "pipe",
     });
     child.stdin.end();
@@ -851,7 +923,7 @@ describe("the built bundle", () => {
     const child = spawn(
       process.execPath,
       [join(bare, "dist-cli", "designit.js"), "agents", "install", "--global"],
-      { cwd: root, env: { ...process.env, HOME: where.home }, stdio: "pipe" },
+      { cwd: root, env: homeEnv(where.home), stdio: "pipe" },
     );
     child.stdin.end();
     let stderr = "";

@@ -1,16 +1,18 @@
 import { randomBytes } from "node:crypto";
 import {
+  link,
   lstat,
   mkdir,
   readdir,
   readFile,
+  realpath,
   rename,
   stat,
   unlink,
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -47,6 +49,8 @@ export interface AgentsOptions {
   interactive?: boolean;
   /** Asks one question and resolves to the line typed, or `undefined` when the input ended (default: reads stdin on a terminal). */
   ask?: (question: string) => Promise<string | undefined>;
+  /** Test hook: runs after a file was checked and before it is published. */
+  beforePublish?: (path: string) => Promise<void>;
 }
 
 export interface AgentsIo {
@@ -90,6 +94,16 @@ interface Target extends Source {
 const notFound = (error: unknown) =>
   (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 
+/** The agents a complete package carries. */
+const AGENT_FILES = ["design-verifier"]
+  .concat(
+    ["design-concepts", "design-implementer"].flatMap((n) => [
+      n,
+      `${n}-fallback`,
+    ]),
+  )
+  .map((name) => `${name}.md`);
+
 /** The package's `agents/*.md` (sorted) and `skills/designit/SKILL.md`, in that order. */
 async function loadSources(root: string): Promise<Source[]> {
   const agentsDir = join(root, "agents");
@@ -122,6 +136,11 @@ async function loadSources(root: string): Promise<Source[]> {
   } catch {
     throw new AgentsError(`The skill was not found at ${skillPath}. ${hint}`);
   }
+  const missing = AGENT_FILES.filter((file) => !names.includes(file));
+  if (missing.length)
+    throw new AgentsError(
+      `The package lacks ${missing.join(", ")} in ${agentsDir}. ${hint}`,
+    );
   return sources;
 }
 
@@ -162,8 +181,31 @@ async function inspect(target: Target): Promise<State> {
   }
 }
 
-/** Writes through a temporary file in the same directory and renames it into place. */
-async function writeAtomic(path: string, bytes: Buffer): Promise<void> {
+/** The first directory under `base` on the way to `path` that is not a real directory inside `base` (a symlink, a file). */
+async function escapes(
+  base: string,
+  path: string,
+): Promise<string | undefined> {
+  const root = await realpath(base);
+  let dir = base;
+  for (const part of relative(base, dirname(path)).split(sep)) {
+    dir = join(dir, part);
+    try {
+      if (!(await lstat(dir)).isDirectory()) return dir;
+      if (relative(root, await realpath(dir)).startsWith("..")) return dir;
+    } catch (error) {
+      return notFound(error) ? undefined : dir;
+    }
+  }
+}
+
+/** Writes a temp file, then publishes it: `link` fails with EEXIST instead of replacing a file that appeared since the check; only `replace` renames over. */
+async function writeAtomic(
+  path: string,
+  bytes: Buffer,
+  replace: boolean,
+  beforePublish?: (path: string) => Promise<void>,
+): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const temp = join(
     dirname(path),
@@ -171,10 +213,10 @@ async function writeAtomic(path: string, bytes: Buffer): Promise<void> {
   );
   try {
     await writeFile(temp, bytes, { flag: "wx", mode: 0o644 });
-    await rename(temp, path);
-  } catch (error) {
+    await beforePublish?.(path);
+    await (replace ? rename(temp, path) : link(temp, path));
+  } finally {
     await unlink(temp).catch(() => undefined);
-    throw error;
   }
 }
 
@@ -312,6 +354,13 @@ async function install(
   const targets = targetsFor(scope, base, sources);
 
   // Decide everything before the first write.
+  for (const target of targets) {
+    const outside = await escapes(base, target.path);
+    if (outside)
+      throw new AgentsError(
+        `Refusing to write through ${outside}: every directory under ${base} must be a real directory inside it, not a symlink or a file. Nothing was written.`,
+      );
+  }
   const states = await Promise.all(targets.map(inspect));
   const listed = (state: State) =>
     targets
@@ -341,11 +390,17 @@ async function install(
       continue;
     }
     try {
-      await writeAtomic(target.path, target.bytes);
+      await writeAtomic(
+        target.path,
+        target.bytes,
+        state === "different",
+        options.beforePublish,
+      );
     } catch (error) {
       const done = [...summary.written, ...summary.overwritten];
+      const raced = (error as NodeJS.ErrnoException).code === "EEXIST";
       throw new AgentsError(
-        `Could not write ${target.path}: ${(error as Error).message}.${done.length ? ` Already written: ${done.join(", ")}.` : ""}`,
+        `${raced ? `Refusing to replace ${target.path}: it appeared after the check` : `Could not write ${target.path}: ${(error as Error).message}`}.${done.length ? ` Already written: ${done.join(", ")}.` : ""}`,
       );
     }
     if (state === "different") {
