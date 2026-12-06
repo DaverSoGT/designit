@@ -161,6 +161,8 @@ describe("designit --help and --version", () => {
         "designit serve [--assets <dir>] [--out <dir>]",
         "designit check distinct [--assets <dir>] [--json]",
         "designit check layout [--assets <dir>] [--json]",
+        "designit to-design --from <round dir> --slug <slug>",
+        "[--root <dir>] [--feature <path>] [--height <px>]",
         "designit validate",
         "designit install-browser",
         "--version",
@@ -198,6 +200,13 @@ describe("designit usage errors", () => {
       "serve --out taking an option as its value",
       ["serve", "--out", "--assets"],
     ],
+    ["to-design without options", ["to-design"]],
+    ["to-design without --slug", ["to-design", "--from", "r"]],
+    ["to-design with an unknown option", ["to-design", "--bogus", "x"]],
+    [
+      "to-design with a bad --height",
+      ["to-design", "--from", "r", "--slug", "x", "--height", "tall"],
+    ],
     ["--out on request", ["request", "--out", "x"]],
     ["--out on validate", ["validate", "--out", "x"]],
     ["--version with an argument", ["--version", "--json"]],
@@ -215,6 +224,56 @@ describe("designit usage errors", () => {
       expect(errorOf(result)).not.toContain("tsx");
     },
   );
+});
+
+describe("designit to-design (the built command)", () => {
+  it("writes the design under the working directory from a saved round and exits 0", async () => {
+    const cwd = await mkdtemp(join(scratch, "to-design-"));
+    const id = (JSON.parse(sample) as { proposals: { id: string }[] })
+      .proposals[0]!.id;
+    const chosen = join(cwd, "round", "chosen", id);
+    await mkdir(chosen, { recursive: true });
+    await writeFile(join(cwd, "round", "bundle.json"), sample);
+    await writeFile(
+      join(cwd, "round", "session.json"),
+      JSON.stringify({ startedAt: "x", version: 1, selectedId: id }),
+    );
+    const proposal = (
+      JSON.parse(sample) as { proposals: { id: string }[] }
+    ).proposals.find((p) => p.id === id);
+    await writeFile(join(chosen, "proposal.json"), JSON.stringify(proposal));
+    const html = "<!doctype html><title>x</title>\r\n";
+    await writeFile(join(chosen, "document.html"), html);
+    await writeFile(join(chosen, "tokens.json"), "{}\n");
+    await writeFile(join(chosen, "tokens.css"), ":root {}\n");
+
+    const result = await designit(
+      ["to-design", "--from", "round", "--slug", "picked", "--height", "1000"],
+      "",
+      { cwd },
+    ).exit;
+    expect(result.stderr).toBe("");
+    expect(result.code).toBe(0);
+    const out = JSON.parse(result.stdout) as { dir: string; artboard: string };
+    const dir = await realpath(join(cwd, "design", "picked"));
+    expect(await realpath(out.dir)).toBe(dir);
+    expect(await readFile(join(dir, `01-${id}.html`), "utf8")).toBe(html);
+    const design = JSON.parse(await readFile(join(dir, "design.json"), "utf8"));
+    expect(design.artboards[0]).toMatchObject({
+      file: `01-${id}.html`,
+      width: 1440,
+      height: 1000,
+    });
+
+    const again = await designit(
+      ["to-design", "--from", "round", "--slug", "picked"],
+      "",
+      { cwd },
+    ).exit;
+    expect(again.code).toBe(1);
+    expect(again.stdout).toBe("");
+    expect(errorOf(again)).toMatch(/already exists/);
+  });
 });
 
 describe("the session script run through a symlink", () => {

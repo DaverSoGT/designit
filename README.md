@@ -35,6 +35,7 @@ Every command except `install-browser` reads its input from stdin and writes one
 | `designit serve [--assets <dir>] [--out <dir>] < bundle.json`     | Serves the preview on loopback and prints `{previewUrl, agentEndpoint, agentToken}`. Keep it running; stop it with Ctrl-C or SIGTERM. `--out` saves the round (below). |
 | `designit check distinct [--assets <dir>] [--json] < bundle.json` | Renders the free documents and fails (exit 1) when two proposals look too alike or one is generic.                                                   |
 | `designit check layout [--assets <dir>] [--json] < bundle.json`   | Renders the free documents at the two Use-view widths and fails (exit 1) on hard findings: tiny text, text crossing its container, overlapping text. |
+| `designit to-design --from <round> --slug <slug> [--root <dir>] [--feature <path>] [--height <px>]` | Hands the chosen proposal of a saved round to gentle-design as `design/<slug>/` (below). Reads nothing from stdin. |
 | `designit validate < bundle.json`                                 | Validates the bundle and prints a one-line summary; exit 1 with the issue when it is invalid.                                                        |
 | `designit install-browser`                                        | Downloads Chromium for the checks.                                                                                                                   |
 | `designit --help`, `designit --version`                           | Usage and version.                                                                                                                                   |
@@ -65,6 +66,32 @@ By default `serve` writes nothing to disk. With `--out <dir>` (resolved against 
 ```
 
 `bundle.json` is rewritten after every replacement, and `chosen/<proposal-id>/` after every choice. Files are written atomically (a temporary file in the same directory, then a rename) and never contain the preview token or the agent token. A directory that is a file, or that lies inside or around the studio install, is refused before anything is served. If a later write fails (disk full, permissions) the session keeps running, answers exactly as before and prints one `{"warning": "..."}` line on stderr per failure. The structured proposal is saved as the validated adaptive spec (`proposal.json`). Its tokens are the three colours (`--color-background`, `--color-text`, `--color-accent`), the font family (`--font-family`: `system-ui, sans-serif`, `Georgia, serif` or `ui-monospace, monospace`) and the spacing of its density (`--spacing-gap`: 12, 24 or 40 px), with the values the preview renders; `tokens.json` and `tokens.css` always carry the same values. The legacy six-direction exports (`design-spec.json`, `manifest.json`) are not produced.
+
+### Hand off to gentle-design
+
+After the person chooses a proposal in a session started with `--out`, `to-design` turns that choice into a [gentle-design](docs/agent-visual-session.md#handing-the-chosen-proposal-to-gentle-design) design, so the canvas, comments, design system and implementation continue from the chosen direction:
+
+```sh
+designit to-design --from ./rounds/first --slug shared-workshop \
+  --feature odd/tasks/my-feature.md
+# {"slug":"shared-workshop","dir":"/…/design/shared-workshop","artboard":"/…/design/shared-workshop/01-availability-first.html","designJson":"/…/design.json","tokens":{"json":"/…/designit-tokens.json","css":"/…/designit-tokens.css"}}
+```
+
+It reads `<round>/session.json` (`selectedId`) and `<round>/chosen/<id>/` and writes, under `<root>/design/<slug>/` (`--root` defaults to the current directory):
+
+```
+01-<id>.html            the chosen document.html, a byte-for-byte copy: the one artboard
+design.json             {title, brief, feature?, artboards: [{file, title, tradeoff, width: 1440, height}]}
+designit-tokens.json    the proposal's tokens, copied unchanged
+designit-tokens.css     the same tokens as CSS custom properties
+```
+
+`title` is the bundle's project name (the proposal's name when it has none), `brief` its description (its success goals, then the proposal's rationale, when it has none), and the artboard's `title` and `tradeoff` are the proposal's (its rationale stands in for a focused proposal without a tradeoff). `--feature` adds the `feature` key, the link to an ODD feature document; `--height` sets the artboard height (default 900, whole pixels up to 10000).
+
+- **Only the chosen proposal.** One design, one artboard, so the canvas stays on iterating that direction. The `designit-tokens.*` files are inputs for a *proposed* starter design system that the person has to accept; they are not the project's tokens.
+- **Never overwrites.** It refuses (exit 1, nothing written) a slug that is not kebab-case (`my-design`: lowercase letters and digits, single hyphens, at most 64 characters), a slug whose `design/<slug>/` already exists, a round where no proposal was chosen, and a round that lacks `session.json`, `bundle.json` or the chosen `proposal.json`, `document.html`, `tokens.json` or `tokens.css` (a structured-only proposal has no `document.html`). The round is checked completely before anything is created.
+- **Atomic.** `design/<slug>/` is created exclusively, so of two concurrent runs only one succeeds; each file is written to a temporary file and renamed into place, `design.json` last. A failed write removes what that run created.
+- **Output and exit codes.** One JSON line on stdout with absolute paths: `{slug, dir, artboard, designJson, tokens: {json, css}}`. Exit 0 success; 1 an unusable round, slug or destination (including an existing slug); 2 a usage error (a missing, repeated or unknown option, a `--height` that is not a whole number of pixels).
 
 ### The session link and token
 

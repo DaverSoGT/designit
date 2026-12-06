@@ -10,6 +10,10 @@ This local workflow lets a person describe a need in conversation and review pro
 
 The link fragment is a browser capability. Once the page loads it moves the token into that tab's session storage and removes it from the address bar, so a reload keeps working, but copying the address bar no longer shares the session: share the original link. Treat the link as private; do not place either token in logs, screenshots, or shared transcripts.
 
+## From the chosen proposal to gentle-design
+
+Once the person has chosen a proposal, the project skill [`.agents/skills/designit/SKILL.md`](../.agents/skills/designit/SKILL.md) takes the round from there: `designit to-design` turns the chosen proposal into a design under `design/<slug>/`, and the agent continues with gentle-design (canvas, comments, an optional starter design system the person must accept, implementation). The skill also says when to use designit (new directions) and when gentle-design (iterating on a chosen one).
+
 ## Authoring free-mode proposals
 
 Free proposals are optional. When the person wants more original, mutually distinct designs than the structured nine, the agent follows these steps before step 2 above. Step 3 of this list is the checkable one: the bundle fails validation if the concepts repeat.

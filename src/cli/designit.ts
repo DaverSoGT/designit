@@ -20,6 +20,13 @@ import {
   MAX_BUNDLE_BYTES,
 } from "../studio/adaptive-import";
 import {
+  parseToDesignArguments,
+  ToDesignError,
+  ToDesignUsageError,
+  toDesign,
+  TO_DESIGN_USAGE,
+} from "./to-design";
+import {
   installChromium,
   launchChromium,
   type ChromiumLauncher,
@@ -37,6 +44,7 @@ const COMMANDS = {
   serve: "designit serve [--assets <dir>] [--out <dir>]",
   distinct: "designit check distinct [--assets <dir>] [--json]",
   layout: "designit check layout [--assets <dir>] [--json]",
+  toDesign: TO_DESIGN_USAGE,
   validate: "designit validate",
   install: "designit install-browser",
 };
@@ -58,14 +66,25 @@ Usage:
       or SIGTERM. Share only the preview link; never the token.
       --out <dir> saves the round there (created if missing, outside the
       studio install): bundle.json, history/ for each replacement and, per
-      chosen proposal, chosen/<id>/ with proposal.json and document.html.
-      The tokens are never written. Without --out nothing is written.
+      chosen proposal, chosen/<id>/ with proposal.json, tokens.json,
+      tokens.css and document.html. No token of the session is ever
+      written. Without --out nothing is written.
   ${COMMANDS.distinct}
       Bundle on stdin. Renders the free documents and checks that the
       proposals look different from each other.
   ${COMMANDS.layout}
       Bundle on stdin. Renders the free documents and checks text size,
       overlap and empty areas.
+  ${COMMANDS.toDesign}
+      Hands the proposal chosen in a round saved by serve --out to
+      gentle-design. Writes <root>/design/<slug>/ (root defaults to the
+      current directory) with 01-<id>.html (the chosen document, unchanged),
+      design.json (title and brief from the bundle, the proposal's title and
+      tradeoff, a 1440 x <height> artboard; height defaults to 900; --feature
+      records the ODD feature document) and designit-tokens.json/.css (the
+      proposal's tokens). Refuses a round without a choice, a slug that is not
+      kebab-case and a slug that already exists. Prints one JSON line
+      {slug, dir, artboard, designJson, tokens}. Reads nothing from stdin.
   ${COMMANDS.validate}
       Bundle on stdin. Validates it and prints a one-line summary.
   ${COMMANDS.install}
@@ -76,7 +95,7 @@ Options:
   -h, --help       Show this help.
   -v, --version    Show the version.
 
-Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding);
+Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding; to-design: an unusable round or an existing slug);
 2 usage error or the command could not run (for example, Chromium is missing).
 Errors are printed to stderr as {"error": "..."}.
 `;
@@ -89,6 +108,8 @@ export interface CliOptions {
   launcher?: ChromiumLauncher;
   /** Replaces the Chromium download of `install-browser`. */
   install?: () => Promise<void>;
+  /** Directory that a relative `to-design` --from and --root resolve against (default: the working directory). */
+  cwd?: string;
   /** Called when `serve` is up, before its links are printed (the process entry arms its signal handlers here). */
   onServing?: (session: RunningSession) => void;
 }
@@ -167,6 +188,24 @@ export async function runCli(
         { launch },
       );
       return which === "layout" ? { code, forceExit: true } : { code };
+    }
+    case "to-design": {
+      let parsed;
+      try {
+        parsed = parseToDesignArguments(rest);
+      } catch (error) {
+        if (error instanceof ToDesignUsageError)
+          return usage(`Usage: ${TO_DESIGN_USAGE}`);
+        throw error;
+      }
+      try {
+        const created = await toDesign(parsed, options.cwd ?? process.cwd());
+        io.stdout.write(`${JSON.stringify(created)}\n`);
+        return { code: 0 };
+      } catch (error) {
+        if (error instanceof ToDesignError) return fail(io, error.message, 1);
+        throw error;
+      }
     }
     case "validate": {
       if (rest.length)
