@@ -8,7 +8,7 @@ import {
 
 /**
  * Composes the document of a free-mode proposal for the agent visual session:
- * asset bytes are read from a side directory outside anything Vite serves,
+ * asset bytes are read from a side directory outside anything the session serves,
  * verified against the manifest and inlined as data: URIs, and a strict CSP is
  * injected as the first element of <head>. The sandbox and this CSP, not the
  * validator, are the security boundary of a free document.
@@ -291,8 +291,10 @@ const within = (parent: string, child: string) => {
 
 /**
  * Resolves the assets directory (following a symlink given by the operator) and
- * refuses it when it overlaps a root that Vite serves: files there would be
- * reachable without the browser token.
+ * refuses it when it overlaps a protected root (the studio build the session
+ * serves, and the package that holds it): the directory may not lie inside one
+ * nor contain one, as defense in depth for bytes served only through the
+ * token-guarded document. The caller decides the roots; check scripts pass none.
  */
 export async function resolveAssetsDir(
   dir: string,
@@ -310,7 +312,7 @@ export async function resolveAssetsDir(
     const real = await realpath(root).catch(() => root);
     if (within(real, resolved) || within(resolved, real))
       throw new Error(
-        "Assets directory must be outside the Vite project root so that the dev server cannot serve it.",
+        "Assets directory must be outside the studio package and its build output.",
       );
   }
   return resolved;

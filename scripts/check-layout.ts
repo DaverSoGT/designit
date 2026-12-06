@@ -12,7 +12,7 @@ import {
   type ViewName,
 } from "../src/core/layout-quality";
 import { composeFreeDocument, resolveAssetsDir } from "../server/free-document";
-import { readBounded } from "../server/agent-visual-session";
+import { readBounded } from "../server/input";
 import {
   importAdaptiveBundle,
   MAX_BUNDLE_BYTES,

@@ -1,9 +1,7 @@
 import { resolve } from "node:path";
 import { createConversationRequest } from "../src/core/adaptive-workflow";
-import {
-  readBounded,
-  startVisualSession,
-} from "../server/agent-visual-session";
+import { readBounded } from "../server/input";
+import { startVisualSession } from "../server/agent-visual-session";
 import { MAX_BUNDLE_BYTES } from "../src/studio/adaptive-import";
 
 const usage =

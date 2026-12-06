@@ -10,7 +10,7 @@ import {
   type TextSample,
 } from "../src/core/distinctiveness";
 import { composeFreeDocument, resolveAssetsDir } from "../server/free-document";
-import { readBounded } from "../server/agent-visual-session";
+import { readBounded } from "../server/input";
 import {
   importAdaptiveBundle,
   MAX_BUNDLE_BYTES,
