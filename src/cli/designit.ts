@@ -1,0 +1,231 @@
+import type { Browser } from "playwright-core";
+import { readBounded } from "../../server/input";
+import {
+  parseArguments as parseSession,
+  run as runSession,
+  stopOnSignals,
+  type RunningSession,
+  type SessionIo,
+} from "../../scripts/agent-visual-session";
+import {
+  parseArguments as parseDistinct,
+  run as runDistinct,
+} from "../../scripts/check-distinct";
+import {
+  parseArguments as parseLayout,
+  run as runLayout,
+} from "../../scripts/check-layout";
+import {
+  importAdaptiveBundle,
+  MAX_BUNDLE_BYTES,
+} from "../studio/adaptive-import";
+import {
+  installChromium,
+  launchChromium,
+  type ChromiumLauncher,
+} from "./chromium";
+// Inlined by the bundler, so the installed command needs no file read for it.
+import manifest from "../../package.json" with { type: "json" };
+
+const { version } = manifest;
+
+/** The command that installs the browser the checks need; named in the missing-browser error. */
+export const INSTALL_COMMAND = "designit install-browser";
+
+const COMMANDS = {
+  request: "designit request",
+  serve: "designit serve [--assets <dir>] [--out <dir>]",
+  distinct: "designit check distinct [--assets <dir>] [--json]",
+  layout: "designit check layout [--assets <dir>] [--json]",
+  validate: "designit validate",
+  install: "designit install-browser",
+};
+
+const SHORT_USAGE = `Usage: ${Object.values(COMMANDS).join(" | ")} | --help | --version`;
+
+export const HELP = `designit ${version}
+
+Local design tool for a conversation agent: prepare a request, preview a
+bundle of proposals, validate it and check its rendered quality.
+
+Usage:
+  ${COMMANDS.request}
+      Project context (JSON) on stdin. Prints the questions to ask, or the
+      request for the agent once the context is complete.
+  ${COMMANDS.serve}
+      Bundle on stdin. Serves the preview on loopback and prints
+      {previewUrl, agentEndpoint, agentToken}. Keeps running until Ctrl-C
+      or SIGTERM. Share only the preview link; never the token.
+      --out <dir> saves the round there (created if missing, outside the
+      studio install): bundle.json, history/ for each replacement and, per
+      chosen proposal, chosen/<id>/ with proposal.json and document.html.
+      The tokens are never written. Without --out nothing is written.
+  ${COMMANDS.distinct}
+      Bundle on stdin. Renders the free documents and checks that the
+      proposals look different from each other.
+  ${COMMANDS.layout}
+      Bundle on stdin. Renders the free documents and checks text size,
+      overlap and empty areas.
+  ${COMMANDS.validate}
+      Bundle on stdin. Validates it and prints a one-line summary.
+  ${COMMANDS.install}
+      Downloads Chromium for the checks. It is the only command that uses
+      the network for that, and nothing else installs it implicitly.
+
+Options:
+  -h, --help       Show this help.
+  -v, --version    Show the version.
+
+Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding);
+2 usage error or the command could not run (for example, Chromium is missing).
+Errors are printed to stderr as {"error": "..."}.
+`;
+
+/** Streams a command reads and writes; `process` supplies them for the real command, tests inject their own. */
+export type CliIo = SessionIo;
+
+export interface CliOptions {
+  /** Replaces Playwright's `chromium` for the checks. */
+  launcher?: ChromiumLauncher;
+  /** Replaces the Chromium download of `install-browser`. */
+  install?: () => Promise<void>;
+  /** Called when `serve` is up, before its links are printed (the process entry arms its signal handlers here). */
+  onServing?: (session: RunningSession) => void;
+}
+
+export interface CliResult {
+  /** Exit code. For a successful `serve`, 0 once the session is up. */
+  code: number;
+  /** Present for a successful `serve`: still running; the process stays alive until it is closed. */
+  session?: RunningSession;
+  /** The check can leave a stuck page behind; the caller exits shortly after the result instead of waiting for the event loop. */
+  forceExit?: boolean;
+}
+
+const fail = (io: CliIo, message: string, code: number): CliResult => {
+  io.stderr.write(`${JSON.stringify({ error: message })}\n`);
+  return { code };
+};
+
+/**
+ * The whole command line: arguments (without node and the script), input on
+ * `io.stdin`, output on `io.stdout`, errors as `{"error"}` JSON on `io.stderr`.
+ * Exit codes follow the scripts: 0 ok; 1 invalid input or a failed serve/install
+ * (checks: a finding); 2 usage or "could not run". Nothing is installed unless
+ * the command is `install-browser`.
+ */
+export async function runCli(
+  argv: string[],
+  io: CliIo,
+  options: CliOptions = {},
+): Promise<CliResult> {
+  const [command, ...rest] = argv;
+  const usage = (text = SHORT_USAGE) => fail(io, text, 2);
+  switch (command) {
+    case "--help":
+    case "-h":
+      if (rest.length) return usage(`Usage: designit ${command}`);
+      io.stdout.write(HELP);
+      return { code: 0 };
+    case "--version":
+    case "-v":
+      if (rest.length) return usage(`Usage: designit ${command}`);
+      io.stdout.write(`${version}\n`);
+      return { code: 0 };
+    case "request":
+    case "serve": {
+      const text = `Usage: ${COMMANDS[command]} < input.json`;
+      try {
+        parseSession(argv, text);
+      } catch {
+        return usage(text);
+      }
+      return runSession(argv, io, {
+        usage: text,
+        onServing: options.onServing,
+      });
+    }
+    case "check": {
+      const [which, ...flags] = rest;
+      if (which !== "distinct" && which !== "layout")
+        return usage(
+          `Usage: ${COMMANDS.distinct} < bundle.json | ${COMMANDS.layout} < bundle.json`,
+        );
+      try {
+        (which === "distinct" ? parseDistinct : parseLayout)(flags);
+      } catch {
+        return usage(`Usage: ${COMMANDS[which]} < bundle.json`);
+      }
+      const launch = (): Promise<Browser> =>
+        launchChromium({
+          launcher: options.launcher,
+          installCommand: INSTALL_COMMAND,
+        });
+      const code = await (which === "distinct" ? runDistinct : runLayout)(
+        flags,
+        io,
+        { launch },
+      );
+      return which === "layout" ? { code, forceExit: true } : { code };
+    }
+    case "validate": {
+      if (rest.length)
+        return usage(`Usage: ${COMMANDS.validate} < bundle.json`);
+      try {
+        const bundle = importAdaptiveBundle(
+          await readBounded(io.stdin, MAX_BUNDLE_BYTES),
+        );
+        const free = bundle.proposals.filter((spec) => spec.free);
+        const concepts = free.filter((spec) => spec.free?.concept);
+        const count = (n: number, noun: string) =>
+          `${n} ${noun}${n === 1 ? "" : "s"}`;
+        io.stdout.write(
+          `Valid bundle: ${count(bundle.proposals.length, "proposal")}, ${count(free.length, "free document")}, ${count(concepts.length, "concept")}.\n`,
+        );
+        return { code: 0 };
+      } catch (error) {
+        return fail(
+          io,
+          error instanceof Error ? error.message : "Unknown error",
+          1,
+        );
+      }
+    }
+    case "install-browser": {
+      if (rest.length) return usage(`Usage: ${COMMANDS.install}`);
+      try {
+        await (options.install ?? installChromium)();
+        io.stdout.write("Chromium is installed.\n");
+        return { code: 0 };
+      } catch (error) {
+        return fail(
+          io,
+          error instanceof Error ? error.message : "Unknown error",
+          1,
+        );
+      }
+    }
+    default:
+      return usage();
+  }
+}
+
+/** The process entry: runs the command with the real streams and settles the exit as the scripts do. */
+export async function main(argv = process.argv.slice(2)): Promise<void> {
+  // Like console, ignore write errors: a reader that closed the pipe early
+  // (`designit validate | head -0`) must not change the command's own exit
+  // code or print a stack trace.
+  for (const stream of [process.stdout, process.stderr])
+    stream.on("error", () => undefined);
+  const { code, session, forceExit } = await runCli(argv, process, {
+    onServing: stopOnSignals,
+  });
+  process.exitCode = code;
+  // A hung page must not keep the process alive after the result is known.
+  // Exit once stdout has drained; the timer is the fallback for a reader that never reads.
+  if (forceExit && !session) {
+    const leave = () => process.exit(code);
+    setTimeout(leave, 2_000).unref();
+    process.stderr.write("", () => process.stdout.write("", leave));
+  }
+}

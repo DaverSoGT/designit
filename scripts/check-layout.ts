@@ -1,5 +1,5 @@
-import { chromium, type Browser } from "@playwright/test";
-import { resolve } from "node:path";
+import type { Browser } from "playwright-core";
+import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   EMPTY_MIN_HEIGHT_RATIO,
@@ -12,7 +12,8 @@ import {
   type ViewName,
 } from "../src/core/layout-quality";
 import { composeFreeDocument, resolveAssetsDir } from "../server/free-document";
-import { readBounded } from "../server/agent-visual-session";
+import { launchChromium } from "../src/cli/chromium";
+import { readBounded } from "../server/input";
 import {
   importAdaptiveBundle,
   MAX_BUNDLE_BYTES,
@@ -213,7 +214,12 @@ async function measure(
 /** Composes, renders and measures the free proposals of a bundle. Throws on invalid input, unrenderable documents or a timeout. */
 export async function checkBundle(
   input: string,
-  options: { assetsDir?: string | undefined; timeoutMs?: number } = {},
+  options: {
+    assetsDir?: string | undefined;
+    timeoutMs?: number;
+    /** Replaces the default Chromium launch (the CLI passes one that offers to install it). */
+    launch?: () => Promise<Browser>;
+  } = {},
 ): Promise<CheckOutput> {
   const bundle = importAdaptiveBundle(input);
   const assetsRoot = options.assetsDir
@@ -241,7 +247,7 @@ export async function checkBundle(
     }
   if (problems.length)
     throw new Error(`Cannot compose: ${problems.join(" | ")}`);
-  const browser = await chromium.launch();
+  const browser = await (options.launch ?? launchChromium)();
   try {
     const attempts: Record<string, string[]> = {};
     const items = [];
@@ -291,7 +297,8 @@ export function formatOutput(output: CheckOutput): string {
 
 const usage =
   "Usage: tsx scripts/check-layout.ts [--assets <dir>] [--json] < bundle.json";
-function parseArguments(args: string[]) {
+/** Parses the arguments after the script name; throws the usage text on anything else. */
+export function parseArguments(args: string[]) {
   let [assetsDir, json] = [undefined as string | undefined, false];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--json") json = true;
@@ -302,27 +309,59 @@ function parseArguments(args: string[]) {
   return { assetsDir, json };
 }
 
-async function main() {
-  const { assetsDir, json } = parseArguments(process.argv.slice(2));
-  const output = await checkBundle(
-    await readBounded(process.stdin, MAX_BUNDLE_BYTES),
-    { assetsDir },
-  );
-  console.log(json ? JSON.stringify(output) : formatOutput(output));
-  // 0: no hard finding (warnings may exist), 1: a hard finding (small text, crossing, overlap), 2: could not run.
-  process.exitCode = output.ok ? 0 : 1;
+/** Streams a run reads and writes; `process` supplies them for the real command, tests and the bundled CLI inject their own. */
+export interface CheckIo {
+  stdin: AsyncIterable<Uint8Array>;
+  stdout: { write(text: string): unknown };
+  stderr: { write(text: string): unknown };
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  void main()
-    .catch((error: unknown) => {
-      console.error(
-        JSON.stringify({
-          error: error instanceof Error ? error.message : "Unknown error",
-        }),
-      );
-      process.exitCode = 2;
-    })
-    // A hung page must not keep the process alive after the result is known.
-    .finally(() =>
-      setTimeout(() => process.exit(process.exitCode), 100).unref(),
+
+/**
+ * The whole command: arguments (without node and the script), bundle on
+ * `io.stdin`, report on `io.stdout`, errors as `{"error"}` JSON on `io.stderr`.
+ * Returns the exit code instead of setting it: 0: no hard finding (warnings may exist), 1: a hard finding (small text, crossing, overlap), 2: could not run.
+ */
+export async function run(
+  argv: string[],
+  io: CheckIo,
+  options: { launch?: () => Promise<Browser> } = {},
+): Promise<number> {
+  try {
+    const { assetsDir, json } = parseArguments(argv);
+    const output = await checkBundle(
+      await readBounded(io.stdin, MAX_BUNDLE_BYTES),
+      { assetsDir, launch: options.launch },
     );
+    io.stdout.write(
+      `${json ? JSON.stringify(output) : formatOutput(output)}\n`,
+    );
+    return output.ok ? 0 : 1;
+  } catch (error: unknown) {
+    io.stderr.write(
+      `${JSON.stringify({
+        error: error instanceof Error ? error.message : "Unknown error",
+      })}\n`,
+    );
+    return 2;
+  }
+}
+
+// Only `tsx scripts/check-layout.ts` (the npm script) runs this file directly.
+// The file name is checked too: a bundle whose entry file is the executed one
+// must not read stdin and run the check; it imports `run` instead.
+const entry = process.argv[1];
+if (
+  entry &&
+  import.meta.url === pathToFileURL(entry).href &&
+  /^check-layout\.[cm]?[jt]s$/.test(basename(entry))
+) {
+  // Like console, ignore write errors (a reader that closed the pipe early
+  // must not change the check's own exit code).
+  for (const stream of [process.stdout, process.stderr])
+    stream.on("error", () => undefined);
+  void run(process.argv.slice(2), process).then((code) => {
+    process.exitCode = code;
+    // A hung page must not keep the process alive after the result is known.
+    setTimeout(() => process.exit(process.exitCode), 100).unref();
+  });
+}

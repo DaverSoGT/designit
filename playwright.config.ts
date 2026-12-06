@@ -2,6 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // Agent visual sessions serve the prebuilt studio: build it fresh once.
+  globalSetup: "./tests/e2e/global-setup.ts",
   workers: 1,
   timeout: 120_000,
   forbidOnly: true,

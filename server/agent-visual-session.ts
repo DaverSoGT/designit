@@ -1,15 +1,17 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { constants } from "node:fs";
+import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
+import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer, searchForWorkspaceRoot, type Plugin } from "vite";
-import react from "@vitejs/plugin-react";
 import {
-  importAdaptiveBundle,
-  MAX_BUNDLE_BYTES,
-} from "../src/studio/adaptive-import";
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { importAdaptiveBundle } from "../src/studio/adaptive-import";
+import { exportAdaptiveTokens } from "../src/core/adaptive-tokens";
+import { decodeUtf8, REQUEST_LIMIT } from "./input";
+import { openRoundOutput, type RoundOutput } from "./round-output";
 import {
   composeFreeDocument,
   FreeDocumentError,
@@ -21,8 +23,8 @@ const prefix = "/__agent_visual/";
  * Policy for every HTML response of the session. A free document cannot be
  * stopped by its own CSP from navigating its iframe (`location.href = "https://…"`),
  * so the embedding page must restrict nested frames: only `about:srcdoc` may
- * load (docs/agent-visual-session.md). Only `frame-src` is set, so Vite's HMR
- * client and module scripts are unaffected.
+ * load (docs/agent-visual-session.md). Only `frame-src` is set, so the app's
+ * module scripts are unaffected.
  */
 export const EMBEDDER_CSP = "frame-src about:";
 
@@ -87,43 +89,13 @@ export function enforceEmbedderPolicy(res: ServerResponse) {
   }) as typeof res.writeHead;
 }
 
-const limit = MAX_BUNDLE_BYTES + 4096;
-
-/**
- * Strict UTF-8: invalid bytes are rejected, never replaced with U+FFFD. One
- * leading byte order mark is accepted and stripped (TextDecoder's default; it
- * is valid UTF-8 and common in files saved by Windows editors); JSON.parse
- * would otherwise refuse it. The error never includes the input.
- */
-export function decodeUtf8(bytes: Uint8Array): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    throw new Error("Input is not valid UTF-8.");
-  }
-}
-
-export async function readBounded(
-  stream: AsyncIterable<Uint8Array>,
-  max = limit,
-): Promise<string> {
-  const parts: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of stream) {
-    size += chunk.byteLength;
-    if (size > max) throw new Error("Input exceeds size limit.");
-    parts.push(Buffer.from(chunk));
-  }
-  return decodeUtf8(Buffer.concat(parts));
-}
-
 function readRequest(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const parts: Buffer[] = [];
     let size = 0;
     const onData = (chunk: Buffer) => {
       size += chunk.length;
-      if (size > limit) {
+      if (size > REQUEST_LIMIT) {
         req.off("data", onData);
         req.resume();
         reject(new Error("Input exceeds size limit."));
@@ -152,86 +124,149 @@ function authorized(req: IncomingMessage, token: string) {
 }
 
 /**
- * The package directory (the parent of `server/`), derived from this module and
- * never from `process.cwd()`: it is the session's Vite root, so what the session
- * can serve does not depend on where the CLI was launched.
+ * The package directory, derived from this module and never from
+ * `process.cwd()`: the studio build is looked up here, so what the session
+ * serves does not depend on where the CLI was launched. This module sits one
+ * level below the package root both from source (`server/`) and inside the
+ * bundled command (`dist-cli/designit.js`), so `..` is the root in both.
  */
 const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
-/**
- * Whether the `/@fs/` URL tail lies inside `root`. Both sides use one form:
- * forward slashes, no leading slash before a drive letter (`/C:/x` and `C:\x`
- * agree), and case-folded on Windows, where Vite emits `/@fs/C:/…`.
- */
-export function isInsideFsRoot(
-  tail: string,
-  root: string,
-  foldCase = process.platform === "win32",
-) {
-  const form = (value: string) => {
-    const plain = value
-      .replace(/\\/g, "/")
-      .replace(/^\/(?=[A-Za-z]:\/)/, "")
-      .replace(/\/+$/, "");
-    return foldCase ? plain.toLowerCase() : plain;
-  };
-  return form(tail).startsWith(`${form(root)}/`);
+/** Message for a missing or unusable build (`npm run build` produces it). */
+const buildMissing = (dir: string) =>
+  new Error(`Studio build not found in ${dir}. Run \`npm run build\` first.`);
+
+/** Total bytes of the build the session keeps in memory. */
+const MAX_BUILD_BYTES = 64 * 1024 * 1024;
+
+/** Names the session serves: no dot files, `%`, backslashes, spaces or NUL. */
+const SERVED_NAME = /^[A-Za-z0-9][A-Za-z0-9._+@=~-]*$/;
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".wasm": "application/wasm",
+};
+
+interface StaticFile {
+  body: Buffer;
+  type: string;
 }
 
-/**
- * Paths Vite answers with HTML: the page, any `.html` file and directory URLs.
- * Vite answers a matching `If-None-Match` with a bare 304 that has no
- * `Content-Type`, so the policy would be missing from the revalidated page.
- * The session drops the conditional headers for these paths and always sends a
- * full 200 (with the policy, `no-store`). Modules and JSON keep revalidating.
- */
-export const isPagePath = (path: string) => /(^|\/)$|\.html?$/i.test(path);
-
-/**
- * The only URL paths the agent visual app loads (measured from what the browser
- * requests in `tests/e2e/agent-visual-*.spec.ts`): the page itself, its modules
- * under `src/`, Vite's client and React Refresh runtime, dependencies under
- * `node_modules/`, and `/@fs/` files inside `fsRoots` (the optimizer cache).
- * Everything else (project files, docs, tests, the launch directory, virtual
- * `/@id/` ids, deep links) is refused before Vite sees it. Paths are judged
- * after one percent-decoding and rejected when they still contain `%`,
- * backslashes, NUL, empty or dot segments, so no encoding reaches Vite as a
- * different path than the one checked here.
- */
-export function isAppPath(rawPath: string, fsRoots: readonly string[]) {
-  if (!rawPath.startsWith("/")) return false;
-  let path: string;
+/** Reads a regular file without following a link at its last component. */
+async function readRegular(path: string): Promise<Buffer | null> {
+  let handle;
   try {
-    path = decodeURIComponent(rawPath);
+    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   } catch {
-    return false;
+    return null;
   }
-  if (/[%\\\0]/.test(path)) return false;
-  const segments = path.split("/").slice(1);
-  if (
-    segments.some(
-      (segment, index) =>
-        segment === "." ||
-        segment === ".." ||
-        (segment === "" && index < segments.length - 1),
-    )
-  )
-    return false;
-  if (path === "/" || path === "/index.html" || path === "/@react-refresh")
-    return true;
-  if (path.startsWith("/@vite/") || path.startsWith("/src/")) return true;
-  // Dependencies, but not `.bin`, `.vite`, `.package-lock.json` and the like.
-  if (path.startsWith("/node_modules/") && !path.startsWith("/node_modules/."))
-    return true;
-  if (path.startsWith("/@fs/"))
-    return fsRoots.some((root) =>
-      isInsideFsRoot(path.slice("/@fs".length), root),
-    );
-  return false;
+  try {
+    return (await handle.stat()).isFile() ? await handle.readFile() : null;
+  } finally {
+    await handle.close();
+  }
 }
 
-function reply(res: ServerResponse, status: number, body: unknown) {
+/**
+ * Loads the studio build into memory as an exact allowlist: URL path to bytes.
+ * Only `index.html` (as `/` and `/index.html`) and the regular files under the
+ * build's `assets/` directory (recursively) are in it; names must match
+ * `SERVED_NAME` and links are skipped. After startup the session never touches
+ * the file system to serve a page, so no request path can select a file.
+ * `dir` may be reached through a symbolic link (a global install): its real
+ * path is what is read.
+ */
+async function loadStudioBuild(dir: string) {
+  let root: string;
+  try {
+    root = await realpath(dir);
+    if (!(await stat(root)).isDirectory()) throw new Error("not a directory");
+  } catch {
+    throw buildMissing(dir);
+  }
+  const files = new Map<string, StaticFile>();
+  let total = 0;
+  const keep = (url: string, body: Buffer, type: string) => {
+    total += body.length;
+    if (total > MAX_BUILD_BYTES) throw new Error("Studio build is too large.");
+    files.set(url, { body, type });
+  };
+  const index = await readRegular(join(root, "index.html"));
+  if (!index) throw buildMissing(dir);
+  const html = "text/html; charset=utf-8";
+  keep("/", index, html);
+  keep("/index.html", index, html);
+  const walk = async (directory: string, url: string) => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (!SERVED_NAME.test(entry.name)) continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await walk(path, `${url}/${entry.name}`);
+      else if (entry.isFile()) {
+        const body = await readRegular(path);
+        if (body)
+          keep(
+            `${url}/${entry.name}`,
+            body,
+            // Anything else (including .html) is opaque bytes, never a page.
+            CONTENT_TYPES[extname(entry.name).toLowerCase()] ??
+              "application/octet-stream",
+          );
+      }
+    }
+  };
+  const assets = join(root, "assets");
+  if ((await lstat(assets).catch(() => null))?.isDirectory())
+    await walk(assets, "/assets");
+  // The snapshot is immutable, so a build caught mid-rebuild would never heal:
+  // every local script, stylesheet and modulepreload the page needs must be in it.
+  for (const tag of index
+    .toString("utf8")
+    .match(/<(?:script|link)\b[^>]*>/gi) ?? []) {
+    const rel = /\brel\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase();
+    const attr = /^<script/i.test(tag) ? "src" : "href";
+    if (attr === "href" && rel !== "stylesheet" && rel !== "modulepreload")
+      continue;
+    const ref = new RegExp(`\\b${attr}\\s*=\\s*["']([^"']+)["']`, "i").exec(
+      tag,
+    )?.[1];
+    if (!ref) continue;
+    let local: URL;
+    try {
+      local = new URL(ref, "http://studio.invalid/");
+    } catch {
+      continue;
+    }
+    if (local.host === "studio.invalid" && !files.has(local.pathname))
+      throw new Error(
+        `Studio build is incomplete: ${local.pathname} is missing. Run \`npm run build\` again.`,
+      );
+  }
+  return { root, files };
+}
+
+function reply(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  extra: Record<string, string> = {},
+) {
   res.writeHead(status, {
+    ...extra,
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
@@ -244,300 +279,329 @@ function reply(res: ServerResponse, status: number, body: unknown) {
 export interface VisualSessionOptions {
   /**
    * Directory with free-mode asset bytes at `<dir>/<proposalId>/<assetId>`. It
-   * must lie outside the Vite project root so the dev server never serves it.
+   * must lie outside the package and the studio build (see `resolveAssetsDir`);
+   * the launch directory is allowed because it is never served.
    */
   assetsDir?: string | undefined;
+  /**
+   * Directory with the studio build (`vite build` output). Defaults to `dist/`
+   * in the package. Meant for tests; the CLI does not expose it.
+   */
+  studioDir?: string | undefined;
+  /**
+   * Directory where the round is saved (see `server/round-output.ts`): the
+   * served bundle, every accepted replacement and, on choose, the chosen
+   * proposal and its free document. Created when missing; it must lie outside
+   * the package and the studio build. Without it nothing is written.
+   */
+  outDir?: string | undefined;
+  /**
+   * Receives one JSON line (`{"warning": "..."}` plus a newline) for each write
+   * to `outDir` that fails after startup; the session carries on. Defaults to
+   * stderr. It never receives a token.
+   */
+  onOutputError?: ((line: string) => void) | undefined;
 }
 
-/** An isolated, ephemeral session. No plugin is registered in the normal Vite configuration. */
+const serialize = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+
+/**
+ * An isolated, ephemeral session: a plain `node:http` server that serves the
+ * prebuilt studio and the token-guarded `/__agent_visual/` API. Nothing from
+ * Vite is loaded at run time.
+ */
 export async function startVisualSession(
   input: string,
   options: VisualSessionOptions = {},
 ) {
   let bundle = importAdaptiveBundle(input);
-  // The launch directory is never served (Vite's root is the package), but an
-  // assets directory in it, or in the package or its workspace, is still refused.
-  const launchDir = process.cwd();
+  const studio = await loadStudioBuild(
+    options.studioDir ?? join(packageRoot, "dist"),
+  );
+  // The server never serves the launch directory, only the in-memory build, so
+  // an assets directory inside the launch directory is allowed. The package
+  // and the build (what the session does serve) are refused, and so is
+  // anything that contains them.
   const assetsRoot =
     options.assetsDir === undefined
       ? undefined
-      : await resolveAssetsDir(options.assetsDir, [
-          launchDir,
-          searchForWorkspaceRoot(launchDir),
-          packageRoot,
-          searchForWorkspaceRoot(packageRoot),
-        ]);
+      : await resolveAssetsDir(options.assetsDir, [studio.root, packageRoot]);
+  const rounds: RoundOutput | undefined =
+    options.outDir === undefined
+      ? undefined
+      : await openRoundOutput({
+          dir: options.outDir,
+          protectedRoots: [studio.root, packageRoot],
+          bundle: serialize(bundle),
+          report:
+            options.onOutputError ?? ((line) => process.stderr.write(line)),
+        });
   let selectedId: string | null = null;
   let version = 0;
   const browserToken = randomBytes(32).toString("base64url");
   const agentToken = randomBytes(32).toString("base64url");
   let origin = "";
-  const cacheDir = await mkdtemp(join(tmpdir(), "agent-visual-vite-"));
-  const cleanup = () => rm(cacheDir, { recursive: true, force: true });
-  // `/@fs/` roots the app may load: its source and dependencies, and the
-  // optimizer cache (served as `/@fs/<cacheDir>/deps/…`), in both spellings.
-  const fsDirs = [
-    join(packageRoot, "src"),
-    join(packageRoot, "node_modules"),
-    cacheDir,
-  ];
-  const fsRoots = [
-    ...new Set([
-      ...fsDirs,
-      ...(await Promise.all(
-        fsDirs.map((dir) => realpath(dir).catch(() => dir)),
-      )),
-    ]),
-  ];
-  const plugin: Plugin = {
-    name: "isolated-agent-visual-session",
-    // Vite can close itself on SIGTERM independently of our CLI handler.
-    closeServer: cleanup,
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        enforceEmbedderPolicy(res);
-        if (
-          req.headers.host !== new URL(origin).host ||
-          !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
-            req.socket.remoteAddress ?? "",
-          )
-        ) {
-          reply(res, 403, { error: "Forbidden host." });
-          return;
-        }
-        const target = req.url ?? "";
-        const mark = target.indexOf("?");
-        const path = mark < 0 ? target : target.slice(0, mark);
-        const query = mark < 0 ? "" : target.slice(mark + 1);
-        if (!path?.startsWith(prefix)) {
-          if (!isAppPath(path, fsRoots)) {
-            reply(res, 403, { error: "Forbidden." });
-            return;
-          }
-          if (isPagePath(path)) {
-            delete req.headers["if-none-match"];
-            delete req.headers["if-modified-since"];
-          }
-          next();
-          return;
-        }
-        void (async () => {
-          const browserRoute =
-            path === `${prefix}snapshot` ||
-            path === `${prefix}document` ||
-            path === `${prefix}choose`;
-          const agentRoute =
-            path === `${prefix}status` || path === `${prefix}replace`;
-          if (!browserRoute && !agentRoute) {
-            reply(res, 404, { error: "Not found." });
-            return;
-          }
-          if (!authorized(req, browserRoute ? browserToken : agentToken)) {
-            reply(res, 401, { error: "Unauthorized." });
-            return;
-          }
-          const isRead =
-            path === `${prefix}snapshot` ||
-            path === `${prefix}document` ||
-            path === `${prefix}status`;
-          if (req.method !== (isRead ? "GET" : "POST")) {
-            reply(res, 405, { error: "Method not allowed." });
-            return;
-          }
-          if (path === `${prefix}document`) {
-            const params = new URLSearchParams(query);
-            const id = params.get("id");
-            if (id === null || [...params.keys()].length !== 1) {
-              reply(res, 400, { error: "Expected exactly one id parameter." });
-              return;
-            }
-            // Capture one consistent view before any await: a concurrent
-            // replace must not mix its version with another document.
-            const proposal = bundle.proposals.find((item) => item.id === id);
-            const current = version;
-            if (!proposal) {
-              reply(res, 404, { error: "Unknown proposal." });
-              return;
-            }
-            if (!proposal.free) {
-              reply(res, 404, { error: "Proposal has no free document." });
-              return;
-            }
-            try {
-              const document = await composeFreeDocument({
-                proposalId: proposal.id,
-                free: proposal.free,
-                assetsRoot,
-              });
-              reply(res, 200, { id: proposal.id, version: current, document });
-            } catch (error) {
-              if (error instanceof FreeDocumentError)
-                reply(res, error.status, { error: error.message });
-              else throw error;
-            }
-            return;
-          }
-          if (isRead) {
-            reply(
-              res,
-              200,
-              browserRoute
-                ? { bundle, selectedId, version }
-                : { selectedId, version },
-            );
-            return;
-          }
-          if (
-            (browserRoute && req.headers.origin !== origin) ||
-            (req.headers.origin && req.headers.origin !== origin)
-          ) {
-            reply(res, 403, { error: "Invalid origin." });
-            return;
-          }
-          if (
-            req.headers["content-type"]?.split(";")[0]?.trim() !==
-            "application/json"
-          ) {
-            reply(res, 415, { error: "Expected JSON." });
-            return;
-          }
-          let data: unknown;
-          try {
-            data = JSON.parse(await readRequest(req));
-          } catch {
-            reply(res, 400, { error: "Invalid or oversized JSON." });
-            return;
-          }
-          if (!data || typeof data !== "object" || Array.isArray(data)) {
-            reply(res, 400, { error: "Invalid request." });
-            return;
-          }
-          const request = data as Record<string, unknown>;
-          const keys =
-            path === `${prefix}choose`
-              ? ["id", "version"]
-              : ["id", "version", "bundle"];
-          if (
-            Object.keys(request).length !== keys.length ||
-            keys.some((key) => !(key in request)) ||
-            typeof request.id !== "string" ||
-            !Number.isSafeInteger(request.version) ||
-            (request.version as number) < 0
-          ) {
-            reply(res, 400, { error: "Invalid request." });
-            return;
-          }
-          if (request.version !== version) {
-            reply(res, 409, { error: "Stale version." });
-            return;
-          }
-          if (path === `${prefix}choose`) {
-            if (
-              !bundle.proposals.some((proposal) => proposal.id === request.id)
-            ) {
-              reply(res, 400, { error: "Unknown proposal." });
-              return;
-            }
-            selectedId = request.id;
-            version++;
-          } else {
-            if (selectedId === null || request.id !== selectedId) {
-              reply(res, 409, { error: "Selection changed." });
-              return;
-            }
-            let candidate: typeof bundle;
-            try {
-              candidate = importAdaptiveBundle(JSON.stringify(request.bundle));
-            } catch {
-              reply(res, 400, { error: "Invalid bundle." });
-              return;
-            }
-            const replacement = candidate.proposals.find(
-              (proposal) => proposal.id === selectedId,
-            );
-            if (!replacement) {
-              reply(res, 400, { error: "Selected proposal missing." });
-              return;
-            }
-            // Validate the actual result too: the candidate may have altered other proposals
-            // or brief, while this operation must preserve them exactly.
-            const nextBundle = {
-              ...bundle,
-              proposals: bundle.proposals.map((proposal) =>
-                proposal.id === selectedId ? replacement : proposal,
-              ),
-            };
-            try {
-              bundle = importAdaptiveBundle(JSON.stringify(nextBundle));
-            } catch {
-              reply(res, 400, {
-                error: "Replacement is incompatible with the session.",
-              });
-              return;
-            }
-            version++;
-          }
-          reply(res, 200, { selectedId, version });
-        })().catch(() => {
-          if (!res.headersSent) reply(res, 500, { error: "Internal error." });
-          else res.end();
-        });
+  const handle = (req: IncomingMessage, res: ServerResponse) => {
+    enforceEmbedderPolicy(res);
+    if (
+      req.headers.host !== new URL(origin).host ||
+      !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+        req.socket.remoteAddress ?? "",
+      )
+    ) {
+      reply(res, 403, { error: "Forbidden host." });
+      return;
+    }
+    const target = req.url ?? "";
+    const mark = target.indexOf("?");
+    const path = mark < 0 ? target : target.slice(0, mark);
+    const query = mark < 0 ? "" : target.slice(mark + 1);
+    if (!path.startsWith(prefix)) {
+      // Exact lookup of the raw path in the build allowlist: no decoding,
+      // no normalization, so nothing but an enumerated file can match.
+      const file = studio.files.get(path);
+      if (!file) {
+        reply(res, 403, { error: "Forbidden." });
+        return;
+      }
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        reply(
+          res,
+          405,
+          { error: "Method not allowed." },
+          { Allow: "GET, HEAD" },
+        );
+        return;
+      }
+      // No validators and conditional headers ignored: always a full 200
+      // (with the embedder policy on HTML), never a bare 304.
+      res.writeHead(200, {
+        "Content-Type": file.type,
+        "Content-Length": file.body.length,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
       });
-    },
-  };
-  let server: Awaited<ReturnType<typeof createServer>> | undefined;
-  try {
-    server = await createServer({
-      configFile: false,
-      root: packageRoot,
-      cacheDir,
-      plugins: [plugin, react()],
-      // Keep the renderer and hook consumers in the same optimizer batch.
-      optimizeDeps: {
-        noDiscovery: true,
-        include: [
-          "react",
-          "react-dom/client",
-          "react/jsx-runtime",
-          "react/jsx-dev-runtime",
-        ],
-      },
-      server: {
-        host: "127.0.0.1",
-        port: 0,
-        strictPort: true,
-        cors: false,
-        // Second barrier behind the path allowlist: only the app's source, its
-        // dependencies and the optimizer cache. Vite's default deny list stays.
-        fs: { strict: true, allow: fsDirs },
-      },
-      logLevel: "silent",
+      res.end(req.method === "HEAD" ? undefined : file.body);
+      return;
+    }
+    void (async () => {
+      const browserRoute =
+        path === `${prefix}snapshot` ||
+        path === `${prefix}document` ||
+        path === `${prefix}choose`;
+      const agentRoute =
+        path === `${prefix}status` || path === `${prefix}replace`;
+      if (!browserRoute && !agentRoute) {
+        reply(res, 404, { error: "Not found." });
+        return;
+      }
+      if (!authorized(req, browserRoute ? browserToken : agentToken)) {
+        reply(res, 401, { error: "Unauthorized." });
+        return;
+      }
+      const isRead =
+        path === `${prefix}snapshot` ||
+        path === `${prefix}document` ||
+        path === `${prefix}status`;
+      if (req.method !== (isRead ? "GET" : "POST")) {
+        reply(res, 405, { error: "Method not allowed." });
+        return;
+      }
+      if (path === `${prefix}document`) {
+        const params = new URLSearchParams(query);
+        const id = params.get("id");
+        if (id === null || [...params.keys()].length !== 1) {
+          reply(res, 400, { error: "Expected exactly one id parameter." });
+          return;
+        }
+        // Capture one consistent view before any await: a concurrent
+        // replace must not mix its version with another document.
+        const proposal = bundle.proposals.find((item) => item.id === id);
+        const current = version;
+        if (!proposal) {
+          reply(res, 404, { error: "Unknown proposal." });
+          return;
+        }
+        if (!proposal.free) {
+          reply(res, 404, { error: "Proposal has no free document." });
+          return;
+        }
+        try {
+          const document = await composeFreeDocument({
+            proposalId: proposal.id,
+            free: proposal.free,
+            assetsRoot,
+          });
+          reply(res, 200, { id: proposal.id, version: current, document });
+        } catch (error) {
+          if (error instanceof FreeDocumentError)
+            reply(res, error.status, { error: error.message });
+          else throw error;
+        }
+        return;
+      }
+      if (isRead) {
+        reply(
+          res,
+          200,
+          browserRoute
+            ? { bundle, selectedId, version }
+            : { selectedId, version },
+        );
+        return;
+      }
+      if (
+        (browserRoute && req.headers.origin !== origin) ||
+        (req.headers.origin && req.headers.origin !== origin)
+      ) {
+        reply(res, 403, { error: "Invalid origin." });
+        return;
+      }
+      if (
+        req.headers["content-type"]?.split(";")[0]?.trim() !==
+        "application/json"
+      ) {
+        reply(res, 415, { error: "Expected JSON." });
+        return;
+      }
+      let data: unknown;
+      try {
+        data = JSON.parse(await readRequest(req));
+      } catch {
+        reply(res, 400, { error: "Invalid or oversized JSON." });
+        return;
+      }
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        reply(res, 400, { error: "Invalid request." });
+        return;
+      }
+      const request = data as Record<string, unknown>;
+      const keys =
+        path === `${prefix}choose`
+          ? ["id", "version"]
+          : ["id", "version", "bundle"];
+      if (
+        Object.keys(request).length !== keys.length ||
+        keys.some((key) => !(key in request)) ||
+        typeof request.id !== "string" ||
+        !Number.isSafeInteger(request.version) ||
+        (request.version as number) < 0
+      ) {
+        reply(res, 400, { error: "Invalid request." });
+        return;
+      }
+      if (request.version !== version) {
+        reply(res, 409, { error: "Stale version." });
+        return;
+      }
+      let persisted: Promise<void> | undefined;
+      if (path === `${prefix}choose`) {
+        if (!bundle.proposals.some((proposal) => proposal.id === request.id)) {
+          reply(res, 400, { error: "Unknown proposal." });
+          return;
+        }
+        selectedId = request.id;
+        version++;
+        const chosen = bundle.proposals.find(
+          (proposal) => proposal.id === selectedId,
+        )!;
+        const { free } = chosen;
+        // Queued here, with the state change; written before the reply below.
+        persisted = rounds?.chosen({
+          id: chosen.id,
+          proposal: serialize(chosen),
+          tokens: () => exportAdaptiveTokens(chosen),
+          document: free
+            ? () =>
+                composeFreeDocument({ proposalId: chosen.id, free, assetsRoot })
+            : undefined,
+          version,
+        });
+      } else {
+        if (selectedId === null || request.id !== selectedId) {
+          reply(res, 409, { error: "Selection changed." });
+          return;
+        }
+        let candidate: typeof bundle;
+        try {
+          candidate = importAdaptiveBundle(JSON.stringify(request.bundle));
+        } catch {
+          reply(res, 400, { error: "Invalid bundle." });
+          return;
+        }
+        const replacement = candidate.proposals.find(
+          (proposal) => proposal.id === selectedId,
+        );
+        if (!replacement) {
+          reply(res, 400, { error: "Selected proposal missing." });
+          return;
+        }
+        // Validate the actual result too: the candidate may have altered other proposals
+        // or brief, while this operation must preserve them exactly.
+        const nextBundle = {
+          ...bundle,
+          proposals: bundle.proposals.map((proposal) =>
+            proposal.id === selectedId ? replacement : proposal,
+          ),
+        };
+        const previous = bundle;
+        try {
+          bundle = importAdaptiveBundle(JSON.stringify(nextBundle));
+        } catch {
+          reply(res, 400, {
+            error: "Replacement is incompatible with the session.",
+          });
+          return;
+        }
+        version++;
+        persisted = rounds?.replaced({
+          previousBundle: serialize(previous),
+          previousVersion: request.version as number,
+          bundle: serialize(bundle),
+          version,
+          selectedId,
+        });
+      }
+      // Fix the answer before waiting: another request may change the state meanwhile.
+      const result = { selectedId, version };
+      // Never rejects; a failed write is reported on stderr and changes nothing here.
+      await persisted;
+      reply(res, 200, result);
+    })().catch(() => {
+      if (!res.headersSent) reply(res, 500, { error: "Internal error." });
+      else res.end();
     });
-    await server.listen();
-    const address = server.httpServer?.address();
+  };
+  const server = createServer(handle);
+  try {
+    await new Promise<void>((done, fail) => {
+      server.once("error", fail);
+      server.listen(0, "127.0.0.1", () => {
+        server.off("error", fail);
+        done();
+      });
+    });
+    const address = server.address();
     if (!address || typeof address === "string")
       throw new Error("Could not bind session server.");
     origin = `http://127.0.0.1:${address.port}`;
-    const activeServer = server;
     return {
       origin,
       browserToken,
       agentToken,
       previewUrl: `${origin}/?agentVisual=1#${browserToken}`,
       close: async () => {
-        try {
-          await activeServer.close();
-        } finally {
-          await cleanup();
-        }
+        // Let queued writes settle so the saved round is complete when this returns.
+        await rounds?.idle();
+        await new Promise<void>((done) => {
+          server.close(() => done());
+          server.closeAllConnections();
+        });
       },
     };
   } catch (error) {
-    try {
-      await server?.close();
-    } finally {
-      await cleanup();
-    }
+    server.close();
     throw error;
   }
 }

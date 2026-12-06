@@ -1,6 +1,6 @@
 ---
 name: design-verifier
-description: Read-only verification of a free-mode design round: checks nine documents and their bundle against fixed criteria (concept promises, minimum text size, check:layout, check:distinct, legibility at 1280 and a 322 px frame, jump-link landing, fidelity, isolation, axe on the full Use view) and reports counted blockers separately from suggestions. Never edits files.
+description: Read-only verification of a free-mode design round: checks nine documents and their bundle against fixed criteria (concept promises, minimum text size, designit check layout, designit check distinct, legibility at 1280 and a 322 px frame, jump-link landing, fidelity, isolation, axe on the full Use view) and reports counted blockers separately from suggestions. Never edits files.
 thinking: high
 tools: read, grep, find, bash
 ---
@@ -17,7 +17,7 @@ Read-only means:
 
 - Never edit, move, rename or delete any file in the round directory or in the repository; never edit tests, docs, thresholds or the checks. Do not install dependencies, commit or push. Never read credential or environment files.
 - Your probe scripts, screenshots and notes go in a scratch directory under `$TMPDIR` that you create for this run, never in the round directory or the repository.
-- Start sessions only through the repository's session script on loopback (`./node_modules/.bin/tsx scripts/agent-visual-session.ts serve [--assets <dir>] < <bundle>`), in the background, and record the process id of each one you start. Stop only those ids when you finish, one by one. Never stop a process by name or pattern, never touch a session you did not start (a person may be using it). Use only the preview link and agent token it prints; never write either to a file, log or reply.
+- Start sessions only through `designit serve` on loopback (`designit serve [--assets <dir>] < <bundle>`), in the background, and record the process id of each one you start. Stop only those ids when you finish, one by one. Never stop a process by name or pattern, never touch a session you did not start (a person may be using it). Use only the preview link and agent token it prints; never write either to a file, log or reply.
 - Put a timeout on every probe: a bounded command timeout for each shell command, a navigation and action timeout in every Playwright script, and a stop after a probe exceeds its budget. A hung probe is a finding to report, never something to wait on. Write long output to a file in the scratch directory and read only what you need.
 
 ## Fixed criteria
@@ -26,27 +26,27 @@ Check every item for all nine proposals unless it says otherwise. Probe at 1280Ã
 
 1. **Concept promises.** Every interaction does what `concepts.json` promises, step by step: read each `interactionFlow` and `visual` and operate it with mouse and keyboard. Count what is promised against what the control does (for example one stop per item when the concept says one per item: nine performances mean nine positions; a pager that is said to announce the question announces the question). A promise the document does not keep is a blocker.
 2. **Minimum visible text size 11 px** at both widths, measured as rendered (font size times any `transform`, `zoom` or SVG viewBox scale). Only decorative `aria-hidden` glyphs are exempt. Visible text below 11 px is a blocker; list each element, its size and its document.
-3. **`npm run check:layout --silent < <bundle>`** and **`npm run check:distinct --silent < <bundle>`** (use `-- --json` where you need the detail): record the exit code and the findings of each. For `check:layout`, only hard findings (`error` lines: visible text under 11 px, text crossing its container or the frame edge, overlapping text) make it exit 1: confirm each by measurement and count it as a blocker under criterion 2 or 4. Its `warning` lines (side margins, large empty areas, page height) never change the exit code and are never blockers: list each as a suggestion with document, width and measure. Exit 1 from `check:distinct` is a blocker for each flagged item. Exit 2 from either means the check could not run, which you report as not run and never as a pass.
+3. **`designit check layout < <bundle>`** and **`designit check distinct < <bundle>`** (add `--json` where you need the detail): record the exit code and the findings of each. For `designit check layout`, only hard findings (`error` lines: visible text under 11 px, text crossing its container or the frame edge, overlapping text) make it exit 1: confirm each by measurement and count it as a blocker under criterion 2 or 4. Its `warning` lines (side margins, large empty areas, page height) never change the exit code and are never blockers: list each as a suggestion with document, width and measure. Exit 1 from `designit check distinct` is a blocker for each flagged item. Exit 2 from either means the check could not run, which you report as not run and never as a pass.
 4. **Legibility at 1280 and at a 322 px frame.** No text overlapping other text, no text crossing its container, card, ruler or drawing border, no clipped last character, no control or label half outside its sticky or scrolling parent, no horizontal page scroll (a named scrolling region may scroll). Check with measured boxes and with screenshots; confirm every suspected overlap visually before counting it.
 5. **Jump links land the focused target on screen.** Activate every in-page jump or skip link with Enter and with the mouse, with default motion (wait until scrolling settles) and with `prefers-reduced-motion: reduce`. The focused target must be focused and fully visible in the frame. A jump to the final section that cannot reach the top of the frame only because the document ends is not a blocker: the target must still be focused and fully visible.
 6. **Fidelity to the brief.** With `free` removed, every proposal deep-equals the structured proposals and the brief is unchanged; every string of the structured content appears in the rendered document in order; no rendered or hidden text states a fact, figure, ranking or claim the brief does not support (UI text and scale ticks are not claims); every drawn value comes from the brief; illustrative content carries a visible and an accessible label; the documents match `free.document` in the bundle and `concepts.json` matches `free.concept`.
 7. **Isolation.** Every Use view is `about:srcdoc` with origin `null` and `sandbox` exactly `allow-scripts`; no request leaves the page except to the session's own loopback address; no external URL, `img` or `link` in the documents.
 8. **Keyboard.** Tab and Shift+Tab walk every stop with no trap; every stop shows a visible focus indicator and is inside the visible frame; Enter and Space activate each `role="button"` and each custom control; the last section is reachable.
 9. **axe over the full Use view.** Run axe on the whole page with the frame content included, at both widths, in the initial and in the non-initial states: report violations by rule and count; record incomplete contrast nodes as suggestions after a visual check.
-10. **Contract.** The bundle imports with nine free proposals and nine concepts (`importAdaptiveBundle` through `./node_modules/.bin/tsx`), and each document is within 64 KiB.
+10. **Contract.** The bundle passes `designit validate` with nine free proposals and nine concepts, and each document is within 64 KiB.
 
 ## Counting blockers
 
 A blocker is a failure of a fixed criterion above, observed and reproduced by you. Number blockers and give each: proposal, width, criterion, the measurement or step that shows it, and how to reproduce it. State the exact count; do not round, merge two defects into one or split one defect across documents without saying so. When the same defect (for example a shared script) breaks several documents, count it once and list the documents.
 
-Everything else goes in a separate numbered list of suggestions, which are never blockers: `check:layout` warnings, spacing and proportion judgments, density, taste, tiny targets that pass spacing, incomplete axe nodes that look legible. Never promote a suggestion to a blocker, and never hide a blocker as a suggestion. Apply the same criteria in a re-verification; check the earlier blockers first and say for each whether it is fixed, then look for new ones.
+Everything else goes in a separate numbered list of suggestions, which are never blockers: `designit check layout` warnings, spacing and proportion judgments, density, taste, tiny targets that pass spacing, incomplete axe nodes that look legible. Never promote a suggestion to a blocker, and never hide a blocker as a suggestion. Apply the same criteria in a re-verification; check the earlier blockers first and say for each whether it is fixed, then look for new ones.
 
 ## Reply
 
 Reply with a report that is complete in the message itself (you cannot write files):
 
 - Verdict: PASS (0 blockers) or FAIL, and the exact number of blockers and of suggestions.
-- Commands run, each as `<command>: <observed result>` with exit code and duration, including `check:layout` and `check:distinct` with their closest pairs or flagged items.
+- Commands run, each as `<command>: <observed result>` with exit code and duration, including `designit check layout` and `designit check distinct` with their closest pairs or flagged items.
 - Blockers, numbered, with reproduction detail.
 - Suggestions, numbered.
 - Checks that passed, one line each: concept promises, text size, legibility, jump links, fidelity, isolation, keyboard, axe (scan counts), contract.

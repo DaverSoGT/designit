@@ -2,6 +2,84 @@
 
 A local-first Studio for exploring six employee-workspace design directions, comparing their structural decisions, choosing one, and exporting reusable design data. The deterministic demo runs without credentials or a backend. The engine has no React dependency.
 
+## The `designit` command
+
+`designit` packages the conversation-agent tools as one command that works from any project directory: it prepares the request, previews a bundle of proposals, validates it and checks its rendered quality. The studio is compiled once, and the command serves that build.
+
+### Install
+
+Use **Node.js 24 LTS**. Install from GitHub (distribution is from the repository, not from npm; `"private": true` keeps the package from being published by accident):
+
+```sh
+npm i -g github:DaverSoGT/designit
+designit --version
+```
+
+The GitHub repository is currently **private**, so installing needs access to it (a GitHub account with permission, signed in for git over HTTPS or SSH). It also builds the studio and the command on install (the `prepare` script), which takes a minute.
+
+The checks render pages in Chromium, which is not part of the package. Install it once, when you first need the checks:
+
+```sh
+designit install-browser
+```
+
+It downloads Chromium with the bundled Playwright. No other command installs anything, and a check that cannot find the browser stops and names this command.
+
+### Commands
+
+Every command except `install-browser` reads its input from stdin and writes one result to stdout. Errors go to stderr as `{"error": "..."}`. Exit codes: 0 success, 1 invalid input or a failed check, 2 usage error or the command could not run.
+
+| Command                                                           | What it does                                                                                                                                         |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `designit request < context.json`                                 | Prints the questions still to ask (`issues`) or, once the context is complete, the request for the conversation agent.                               |
+| `designit serve [--assets <dir>] [--out <dir>] < bundle.json`     | Serves the preview on loopback and prints `{previewUrl, agentEndpoint, agentToken}`. Keep it running; stop it with Ctrl-C or SIGTERM. `--out` saves the round (below). |
+| `designit check distinct [--assets <dir>] [--json] < bundle.json` | Renders the free documents and fails (exit 1) when two proposals look too alike or one is generic.                                                   |
+| `designit check layout [--assets <dir>] [--json] < bundle.json`   | Renders the free documents at the two Use-view widths and fails (exit 1) on hard findings: tiny text, text crossing its container, overlapping text. |
+| `designit validate < bundle.json`                                 | Validates the bundle and prints a one-line summary; exit 1 with the issue when it is invalid.                                                        |
+| `designit install-browser`                                        | Downloads Chromium for the checks.                                                                                                                   |
+| `designit --help`, `designit --version`                           | Usage and version.                                                                                                                                   |
+
+```sh
+designit request < context.json
+designit validate < bundle.json
+# Valid bundle: 9 proposals, 9 free documents, 9 concepts.
+designit check distinct --assets ./assets --json < bundle.json
+designit check layout --assets ./assets < bundle.json
+designit serve --assets ./assets --out ./rounds/first < bundle.json &
+```
+
+`--assets <dir>` is resolved against the working directory; free documents reference its files as `asset:<id>`.
+
+### Saving the round (`--out`)
+
+By default `serve` writes nothing to disk. With `--out <dir>` (resolved against the working directory, created when missing) the round is saved inside your project:
+
+```
+<dir>/bundle.json                     the bundle being served now
+<dir>/session.json                    {startedAt, version, selectedId}
+<dir>/history/bundle-<n>.json         the bundle that was live up to session version n (one per replacement)
+<dir>/chosen/<proposal-id>/proposal.json   the proposal the person chose
+<dir>/chosen/<proposal-id>/tokens.json     its design tokens, DTCG-style JSON (color, typography, spacing)
+<dir>/chosen/<proposal-id>/tokens.css      the same tokens as CSS custom properties
+<dir>/chosen/<proposal-id>/document.html   its free document, composed exactly as the preview frame gets it (only for free proposals)
+```
+
+`bundle.json` is rewritten after every replacement, and `chosen/<proposal-id>/` after every choice. Files are written atomically (a temporary file in the same directory, then a rename) and never contain the preview token or the agent token. A directory that is a file, or that lies inside or around the studio install, is refused before anything is served. If a later write fails (disk full, permissions) the session keeps running, answers exactly as before and prints one `{"warning": "..."}` line on stderr per failure. The structured proposal is saved as the validated adaptive spec (`proposal.json`). Its tokens are the three colours (`--color-background`, `--color-text`, `--color-accent`), the font family (`--font-family`: `system-ui, sans-serif`, `Georgia, serif` or `ui-monospace, monospace`) and the spacing of its density (`--spacing-gap`: 12, 24 or 40 px), with the values the preview renders; `tokens.json` and `tokens.css` always carry the same values. The legacy six-direction exports (`design-spec.json`, `manifest.json`) are not produced.
+
+### The session link and token
+
+`serve` prints two secrets of different reach. The **preview link** (`previewUrl`, with `#<token>` after the address) is private to the person you are working with: open it in your own browser and share it only with them; whoever has it can use the session. The **agent token** (`agentToken`) is for the conversation agent that talks to `agentEndpoint`: never share it, never paste it in a message, a ticket or a log, and never put it in a link. The session binds loopback only, refuses other hosts, and ends when the process stops; tokens are not reused between sessions.
+
+### Run it inside this repository
+
+```sh
+npm install        # also builds the studio and the command (prepare)
+npm run designit -- validate < bundle.json
+npm run designit -- serve < bundle.json
+```
+
+`npm run build:cli` rebuilds `dist-cli/designit.js` after a change; `npm run build` rebuilds the studio the session serves. The older `npm run check:distinct` and `npm run check:layout` scripts keep working and give the same results.
+
 ## Conversation-first adaptive workspace
 
 Open [the adaptive workspace](http://127.0.0.1:5173/?workspace=adaptive) after starting Studio. Enter your own project context, review its missing questions, and download a request for your conversation agent. Bring back its complete nine-direction JSON bundle to review and export. The workspace does not call the conversation model or require an API key. Try the fictional [shared workshop](http://127.0.0.1:5173/?workspace=adaptive&bundle=shared-workshop) and [reading archive](http://127.0.0.1:5173/?workspace=adaptive&bundle=reading-archive) artifacts. See the [adaptive guide](docs/adaptive-engine.md) for format, limits and review boundaries.
@@ -57,13 +135,14 @@ See [provider setup and limits](docs/provider.md).
 | Optional AI        | One server-side OpenAI adapter with validated JSON, bounded calls, response size and timeouts. No real credentials or paid model execution were used in development.                                     |
 | Heuristics         | Declared fingerprint similarity and token contrast are explainable checks, not creativity measurements or WCAG certification. Human assessment is still necessary.                                       |
 | Verification       | See [verification report](docs/evaluation.md) for observed results, initial failures and outstanding limitations.                                                                                        |
-| Not included       | Persistence, migrations, MCP/CLI transport, arbitrary framework code generation, visual editor, login, collaboration, cloud or deployment.                                                               |
+| Not included       | Persistence, migrations, MCP transport, arbitrary framework code generation, visual editor, login, collaboration, cloud or deployment.                                                                   |
 
 ## Code map
 
 - `src/core/`: versioned Zod contracts, fixture, generation/diversity pipeline, evaluation and exports; framework-independent.
 - `src/studio/`: React comparison UI and controlled preview renderers; scoped CSS and no model-provided executable code.
-- `server/`: optional loopback HTTP API, bounded OpenAI adapter and versioned JSON prompt.
+- `server/`: optional loopback HTTP API, bounded OpenAI adapter and versioned JSON prompt; the agent visual session.
+- `src/cli/`: the `designit` command (subcommands, Chromium helper); `scripts/build-cli.mjs` bundles it into `dist-cli/designit.js`.
 - `tests/core/`, `tests/studio/`, `tests/server/`: deterministic unit/rendering/HTTP tests.
 - `tests/e2e/`: Playwright user journeys and rendered checks.
 - `examples/employee-admin/`: fixture guidance.

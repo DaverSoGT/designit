@@ -7,25 +7,26 @@ import {
   readdir,
   rm,
   rename,
+  stat,
   symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { get as httpGet, request as httpRequest } from "node:http";
 import {
   EMBEDDER_CSP,
   enforceEmbedderPolicy,
-  isInsideFsRoot,
-  isPagePath,
-  readBounded,
   startVisualSession,
 } from "../../server/agent-visual-session";
+import { readBounded } from "../../server/input";
+import { exportAdaptiveTokens } from "../../src/core/adaptive-tokens";
 import {
   FREE_COMPOSED_MAX_BYTES,
   FREE_DOCUMENT_CSP,
 } from "../../server/free-document";
 import { freeArtifact } from "../fixtures/adaptive-cases";
+import { buildStudio } from "../e2e/global-setup";
 
 const bundleText = await readFile(
   "design/generated/shared-workshop/bundle.json",
@@ -36,6 +37,8 @@ const projectRoot = process.cwd();
 let scratch: string;
 let tempRoot: string;
 beforeAll(async () => {
+  // The session serves only the prebuilt studio: build it fresh, never reuse a stale dist/.
+  await buildStudio();
   scratch = await mkdtemp(join(tmpdir(), "agent-visual-test-"));
   tempRoot = join(scratch, "tmp");
   await mkdir(tempRoot);
@@ -61,11 +64,16 @@ beforeAll(async () => {
     'import value from "sample-dep"; console.log(value);',
   );
   process.chdir(scratch);
-});
+}, 120_000);
 afterAll(async () => {
   process.chdir(projectRoot);
-  await rm(scratch, { recursive: true, force: true });
+  // Setup may have failed before the scratch directory existed.
+  if (scratch) await rm(scratch, { recursive: true, force: true });
 });
+
+/** Entries of the temp directory made by the session (tsx keeps its own `tsx-<uid>` there). */
+const ours = async () =>
+  (await readdir(tempRoot)).filter((name) => !name.startsWith("tsx-"));
 
 function cli(command: string, input: string | Uint8Array, cwd = scratch) {
   const child = spawn(
@@ -98,12 +106,14 @@ function cli(command: string, input: string | Uint8Array, cwd = scratch) {
 }
 
 describe("agent visual session public protocol", () => {
-  it("isolates concurrent optimizer caches without touching the ordinary cache", async () => {
+  it("runs concurrent sessions without temp files or touching the launch directory", async () => {
     const ordinary = join(scratch, "node_modules/.vite/deps");
     await mkdir(ordinary, { recursive: true });
     const sentinel = join(ordinary, "_metadata.json");
     const original = '{"configHash":"ordinary-sentinel"}';
     await writeFile(sentinel, original);
+    const before = (await ours()).sort();
+    const launchBefore = (await readdir(scratch)).sort();
     const first = cli("serve", bundleText);
     const second = cli("serve", bundleText);
     try {
@@ -111,14 +121,16 @@ describe("agent visual session public protocol", () => {
       const one = JSON.parse(a),
         two = JSON.parse(b);
       expect(one.agentEndpoint).not.toBe(two.agentEndpoint);
-      const caches = (await readdir(tempRoot)).filter((name) =>
-        name.startsWith("agent-visual-vite-"),
-      );
-      expect(caches).toHaveLength(2);
+      // No Vite, no per-session cache: nothing is created in the temp directory.
+      expect((await ours()).sort()).toEqual(before);
       for (const session of [one, two]) {
         const origin = new URL(session.previewUrl).origin;
-        // The session serves the packaged app, not the launch directory's files.
-        expect((await fetch(origin + "/src/studio/main.tsx")).status).toBe(200);
+        // The session serves the packaged build, not the launch directory's
+        // files or the app's sources.
+        const page = await fetch(origin + "/");
+        expect(page.status).toBe(200);
+        expect(await page.text()).toContain("/assets/");
+        expect((await fetch(origin + "/src/studio/main.tsx")).status).toBe(403);
         expect((await fetch(origin + "/entry.js")).status).toBe(403);
         expect(
           (
@@ -132,11 +144,6 @@ describe("agent visual session public protocol", () => {
       first.child.kill("SIGTERM");
       expect([0, 143]).toContain((await first.exit).code);
       expect(
-        (await readdir(tempRoot)).filter((name) =>
-          name.startsWith("agent-visual-vite-"),
-        ),
-      ).toHaveLength(1);
-      expect(
         (
           await fetch(two.agentEndpoint + "/status", {
             headers: { Authorization: `Bearer ${two.agentToken}` },
@@ -148,57 +155,89 @@ describe("agent visual session public protocol", () => {
       second.child.kill("SIGTERM");
       await Promise.all([first.exit, second.exit]);
     }
-    expect(
-      (await readdir(tempRoot)).filter((name) =>
-        name.startsWith("agent-visual-vite-"),
-      ),
-    ).toHaveLength(0);
+    expect((await ours()).sort()).toEqual(before);
+    expect((await readdir(scratch)).sort()).toEqual(launchBefore);
     expect(await readFile(sentinel, "utf8")).toBe(original);
   });
-  it("removes its cache on explicit close", async () => {
+  it("creates nothing in the temp directory and stops listening on explicit close", async () => {
     const previous = process.env.TMPDIR;
     process.env.TMPDIR = tempRoot;
     try {
+      const before = await ours();
       const session = await startVisualSession(bundleText);
-      try {
-        expect(
-          (await readdir(tempRoot)).filter((name) =>
-            name.startsWith("agent-visual-vite-"),
-          ),
-        ).toHaveLength(1);
-      } finally {
-        await session.close();
-      }
-      expect(
-        (await readdir(tempRoot)).filter((name) =>
-          name.startsWith("agent-visual-vite-"),
-        ),
-      ).toHaveLength(0);
+      expect(await ours()).toEqual(before);
+      expect((await fetch(session.origin + "/")).status).toBe(200);
+      await session.close();
+      expect(await ours()).toEqual(before);
+      await expect(fetch(session.origin + "/")).rejects.toThrow();
     } finally {
       if (previous === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = previous;
     }
   });
-  it("cleans its temporary cache when server startup fails", async () => {
-    const broken = join(scratch, "broken-project");
-    await mkdir(broken);
-    await writeFile(join(broken, "package.json"), "{invalid");
-    const result = await cli("serve", bundleText, broken).exit;
-    const leaked = (await readdir(tempRoot)).filter((name) =>
-      name.startsWith("agent-visual-vite-"),
+  it("refuses to start without a studio build, with a clear message and no startup line", async () => {
+    const missing = join(scratch, "no-build-here");
+    await expect(
+      startVisualSession(bundleText, { studioDir: missing }),
+    ).rejects.toThrow(/npm run build/);
+    // A directory that exists but holds no index.html is not a build either.
+    const empty = join(scratch, "empty-build");
+    await mkdir(empty);
+    await expect(
+      startVisualSession(bundleText, { studioDir: empty }),
+    ).rejects.toThrow(/npm run build/);
+    const file = join(scratch, "build-is-a-file");
+    await writeFile(file, "x");
+    await expect(
+      startVisualSession(bundleText, { studioDir: file }),
+    ).rejects.toThrow(/npm run build/);
+  });
+  it("refuses to start when the build is incomplete, naming the missing file", async () => {
+    const page = (head: string) =>
+      `<!doctype html><html><head>${head}</head><body></body></html>`;
+    const cases: Array<[string, string, string]> = [
+      [
+        "script",
+        '<script type="module" src="/assets/gone-1.js"></script>',
+        "/assets/gone-1.js",
+      ],
+      [
+        "style",
+        '<link rel="stylesheet" href="/assets/gone-1.css">',
+        "/assets/gone-1.css",
+      ],
+      [
+        "preload",
+        '<link rel="modulepreload" href="/assets/gone-2.js?x=1">',
+        "/assets/gone-2.js",
+      ],
+    ];
+    for (const [name, head, missing] of cases)
+      for (const withAssets of [false, true]) {
+        const dir = join(scratch, `incomplete-${name}-${withAssets}`);
+        await mkdir(dir);
+        if (withAssets) await mkdir(join(dir, "assets"));
+        await writeFile(join(dir, "index.html"), page(head));
+        await expect(
+          startVisualSession(bundleText, { studioDir: dir }),
+          `${name} ${withAssets}`,
+        ).rejects.toThrow(
+          new RegExp(`incomplete: ${missing} is missing.*npm run build`),
+        );
+      }
+    // Without an assets/ directory the build is fine when index.html needs none;
+    // external references are not the build's business.
+    const bare = join(scratch, "bare-build");
+    await mkdir(bare);
+    await writeFile(
+      join(bare, "index.html"),
+      page('<script src="https://cdn.example/x.js"></script>'),
     );
-    const contents = await Promise.all(
-      leaked.map(async (name) => ({
-        name,
-        entries: await readdir(join(tempRoot, name), { recursive: true }),
-      })),
-    );
-    expect(result.code).not.toBe(0);
-    expect(result.stdout).toBe("");
-    expect(
-      leaked,
-      `Exit: ${result.code}; stderr: ${result.stderr}; cache contents: ${JSON.stringify(contents)}`,
-    ).toHaveLength(0);
+    await (await startVisualSession(bundleText, { studioDir: bare })).close();
+    // A complete build still starts.
+    const full = join(scratch, "complete-build");
+    await fakeBuild(full);
+    await (await startVisualSession(bundleText, { studioDir: full })).close();
   });
   it("prepares questions and a request through the CLI and rejects invalid startup", async () => {
     const context = JSON.parse(bundleText).brief.context;
@@ -772,12 +811,14 @@ describe("agent visual session free-mode documents", () => {
       (
         await get(path, accept ? { headers: { Accept: accept } } : {})
       ).headers.get("content-security-policy");
-    // The HTML body itself is still Vite's transformed page (HMR client intact).
+    // The HTML body is the studio's build: hashed assets, no dev server.
     const page = await (
       await fetch(session.origin + "/", { headers: { Accept: "text/html" } })
     ).text();
-    expect(page).toContain("/@vite/client");
-    expect(page).toContain('src="/src/studio/main.tsx"');
+    expect(page).not.toContain("/@vite/client");
+    expect(page).not.toContain("/src/studio/main.tsx");
+    const scripts = [...page.matchAll(/src="(\/assets\/[^"]+\.js)"/g)];
+    expect(scripts.length).toBeGreaterThan(0);
     for (const path of ["/deep/link", "/a/b.html?x=1", "/entry.js"]) {
       const refused = await get(path, { headers: { Accept: "text/html" } });
       expect(refused.status, path).toBe(403);
@@ -787,13 +828,12 @@ describe("agent visual session free-mode documents", () => {
     }
     // Module scripts and the HMR client carry no policy of their own, even when
     // the request claims to accept HTML.
-    for (const accept of ["*/*", "text/html"]) {
-      expect(await policy("/src/studio/main.tsx", accept)).toBeNull();
-      expect(await policy("/@vite/client", accept)).toBeNull();
-    }
-    const module = await fetch(session.origin + "/src/studio/main.tsx");
+    for (const accept of ["*/*", "text/html"])
+      expect(await policy(scripts[0]![1]!, accept)).toBeNull();
+    const module = await fetch(session.origin + scripts[0]![1]!);
     expect(module.status).toBe(200);
-    expect(await module.text()).toContain("AgentVisualWorkspace");
+    expect(module.headers.get("content-type")).toMatch(/^text\/javascript/);
+    expect(await module.text()).toContain("agentVisual");
     // JSON replies keep their own, stricter policy.
     const snapshot = await fetch(session.origin + "/__agent_visual/snapshot", {
       headers: browser,
@@ -828,17 +868,19 @@ describe("agent visual session free-mode documents", () => {
     for (const path of ["/", "/index.html"]) {
       const first = await fetch(session.origin + path);
       expect(first.status, path).toBe(200);
-      const etag = first.headers.get("etag");
-      // Vite sends a validator for the page; the revalidations below use it.
-      expect(etag, path).toBeTruthy();
+      // The session sends no validator for the page, but a client may still
+      // revalidate with one (its own, a stale one from another server, or `*`).
+      expect(first.headers.get("etag"), path).toBeNull();
+      expect(first.headers.get("last-modified"), path).toBeNull();
+      const etag = 'W/"studio-page"';
       const revalidations: Array<Record<string, string>> = [
-        { "If-None-Match": etag! },
+        { "If-None-Match": etag },
         { "If-None-Match": "*" },
         {
           "If-Modified-Since": new Date(Date.now() + 86_400_000).toUTCString(),
         },
         {
-          "If-None-Match": etag!,
+          "If-None-Match": etag,
           "If-Modified-Since": new Date().toUTCString(),
         },
       ];
@@ -851,18 +893,23 @@ describe("agent visual session free-mode documents", () => {
           "frame-src about:",
         );
         expect(again.headers.get("cache-control"), label).toBe("no-store");
-        expect(await again.text(), label).toContain("/@vite/client");
+        expect(await again.text(), label).toContain("/assets/");
       }
     }
-    // Modules keep revalidating: only the page is excluded.
-    const module = await fetch(session.origin + "/src/studio/main.tsx");
-    const moduleTag = module.headers.get("etag");
-    expect(moduleTag).toBeTruthy();
-    const cached = await fetch(session.origin + "/src/studio/main.tsx", {
-      headers: { "If-None-Match": moduleTag! },
+    // Built assets are never answered with a bare 304 either: nothing in the
+    // session revalidates, so a cached copy cannot outlive the session.
+    const page = await (await fetch(session.origin + "/")).text();
+    const asset = /src="(\/assets\/[^"]+\.js)"/.exec(page)![1]!;
+    const module = await fetch(session.origin + asset);
+    expect(module.headers.get("etag")).toBeNull();
+    const again = await fetch(session.origin + asset, {
+      headers: {
+        "If-None-Match": "*",
+        "If-Modified-Since": new Date().toUTCString(),
+      },
     });
-    expect(cached.status).toBe(304);
-    expect(cached.headers.get("content-security-policy")).toBeNull();
+    expect(again.status).toBe(200);
+    expect(again.headers.get("content-security-policy")).toBeNull();
   }, 60_000);
 
   it("applies the embedder policy by response content type, however the response is written", async () => {
@@ -1105,7 +1152,7 @@ describe("agent visual session free-mode documents", () => {
     expect((await document()).status).toBe(200);
   });
 
-  it("validates the assets directory at startup and keeps it out of Vite", async () => {
+  it("validates the assets directory at startup and never serves it", async () => {
     const missing = join(tmpdir(), "free-assets-does-not-exist");
     await expect(
       startVisualSession(bundleText, { assetsDir: missing }),
@@ -1115,29 +1162,63 @@ describe("agent visual session free-mode documents", () => {
     await expect(
       startVisualSession(bundleText, { assetsDir: file }),
     ).rejects.toThrow(/assets directory/i);
-    // Inside the Vite root (the working directory) it would be served tokenless.
-    const inside = join(scratch, "assets-inside-root");
-    await mkdir(inside);
-    await expect(
-      startVisualSession(bundleText, { assetsDir: inside }),
-    ).rejects.toThrow(/outside/i);
-    await expect(
-      startVisualSession(bundleText, { assetsDir: scratch }),
-    ).rejects.toThrow(/outside/i);
-    await expect(
-      startVisualSession(bundleText, { assetsDir: join(scratch, "..") }),
-    ).rejects.toThrow(/outside/i);
+    // The package, what contains it and the studio build are refused: the
+    // build is what the session serves, and asset bytes stay out of the package.
+    const aliasToBuild = join(scratch, "alias-to-build");
+    await symlink(join(projectRoot, "dist"), aliasToBuild);
+    for (const refused of [
+      projectRoot,
+      join(projectRoot, ".."),
+      join(projectRoot, "tests"),
+      join(projectRoot, "dist"),
+      join(projectRoot, "dist", "assets"),
+      aliasToBuild,
+    ])
+      await expect(
+        startVisualSession(bundleText, { assetsDir: refused }),
+        refused,
+      ).rejects.toThrow(/outside/i);
+    // A directory that would hold the build (or the build's assets) is
+    // refused whichever way it is reached.
+    const fake = join(scratch, "fake-build-for-assets");
+    await fakeBuild(fake);
+    for (const refused of [
+      fake,
+      join(fake, "assets"),
+      join(fake, "assets", "sub"),
+    ])
+      await expect(
+        startVisualSession(bundleText, { assetsDir: refused, studioDir: fake }),
+        refused,
+      ).rejects.toThrow(/outside/i);
+    // The launch directory is not served, so an assets directory inside it is
+    // allowed: its bytes are reachable only through the token-guarded document.
     const dir = await assetsDir(await goodFiles());
+    const inLaunch = join(scratch, "assets-in-launch");
+    await mkdir(join(inLaunch, freeId), { recursive: true });
+    for (const name of ["grain", "hero-photo"])
+      await writeFile(
+        join(inLaunch, freeId, name),
+        await readFile(join(dir, freeId, name)),
+      );
     const png = await fixture("pixel.png");
-    const { session } = await open(freeArtifact(), dir);
-    for (const path of [
-      `/${freeId}/hero-photo`,
-      `/@fs${dir}/${freeId}/hero-photo`,
-      `/@fs/${dir}/${freeId}/hero-photo`,
-      `/@fs${dir}/${freeId}/hero-photo?raw`,
-    ]) {
-      const response = await fetch(session.origin + path);
-      expect(Buffer.from(await response.arrayBuffer()).equals(png)).toBe(false);
+    for (const where of [dir, inLaunch]) {
+      const { session, document } = await open(freeArtifact(), where);
+      expect((await document()).status, where).toBe(200);
+      for (const path of [
+        `/${freeId}/hero-photo`,
+        `/assets/${freeId}/hero-photo`,
+        `/@fs${where}/${freeId}/hero-photo`,
+        `/@fs/${where}/${freeId}/hero-photo`,
+        `/@fs${where}/${freeId}/hero-photo?raw`,
+        `/assets-in-launch/${freeId}/hero-photo`,
+      ]) {
+        const response = await fetch(session.origin + path);
+        expect(response.status, path).toBe(403);
+        expect(Buffer.from(await response.arrayBuffer()).equals(png)).toBe(
+          false,
+        );
+      }
     }
   });
 
@@ -1198,7 +1279,8 @@ describe("agent visual session free-mode documents", () => {
       ["serve", "--other", dir],
       ["request", "--assets", dir],
       ["serve", "--assets", join(dir, "nope")],
-      ["serve", "--assets", join(scratch, "assets-inside-root")],
+      ["serve", "--assets", join(projectRoot, "tests")],
+      ["serve", "--assets", join(projectRoot, "dist", "assets")],
     ]) {
       const result = await run(args).exit;
       expect(result.code, args.join(" ")).toBe(1);
@@ -1208,7 +1290,85 @@ describe("agent visual session free-mode documents", () => {
   });
 });
 
-describe("agent visual session serves only the app, whatever the launch directory", () => {
+/**
+ * A minimal studio build: index.html plus hashed files under assets/, with
+ * bait around it that must never be served (siblings of index.html, dot files,
+ * names that need encoding, symbolic links).
+ */
+async function fakeBuild(root: string) {
+  await mkdir(join(root, "assets", "sub"), { recursive: true });
+  await mkdir(join(root, "design", "generated", "x"), { recursive: true });
+  await writeFile(
+    join(root, "index.html"),
+    '<!doctype html><html><head><script type="module" crossorigin src="/assets/app-AbC123.js"></script><link rel="stylesheet" href="/assets/app-XyZ789.css"></head><body><div id="root"></div></body></html>',
+  );
+  const files: Record<string, string | Buffer> = {
+    "app-AbC123.js": "export const app = 1;",
+    "app-XyZ789.css": "body{margin:0}",
+    "font-1.woff2": Buffer.from([0x77, 0x4f, 0x46, 0x32, 1, 2, 3]),
+    "data-1.json": '{"a":1}',
+    "logo-1.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
+    "pic-1.png": Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+    "odd-1.xyz": "unknown type",
+    "page-1.html": "<p>an html file under assets is never rendered</p>",
+    "sub/inner-1.js": "export const inner = 1;",
+    ".hidden-1.js": "hidden",
+    "pct%41.js": "percent",
+    "plus+1.js": "plus",
+    [`.${"en"}v`]: "DOT-SECRET",
+  };
+  for (const [name, content] of Object.entries(files))
+    await writeFile(join(root, "assets", name), content);
+  await writeFile(join(root, "secret.txt"), "BUILD-SIBLING-SECRET");
+  await writeFile(
+    join(root, "design", "generated", "x", "bundle.json"),
+    '{"example":true}',
+  );
+  const outside = join(dirname(root), `${basename(root)}-outside`);
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, "stolen.js"), "OUTSIDE-SECRET");
+  await symlink(join(outside, "stolen.js"), join(root, "assets", "link-1.js"));
+  await symlink(outside, join(root, "assets", "linkdir"));
+}
+
+/** A raw request line, so dot segments and encodings reach the server unnormalized. */
+function rawGet(
+  origin: string,
+  path: string,
+  options: { method?: string; headers?: Record<string, string> } = {},
+) {
+  return new Promise<{
+    status: number;
+    headers: import("node:http").IncomingHttpHeaders;
+    body: Buffer;
+  }>((done, fail) => {
+    const url = new URL(origin);
+    const request = httpRequest(
+      {
+        host: url.hostname,
+        port: url.port,
+        path,
+        method: options.method ?? "GET",
+        headers: options.headers ?? {},
+      },
+      (response) => {
+        const parts: Buffer[] = [];
+        response.on("data", (chunk: Buffer) => parts.push(chunk));
+        response.on("end", () =>
+          done({
+            status: response.statusCode ?? 0,
+            headers: response.headers,
+            body: Buffer.concat(parts),
+          }),
+        );
+      },
+    );
+    request.on("error", fail);
+    request.end();
+  });
+}
+
+describe("agent visual session serves only the prebuilt studio, whatever the launch directory", () => {
   const GENERIC_BODY = '{"error":"Forbidden."}';
   const stops: Array<() => Promise<unknown>> = [];
   /** `/@fs` URL for an absolute path; components are encoded (paths may hold spaces). */
@@ -1228,25 +1388,10 @@ describe("agent visual session serves only the app, whatever the launch director
     return { origin: new URL(output.previewUrl).origin };
   }
 
-  /** A raw request line, so dot segments and encodings reach the server unnormalized. */
-  function raw(origin: string, path: string) {
-    return new Promise<{ status: number; body: string }>((done, fail) => {
-      const url = new URL(origin);
-      const request = httpRequest(
-        { host: url.hostname, port: url.port, path, method: "GET" },
-        (response) => {
-          let body = "";
-          response.setEncoding("utf8");
-          response.on("data", (chunk: string) => (body += chunk));
-          response.on("end", () =>
-            done({ status: response.statusCode ?? 0, body }),
-          );
-        },
-      );
-      request.on("error", fail);
-      request.end();
-    });
-  }
+  const raw = async (origin: string, path: string) => {
+    const result = await rawGet(origin, path);
+    return { status: result.status, body: result.body.toString("utf8") };
+  };
 
   async function expectRefused(origin: string, path: string, secret: string) {
     const result = await raw(origin, path);
@@ -1255,14 +1400,17 @@ describe("agent visual session serves only the app, whatever the launch director
     expect(result.body, path).not.toContain(secret.slice(0, 24));
   }
 
-  it("refuses repository files and a gitignored local file without the token", async () => {
+  const assetsOf = (page: string) =>
+    [...page.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]!);
+
+  it("refuses repository files, sources and dev-server paths without the token", async () => {
     const ignoredDir = join(projectRoot, "test-results");
     await mkdir(ignoredDir, { recursive: true });
     const ignoredName = `s2-secret-${process.pid}-${Date.now()}.txt`;
     const ignoredSecret = "GITIGNORED-LOCAL-SECRET-0123456789";
     const ignoredFile = join(ignoredDir, ignoredName);
     const outside = join(scratch, "outside-the-root");
-    await mkdir(outside);
+    await mkdir(outside, { recursive: true });
     const outsideSecret = "OUTSIDE-THE-ROOT-SECRET-0123456789";
     await writeFile(join(outside, "secret.txt"), outsideSecret);
     await writeFile(ignoredFile, ignoredSecret);
@@ -1277,6 +1425,9 @@ describe("agent visual session serves only the app, whatever the launch director
         "scripts/agent-visual-session.ts",
         "server/agent-visual-session.ts",
         "odd/tasks/session-hardening.md",
+        "src/studio/main.tsx",
+        "src/core/adaptive-guidance.json",
+        "dist/index.html",
       ];
       for (const file of files) {
         const content = await readFile(join(projectRoot, file), "utf8");
@@ -1294,7 +1445,7 @@ describe("agent visual session serves only the app, whatever the launch director
         fsUrl(join(outside, "secret.txt")),
         outsideSecret,
       );
-      // Traversal and encodings must not slip a file past the allowlist.
+      // Traversal, encodings and every dev-server path must be refused.
       for (const path of [
         "/src/../package.json",
         "/src/%2e%2e/package.json",
@@ -1304,14 +1455,40 @@ describe("agent visual session serves only the app, whatever the launch director
         "//package.json",
         "/src//../package.json",
         "/src/studio/main.tsx/../../../package.json",
+        "/assets/../package.json",
+        "/assets/%2e%2e/package.json",
+        "/assets/%2e%2e%2fpackage.json",
+        "/assets/..%2fpackage.json",
+        "/assets/..\\package.json",
+        "/assets/%5c..%5cpackage.json",
+        "/assets/%252e%252e/package.json",
+        "/assets//../package.json",
+        "/assets/./x.js",
+        "/assets/%00",
+        "/assets%2f..%2fpackage.json",
+        "/%69ndex.html",
+        "/index.html%00.png",
+        "/index.html/",
+        "/index.html/..//package.json",
         fsUrl(`/${join(outside, "secret.txt")}`),
         fsUrl(`${projectRoot}/src/../package.json`),
         `/@fs${outside}/../outside-the-root/secret.txt`,
+        "/@vite/client",
+        "/@vite/env",
+        "/@react-refresh",
         "/@id/package.json",
         "/@id/__x00__virtual",
+        "/src/studio/main.tsx",
+        "/src/core/adaptive-guidance.json",
+        "/node_modules/zod/index.js",
         "/node_modules/.bin/tsx",
         "/node_modules/../package.json",
-        "/.env",
+        "/design/generated/shared-workshop/bundle.json",
+        "/dist/index.html",
+        "/dist/assets/",
+        "/assets",
+        "/assets/",
+        `/.${"en"}v`,
         "/.git/config",
         "/package.json?raw",
         "/package.json?import&raw",
@@ -1319,25 +1496,50 @@ describe("agent visual session serves only the app, whatever the launch director
         "/README.md?raw",
         "/src/%00",
       ]) {
-        const result = await raw(origin, path);
+        const result = await rawGet(origin, path);
         expect(result.status, path).toBe(403);
-        expect(result.body, path).toBe(GENERIC_BODY);
+        expect(result.body.toString(), path).toBe(GENERIC_BODY);
+        // The refusal carries the same hardening headers as every reply.
+        expect(result.headers["x-content-type-options"], path).toBe("nosniff");
+        expect(result.headers["cache-control"], path).toBe("no-store");
       }
-      // The app itself keeps loading.
-      const index = await raw(origin, "/");
-      expect(index.status).toBe(200);
-      expect(index.body).toContain("/src/studio/main.tsx");
+      // The app itself keeps loading, with and without the query.
       for (const path of [
+        "/",
         "/index.html",
-        "/src/studio/main.tsx",
-        "/src/core/adaptive-guidance.json",
-        "/@vite/client",
-        "/@react-refresh",
-        "/node_modules/zod/index.js",
-      ])
-        expect((await raw(origin, path)).status, path).toBe(200);
+        "/?agentVisual=1",
+        "/index.html?agentVisual=1",
+      ]) {
+        const page = await rawGet(origin, path);
+        expect(page.status, path).toBe(200);
+        expect(page.headers["content-security-policy"], path).toBe(
+          "frame-src about:",
+        );
+        expect(page.headers["cache-control"], path).toBe("no-store");
+        expect(page.headers["x-content-type-options"], path).toBe("nosniff");
+        expect(page.headers["content-type"], path).toMatch(/^text\/html/);
+      }
     } finally {
       await rm(ignoredFile, { force: true });
+    }
+  }, 60_000);
+
+  it("loads the page's hashed assets without a token, with their content types", async () => {
+    const { origin } = await launch(projectRoot);
+    const page = await raw(origin, "/");
+    const urls = assetsOf(page.body);
+    expect(urls.some((url) => url.endsWith(".js"))).toBe(true);
+    expect(urls.some((url) => url.endsWith(".css"))).toBe(true);
+    for (const url of urls) {
+      const result = await rawGet(origin, url);
+      expect(result.status, url).toBe(200);
+      expect(result.headers["content-type"], url).toMatch(
+        url.endsWith(".js") ? /^text\/javascript/ : /^text\/css/,
+      );
+      expect(result.headers["x-content-type-options"], url).toBe("nosniff");
+      expect(result.headers["content-security-policy"], url).toBeUndefined();
+      const onDisk = await readFile(join(projectRoot, "dist", url));
+      expect(result.body.equals(onDisk), url).toBe(true);
     }
   }, 60_000);
 
@@ -1345,12 +1547,14 @@ describe("agent visual session serves only the app, whatever the launch director
     const broad = join(scratch, "broad-launch");
     await mkdir(join(broad, "private"), { recursive: true });
     await mkdir(join(broad, "node_modules", "left-pad"), { recursive: true });
+    await mkdir(join(broad, "assets"), { recursive: true });
     const marker = "LAUNCH-DIRECTORY-MARKER-0123456789";
     await writeFile(join(broad, "index.html"), `<p>${marker}</p>`);
     await writeFile(join(broad, "notes.txt"), marker);
     await writeFile(join(broad, "credentials"), marker);
     await writeFile(join(broad, "main.js"), `export const x = "${marker}";`);
     await writeFile(join(broad, "private", "key-file"), marker);
+    await writeFile(join(broad, "assets", "mine-1.js"), marker);
     await writeFile(
       join(broad, "node_modules", "left-pad", "index.js"),
       `export default "${marker}";`,
@@ -1361,67 +1565,208 @@ describe("agent visual session serves only the app, whatever the launch director
       "/credentials",
       "/main.js",
       "/private/key-file",
+      "/assets/mine-1.js",
+      "/node_modules/left-pad/index.js",
+      "/src/notes.txt",
       "/@fs" + join(broad, "notes.txt"),
       "/@fs" + join(broad, "private", "key-file"),
       "/@fs" + join(broad, "node_modules", "left-pad", "index.js"),
       "/src/../notes.txt",
     ])
       await expectRefused(origin, path, marker);
-    // Inside the allowed prefixes a missing file is Vite's HTML fallback, never the launch directory's file.
-    for (const path of ["/node_modules/left-pad/index.js", "/src/notes.txt"]) {
-      const result = await raw(origin, path);
-      expect(result.body, path).not.toContain(marker);
-    }
-    // `/` is the packaged app, not the launch directory's index.html.
+    // `/` is the packaged studio, not the launch directory's index.html.
     const index = await raw(origin, "/");
     expect(index.status).toBe(200);
     expect(index.body).not.toContain(marker);
-    expect(index.body).toContain("/src/studio/main.tsx");
-    expect((await raw(origin, "/src/studio/main.tsx")).status).toBe(200);
+    for (const url of assetsOf(index.body))
+      expect((await raw(origin, url)).status, url).toBe(200);
   }, 60_000);
 
-  it("serves the optimizer dependency URLs Vite emits, without a token", async () => {
-    const { origin } = await launch(projectRoot);
-    const main = await raw(origin, "/src/studio/main.tsx");
-    const urls = [...main.body.matchAll(/\/@fs\/[^"'\s]+\/deps\/[^"'\s]+/g)];
-    expect(urls.length).toBeGreaterThan(0);
-    for (const [url] of urls) {
-      const response = await fetch(origin + url);
-      expect(response.status, url).toBe(200);
-      expect(response.headers.get("content-type"), url).toMatch(/javascript/);
-    }
-  }, 60_000);
-});
+  describe("the static server's allowlist", () => {
+    let build: string;
+    let session: Awaited<ReturnType<typeof startVisualSession>>;
+    beforeAll(async () => {
+      build = join(scratch, "static-build");
+      await fakeBuild(build);
+      session = await startVisualSession(bundleText, { studioDir: build });
+      stops.push(() => session.close());
+    });
 
-describe("isInsideFsRoot", () => {
-  it("compares roots and /@fs tails in one form, on Windows and POSIX paths", () => {
-    const win = "C:\\Temp\\vite-x";
-    const cases: Array<[string, string, boolean, boolean]> = [
-      ["/C:/Temp/vite-x/deps/react.js", win, true, true],
-      ["/c:/temp/VITE-X/deps/a.js", win, true, true],
-      ["/C:/Temp/vite-x2/a.js", win, true, false],
-      ["/C:/Temp/secret.txt", win, true, false],
-      ["/D:/Temp/vite-x/a.js", win, true, false],
-      ["/tmp/cache/deps/a.js", "/tmp/cache", false, true],
-      ["/tmp/cache2/a.js", "/tmp/cache", false, false],
-      ["/TMP/cache/a.js", "/tmp/cache", false, false],
-    ];
-    for (const [tail, root, fold, expected] of cases)
-      expect(isInsideFsRoot(tail, root, fold), tail).toBe(expected);
-  });
-});
+    it("serves exactly index.html and the regular files under assets/, byte for byte", async () => {
+      const types: Array<[string, RegExp, string | Buffer]> = [
+        ["/assets/app-AbC123.js", /^text\/javascript/, "export const app = 1;"],
+        ["/assets/app-XyZ789.css", /^text\/css/, "body{margin:0}"],
+        [
+          "/assets/font-1.woff2",
+          /^font\/woff2$/,
+          Buffer.from([0x77, 0x4f, 0x46, 0x32, 1, 2, 3]),
+        ],
+        ["/assets/data-1.json", /^application\/json/, '{"a":1}'],
+        [
+          "/assets/logo-1.svg",
+          /^image\/svg\+xml/,
+          "<svg xmlns='http://www.w3.org/2000/svg'/>",
+        ],
+        [
+          "/assets/pic-1.png",
+          /^image\/png$/,
+          Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+        ],
+        [
+          "/assets/sub/inner-1.js",
+          /^text\/javascript/,
+          "export const inner = 1;",
+        ],
+        // Unknown types and html files under assets/ are opaque bytes, never a page.
+        ["/assets/odd-1.xyz", /^application\/octet-stream$/, "unknown type"],
+        [
+          "/assets/page-1.html",
+          /^application\/octet-stream$/,
+          "<p>an html file under assets is never rendered</p>",
+        ],
+        ["/assets/plus+1.js", /^text\/javascript/, "plus"],
+      ];
+      for (const [path, type, content] of types) {
+        const result = await rawGet(session.origin, path);
+        expect(result.status, path).toBe(200);
+        expect(result.headers["content-type"], path).toMatch(type);
+        expect(result.headers["x-content-type-options"], path).toBe("nosniff");
+        expect(result.headers["cache-control"], path).toBe("no-store");
+        expect(result.headers["content-security-policy"], path).toBeUndefined();
+        expect(result.headers["content-length"], path).toBe(
+          String(result.body.length),
+        );
+        expect(result.body.equals(Buffer.from(content)), path).toBe(true);
+      }
+      const page = await rawGet(session.origin, "/?agentVisual=1");
+      expect(page.status).toBe(200);
+      expect(page.body.toString()).toContain("/assets/app-AbC123.js");
+    });
 
-describe("isPagePath", () => {
-  it("matches the paths Vite answers with HTML, not modules or API routes", () => {
-    for (const path of ["/", "/index.html", "/a/b.HTML", "/x.htm", "/dir/"])
-      expect(isPagePath(path), path).toBe(true);
-    for (const path of [
-      "/src/studio/main.tsx",
-      "/@vite/client",
-      "/__agent_visual/snapshot",
-      "/node_modules/x/index.js",
-    ])
-      expect(isPagePath(path), path).toBe(false);
+    it("refuses siblings, dot files, encoded names, symbolic links and directories", async () => {
+      for (const path of [
+        "/secret.txt",
+        "/design/generated/x/bundle.json",
+        "/assets/.hidden-1.js",
+        `/assets/.${"en"}v`,
+        "/assets/pct%41.js",
+        "/assets/pctA.js",
+        "/assets/pct%2541.js",
+        "/assets/plus%2B1.js",
+        "/assets/link-1.js",
+        "/assets/linkdir/stolen.js",
+        "/assets/linkdir",
+        "/assets/sub",
+        "/assets/sub/",
+        "/assets/sub/..%2f..%2fsecret.txt",
+        "/assets/nope-1.js",
+        "/assets/app-AbC123.js/",
+        "/assets/app-AbC123.js/x",
+        "/assets/APP-ABC123.JS",
+        "/assets/../secret.txt",
+        "/assets/%2e%2e/secret.txt",
+        "/index.htm",
+        "/INDEX.HTML",
+      ]) {
+        const result = await rawGet(session.origin, path);
+        expect(result.status, path).toBe(403);
+        expect(result.body.toString(), path).toBe(GENERIC_BODY);
+        expect(result.body.toString(), path).not.toMatch(/SECRET|DOT-/);
+      }
+    });
+
+    it("answers HEAD without a body, and refuses other methods on served paths", async () => {
+      for (const path of ["/", "/assets/app-AbC123.js"]) {
+        const head = await rawGet(session.origin, path, { method: "HEAD" });
+        expect(head.status, path).toBe(200);
+        expect(head.body.length, path).toBe(0);
+        expect(Number(head.headers["content-length"]), path).toBeGreaterThan(0);
+        expect(head.headers["x-content-type-options"], path).toBe("nosniff");
+        for (const method of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"]) {
+          const result = await rawGet(session.origin, path, { method });
+          expect(result.status, `${method} ${path}`).toBe(405);
+          expect(result.headers.allow, `${method} ${path}`).toBe("GET, HEAD");
+        }
+      }
+      const page = await rawGet(session.origin, "/", { method: "HEAD" });
+      expect(page.headers["content-security-policy"]).toBe("frame-src about:");
+      // A method on a path outside the allowlist is still a plain 403.
+      const refused = await rawGet(session.origin, "/secret.txt", {
+        method: "POST",
+      });
+      expect(refused.status).toBe(403);
+    });
+
+    it("keeps the host check in front of every path", async () => {
+      const port = new URL(session.origin).port;
+      for (const path of ["/", "/assets/app-AbC123.js", "/secret.txt"])
+        for (const host of ["evil.example", "localhost", `localhost:${port}`]) {
+          const result = await rawGet(session.origin, path, {
+            headers: { Host: host },
+          });
+          expect(result.status, `${host} ${path}`).toBe(403);
+          expect(result.body.toString(), `${host} ${path}`).toBe(
+            '{"error":"Forbidden host."}',
+          );
+        }
+    });
+
+    it("serves the same build when reached through a symbolic link, and not what lies beside it", async () => {
+      const link = join(scratch, "static-build-link");
+      await symlink(build, link);
+      const viaLink = await startVisualSession(bundleText, { studioDir: link });
+      try {
+        const asset = await rawGet(viaLink.origin, "/assets/app-AbC123.js");
+        expect(asset.status).toBe(200);
+        expect((await rawGet(viaLink.origin, "/")).status).toBe(200);
+        for (const path of [
+          "/secret.txt",
+          "/assets/link-1.js",
+          "/assets/../secret.txt",
+        ])
+          expect((await rawGet(viaLink.origin, path)).status, path).toBe(403);
+      } finally {
+        await viaLink.close();
+      }
+    });
+
+    it("never serves an index.html or assets directory that is itself a link out of the build", async () => {
+      const outside = join(scratch, "linked-out");
+      await mkdir(join(outside, "assets"), { recursive: true });
+      await writeFile(join(outside, "assets", "x-1.js"), "OUTSIDE-SECRET");
+      const indexLinked = join(scratch, "index-linked-build");
+      await fakeBuild(indexLinked);
+      await rm(join(indexLinked, "index.html"));
+      await writeFile(join(outside, "page.html"), "<p>OUTSIDE-SECRET</p>");
+      await symlink(
+        join(outside, "page.html"),
+        join(indexLinked, "index.html"),
+      );
+      await expect(
+        startVisualSession(bundleText, { studioDir: indexLinked }),
+      ).rejects.toThrow(/npm run build/);
+      const assetsLinked = join(scratch, "assets-linked-build");
+      await fakeBuild(assetsLinked);
+      await rm(join(assetsLinked, "assets"), { recursive: true });
+      await symlink(join(outside, "assets"), join(assetsLinked, "assets"));
+      // The page needs its assets, so a linked (hence unread) directory is an incomplete build...
+      await expect(
+        startVisualSession(bundleText, { studioDir: assetsLinked }),
+      ).rejects.toThrow(/incomplete/);
+      // ...and with a page that needs none, the linked directory is still not served.
+      await writeFile(join(assetsLinked, "index.html"), "<!doctype html><p>x");
+      const linked = await startVisualSession(bundleText, {
+        studioDir: assetsLinked,
+      });
+      try {
+        expect((await rawGet(linked.origin, "/assets/x-1.js")).status).toBe(
+          403,
+        );
+        expect((await rawGet(linked.origin, "/")).status).toBe(200);
+      } finally {
+        await linked.close();
+      }
+    });
   });
 });
 
@@ -1686,5 +2031,385 @@ describe("session input is decoded strictly and never echoed", () => {
       expect(after.bundle.proposals[0].name).toBe("Señal 2");
       expect(after.version).toBe(before.version + 2);
     });
+  });
+});
+
+describe("agent visual session --out (the round is saved in the project)", () => {
+  const parsed = JSON.parse(bundleText);
+  const freeId: string = parsed.proposals[0].id;
+  const plainId: string = parsed.proposals[1].id;
+  const withFree = () => {
+    const data = structuredClone(parsed);
+    data.proposals[0].free = freeArtifact();
+    return JSON.stringify(data);
+  };
+  const dirs: string[] = [];
+  const sessions: { close: () => Promise<void> }[] = [];
+  afterAll(async () => {
+    await Promise.all(sessions.map((session) => session.close()));
+    await Promise.all(
+      dirs.map((dir) => rm(dir, { recursive: true, force: true })),
+    );
+  });
+  const temp = async (prefix: string) => {
+    const dir = await mkdtemp(join(tmpdir(), prefix));
+    dirs.push(dir);
+    return dir;
+  };
+  async function assets() {
+    const dir = await temp("round-assets-");
+    await mkdir(join(dir, freeId));
+    for (const [name, file] of [
+      ["grain", "grain.svg"],
+      ["hero-photo", "pixel.png"],
+    ] as const)
+      await writeFile(
+        join(dir, freeId, name),
+        await readFile(
+          resolve(projectRoot, "tests/fixtures/free-assets", file),
+        ),
+      );
+    return dir;
+  }
+  async function start(
+    input: string,
+    options: Parameters<typeof startVisualSession>[1],
+  ) {
+    const warnings: string[] = [];
+    const session = await startVisualSession(input, {
+      onOutputError: (line) => warnings.push(line),
+      ...options,
+    });
+    sessions.push(session);
+    const { origin } = session;
+    const call = (
+      path: string,
+      token: string,
+      body?: unknown,
+    ): Promise<Response> =>
+      fetch(origin + path, {
+        method: body === undefined ? "GET" : "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body === undefined
+            ? {}
+            : { Origin: origin, "Content-Type": "application/json" }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    return {
+      session,
+      warnings,
+      snapshot: async () =>
+        (
+          await call("/__agent_visual/snapshot", session.browserToken)
+        ).json() as Promise<{
+          bundle: typeof parsed;
+          selectedId: string | null;
+          version: number;
+        }>,
+      document: async (id: string) =>
+        (
+          (await (
+            await call(
+              `/__agent_visual/document?id=${id}`,
+              session.browserToken,
+            )
+          ).json()) as { document: string }
+        ).document,
+      choose: (id: string, version: number) =>
+        call("/__agent_visual/choose", session.browserToken, { id, version }),
+      replace: (id: string, version: number, bundle: unknown) =>
+        call("/__agent_visual/replace", session.agentToken, {
+          id,
+          version,
+          bundle,
+        }),
+    };
+  }
+  const json = async (path: string) =>
+    JSON.parse(await readFile(path, "utf8")) as any;
+  /** Every file below `dir`, relative, sorted. */
+  const tree = async (dir: string): Promise<string[]> =>
+    (await readdir(dir, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
+      .sort();
+
+  it("writes bundle.json and a small session.json on start, creating the directory", async () => {
+    const out = join(await temp("round-out-"), "nested", "round");
+    const { snapshot, session } = await start(bundleText, { outDir: out });
+    expect(await tree(out)).toEqual(["bundle.json", "session.json"]);
+    expect((await snapshot()).bundle).toEqual(
+      await json(join(out, "bundle.json")),
+    );
+    const info = await json(join(out, "session.json"));
+    expect(Object.keys(info).sort()).toEqual([
+      "selectedId",
+      "startedAt",
+      "version",
+    ]);
+    expect(new Date(info.startedAt).toISOString()).toBe(info.startedAt);
+    expect(info.version).toBe(0);
+    expect(info.selectedId).toBeNull();
+    // An existing, empty directory is fine too.
+    const existing = await temp("round-existing-");
+    await start(bundleText, { outDir: existing });
+    expect(await tree(existing)).toEqual(["bundle.json", "session.json"]);
+    expect(session.previewUrl).not.toContain(out);
+  });
+
+  it("writes nothing anywhere without outDir", async () => {
+    const before = await tree(scratch);
+    const { choose, replace, snapshot } = await start(bundleText, {});
+    const first = (await snapshot()).bundle.proposals[0];
+    expect((await choose(first.id, 0)).status).toBe(200);
+    const next = structuredClone(parsed);
+    next.proposals[0].name = "Renamed";
+    expect((await replace(first.id, 1, next)).status).toBe(200);
+    expect(await tree(scratch)).toEqual(before);
+  });
+
+  it("saves the chosen proposal with its free document exactly as served, and every replacement with history", async () => {
+    const out = join(await temp("round-out-"), "round");
+    const { session, snapshot, choose, replace, document, warnings } =
+      await start(withFree(), { outDir: out, assetsDir: await assets() });
+    const original = await json(join(out, "bundle.json"));
+
+    // Choose a free proposal: its structure and the composed document.
+    expect((await choose(freeId, 0)).status).toBe(200);
+    expect(await tree(out)).toEqual([
+      "bundle.json",
+      `chosen/${freeId}/document.html`,
+      `chosen/${freeId}/proposal.json`,
+      `chosen/${freeId}/tokens.css`,
+      `chosen/${freeId}/tokens.json`,
+      "session.json",
+    ]);
+    const served = await document(freeId);
+    expect(served).toContain("data:image/png;base64,");
+    expect(
+      await readFile(join(out, "chosen", freeId, "document.html"), "utf8"),
+    ).toBe(served);
+    expect(await json(join(out, "chosen", freeId, "proposal.json"))).toEqual(
+      (await snapshot()).bundle.proposals[0],
+    );
+    expect(await json(join(out, "session.json"))).toMatchObject({
+      version: 1,
+      selectedId: freeId,
+    });
+
+    // A structured-only proposal has no document.html.
+    expect((await choose(plainId, 1)).status).toBe(200);
+    expect(await tree(out)).toContain(`chosen/${plainId}/proposal.json`);
+    // The tokens are written for every chosen proposal, free or not, and are
+    // exactly what the pure adaptive export gives for the proposal as served.
+    for (const [id, index] of [
+      [freeId, 0],
+      [plainId, 1],
+    ] as const) {
+      const proposal = (await snapshot()).bundle.proposals[index];
+      const expected = exportAdaptiveTokens(proposal);
+      expect(
+        await readFile(join(out, "chosen", id, "tokens.json"), "utf8"),
+      ).toBe(expected.tokensJson);
+      expect(
+        await readFile(join(out, "chosen", id, "tokens.css"), "utf8"),
+      ).toBe(expected.css);
+    }
+    expect(await tree(out)).not.toContain(`chosen/${plainId}/document.html`);
+
+    // Replace: bundle.json is the new bundle, the previous one is kept in history.
+    expect((await choose(freeId, 2)).status).toBe(200);
+    const next = structuredClone(await json(join(out, "bundle.json")));
+    next.proposals[0].name = "Renamed by the agent";
+    expect((await replace(freeId, 3, next)).status).toBe(200);
+    expect((await json(join(out, "bundle.json"))).proposals[0].name).toBe(
+      "Renamed by the agent",
+    );
+    expect(await json(join(out, "bundle.json"))).toEqual(
+      (await snapshot()).bundle,
+    );
+    expect(await json(join(out, "history", "bundle-3.json"))).toEqual(original);
+    expect(await json(join(out, "session.json"))).toMatchObject({ version: 4 });
+
+    // A second replace keeps both previous bundles.
+    const again = structuredClone(next);
+    again.proposals[0].name = "Renamed twice";
+    expect((await replace(freeId, 4, again)).status).toBe(200);
+    expect(
+      (await json(join(out, "history", "bundle-4.json"))).proposals[0].name,
+    ).toBe("Renamed by the agent");
+    expect(await tree(out)).toContain("history/bundle-3.json");
+
+    // No temporary files stay behind, and neither token is in any written file.
+    const files = await tree(out);
+    expect(files.filter((name) => /tmp/i.test(name))).toEqual([]);
+    for (const name of files) {
+      const text = await readFile(join(out, name), "utf8");
+      expect(text, name).not.toContain(session.browserToken);
+      expect(text, name).not.toContain(session.agentToken);
+    }
+    expect(warnings).toEqual([]);
+  });
+
+  it("refuses an output path that is a file, inside a file, or overlaps the studio build or package", async () => {
+    const file = join(await temp("round-file-"), "not-a-dir");
+    await writeFile(file, "keep");
+    await expect(
+      startVisualSession(bundleText, { outDir: file }),
+    ).rejects.toThrow(/output directory/i);
+    expect(await readFile(file, "utf8")).toBe("keep");
+    await expect(
+      startVisualSession(bundleText, { outDir: join(file, "sub") }),
+    ).rejects.toThrow(/output directory/i);
+    const link = join(await temp("round-link-"), "to-build");
+    await symlink(join(projectRoot, "dist"), link);
+    const fake = join(await temp("round-fake-"), "build");
+    await fakeBuild(fake);
+    for (const refused of [
+      projectRoot,
+      join(projectRoot, ".."),
+      join(projectRoot, "tests"),
+      join(projectRoot, "round-output"),
+      join(projectRoot, "dist"),
+      join(projectRoot, "dist", "assets"),
+      join(projectRoot, "dist", "does", "not", "exist"),
+      link,
+      join(link, "assets"),
+    ])
+      await expect(
+        startVisualSession(bundleText, { outDir: refused }),
+        refused,
+      ).rejects.toThrow(/outside/i);
+    for (const refused of [fake, join(fake, "assets"), join(fake, "new")])
+      await expect(
+        startVisualSession(bundleText, { outDir: refused, studioDir: fake }),
+        refused,
+      ).rejects.toThrow(/outside/i);
+    // Nothing was created by a refusal.
+    await expect(stat(join(projectRoot, "round-output"))).rejects.toThrow();
+    await expect(stat(join(projectRoot, "dist", "does"))).rejects.toThrow();
+  });
+
+  it("reports a write failure on stderr and keeps the session and its responses unchanged", async () => {
+    const out = join(await temp("round-out-"), "round");
+    const { session, choose, snapshot, warnings, document } = await start(
+      withFree(),
+      { outDir: out, assetsDir: await assets() },
+    );
+    // Make the chosen/ directory impossible to create.
+    await writeFile(join(out, "chosen"), "in the way");
+    const response = await choose(freeId, 0);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ selectedId: freeId, version: 1 });
+    expect((await snapshot()).selectedId).toBe(freeId);
+    expect(await document(freeId)).toContain("data:image/png;base64,");
+    expect(warnings.length).toBeGreaterThan(0);
+    for (const line of warnings) {
+      expect(line.endsWith("\n")).toBe(true);
+      const report = JSON.parse(line) as Record<string, string>;
+      expect(Object.keys(report)).toEqual(["warning"]);
+      expect(report.warning).toMatch(/chosen/);
+      expect(line).not.toContain(session.browserToken);
+      expect(line).not.toContain(session.agentToken);
+    }
+    // The session keeps accepting work after the failure.
+    expect((await choose(plainId, 1)).status).toBe(200);
+  });
+
+  it("reports an unreadable asset for the document but still saves the proposal", async () => {
+    const out = join(await temp("round-out-"), "round");
+    // Free proposal with assets but no --assets directory: the document cannot be composed.
+    const { choose, warnings } = await start(withFree(), { outDir: out });
+    expect((await choose(freeId, 0)).status).toBe(200);
+    expect(await tree(out)).toContain(`chosen/${freeId}/proposal.json`);
+    expect(await tree(out)).toContain(`chosen/${freeId}/tokens.json`);
+    expect(await tree(out)).toContain(`chosen/${freeId}/tokens.css`);
+    expect(await tree(out)).not.toContain(`chosen/${freeId}/document.html`);
+    expect(warnings.map((line) => JSON.parse(line).warning).join("\n")).toMatch(
+      /document\.html/,
+    );
+  });
+
+  it("starts with --out on the session script and saves the round", async () => {
+    const out = join(await temp("round-cli-"), "round");
+    const child = spawn(
+      resolve(projectRoot, "node_modules/.bin/tsx"),
+      [
+        resolve(projectRoot, "scripts/agent-visual-session.ts"),
+        "serve",
+        "--out",
+        out,
+      ],
+      {
+        stdio: "pipe",
+        cwd: scratch,
+        env: { ...process.env, TMPDIR: tempRoot },
+      },
+    );
+    child.stdin.end(bundleText);
+    let stdout = "";
+    let stderr = "";
+    child.stderr.on("data", (data: Buffer) => (stderr += data.toString()));
+    const line = new Promise<string>((done) =>
+      child.stdout.on("data", (data: Buffer) => {
+        stdout += data.toString();
+        if (stdout.includes("\n")) done(stdout.split("\n")[0]!);
+      }),
+    );
+    const closed = new Promise((done) => child.on("close", done));
+    try {
+      const output = JSON.parse(await line);
+      expect(await tree(out)).toEqual(["bundle.json", "session.json"]);
+      const url = new URL(output.previewUrl);
+      const id = (await json(join(out, "bundle.json"))).proposals[0].id;
+      const response = await fetch(`${url.origin}/__agent_visual/choose`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${url.hash.slice(1)}`,
+          Origin: url.origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ id, version: 0 }),
+      });
+      expect(response.status).toBe(200);
+      expect(await tree(out)).toContain(`chosen/${id}/proposal.json`);
+      expect(await tree(out)).toContain(`chosen/${id}/tokens.json`);
+      expect(await tree(out)).toContain(`chosen/${id}/tokens.css`);
+      for (const name of await tree(out)) {
+        const text = await readFile(join(out, name), "utf8");
+        expect(text).not.toContain(url.hash.slice(1));
+        expect(text).not.toContain(output.agentToken);
+      }
+      expect(stderr).toBe("");
+    } finally {
+      child.kill("SIGTERM");
+      await closed;
+    }
+    // Bad arguments and a refused directory keep the usual failure shape.
+    const file = join(await temp("round-cli-file-"), "f");
+    await writeFile(file, "x");
+    for (const args of [
+      ["serve", "--out"],
+      ["serve", "--out", out, "--out", out],
+      ["request", "--out", out],
+      ["serve", "--out", file],
+      ["serve", "--out", join(projectRoot, "dist")],
+    ]) {
+      const bad = spawn(
+        resolve(projectRoot, "node_modules/.bin/tsx"),
+        [resolve(projectRoot, "scripts/agent-visual-session.ts"), ...args],
+        { stdio: "pipe", cwd: scratch },
+      );
+      bad.stdin.end(bundleText);
+      let text = "";
+      let error = "";
+      bad.stdout.on("data", (data: Buffer) => (text += data.toString()));
+      bad.stderr.on("data", (data: Buffer) => (error += data.toString()));
+      await new Promise((done) => bad.on("close", done));
+      expect(text, args.join(" ")).toBe("");
+      expect(JSON.parse(error).error, args.join(" ")).toBeTruthy();
+    }
   });
 });
