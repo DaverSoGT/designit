@@ -37,6 +37,7 @@ Every command except `install-browser` reads its input from stdin and writes one
 | `designit check layout [--assets <dir>] [--json] < bundle.json`   | Renders the free documents at the two Use-view widths and fails (exit 1) on hard findings: tiny text, text crossing its container, overlapping text. |
 | `designit to-design --from <round> --slug <slug> [--root <dir>] [--feature <path>] [--height <px>]` | Hands the chosen proposal of a saved round to gentle-design as `design/<slug>/` (below). Reads nothing from stdin. |
 | `designit validate < bundle.json`                                 | Validates the bundle and prints a one-line summary; exit 1 with the issue when it is invalid.                                                        |
+| `designit guide [topic]`                                          | Prints the bundled authoring guidance as Markdown: the topics without an argument, a topic's text with one (below).                  |
 | `designit install-browser`                                        | Downloads Chromium for the checks.                                                                                                                   |
 | `designit --help`, `designit --version`                           | Usage and version.                                                                                                                                   |
 
@@ -92,6 +93,20 @@ designit-tokens.css     the same tokens as CSS custom properties
 - **Never overwrites.** It refuses (exit 1, nothing written) a slug that is not kebab-case (`my-design`: lowercase letters and digits, single hyphens, at most 64 characters), a slug whose `design/<slug>/` already exists, a round where no proposal was chosen, and a round that lacks `session.json`, `bundle.json` or the chosen `proposal.json`, `document.html`, `tokens.json` or `tokens.css` (a structured-only proposal has no `document.html`). The round is checked completely before anything is created.
 - **Atomic.** `design/<slug>/` is created exclusively, so of two concurrent runs only one succeeds; each file is written to a temporary file and renamed into place, `design.json` last. A failed write removes what that run created.
 - **Output and exit codes.** One JSON line on stdout with absolute paths: `{slug, dir, artboard, designJson, tokens: {json, css}}`. Exit 0 success; 1 an unusable round, slug or destination (including an existing slug); 2 a usage error (a missing, repeated or unknown option, a `--height` that is not a whole number of pixels).
+
+### Guidance
+
+The authoring guidance ships inside the command, so an agent in any project can read it without this repository. `designit guide` lists the topics with a line each; `designit guide <topic>` prints one as Markdown on stdout (exit 0), and an unknown topic exits 2 and lists the valid ones.
+
+| Topic       | What it covers                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `authoring` | Free-mode steps: the goal question, diverge-first concepts, image sources, writing and serving assets.                    |
+| `checks`    | `designit check distinct` and `check layout`, their rules and limits, and how the Use view frames a document.             |
+| `contract`  | The bundle, proposal and free artifact contract: `free.concept`, the document and asset manifest, caps, rendering duties. |
+| `session`   | `serve`, `--out`, the agent protocol, `to-design`, tokens and links.                                                      |
+| `rules`     | The adaptive guidance rules, principles and supported primitives (`src/core/adaptive-guidance.json`).                     |
+
+The text is not a copy: `npm run build:cli` embeds sections of `docs/agent-visual-walkthrough.md`, `docs/agent-visual-session.md`, `docs/adaptive-engine.md` and the guidance JSON into `dist-cli/designit.js`, so those files stay the single source. Links between documents become `designit guide <topic>`.
 
 ### The session link and token
 

@@ -27,6 +27,12 @@ import {
   TO_DESIGN_USAGE,
 } from "./to-design";
 import {
+  GUIDE_TOPICS,
+  GUIDE_USAGE,
+  renderGuide,
+  renderGuideList,
+} from "./guide";
+import {
   installChromium,
   launchChromium,
   type ChromiumLauncher,
@@ -46,6 +52,7 @@ const COMMANDS = {
   layout: "designit check layout [--assets <dir>] [--json]",
   toDesign: TO_DESIGN_USAGE,
   validate: "designit validate",
+  guide: GUIDE_USAGE,
   install: "designit install-browser",
 };
 
@@ -87,6 +94,10 @@ Usage:
       {slug, dir, artboard, designJson, tokens}. Reads nothing from stdin.
   ${COMMANDS.validate}
       Bundle on stdin. Validates it and prints a one-line summary.
+  ${COMMANDS.guide}
+      Prints the authoring guidance bundled in this package, as Markdown:
+      without a topic, the topics (${GUIDE_TOPICS.map((topic) => topic.name).join(", ")}) with a line each;
+      with one, its text. Needs no repository files, network or stdin.
   ${COMMANDS.install}
       Downloads Chromium for the checks. It is the only command that uses
       the network for that, and nothing else installs it implicitly.
@@ -229,6 +240,17 @@ export async function runCli(
           1,
         );
       }
+    }
+    case "guide": {
+      if (rest.length > 1) return usage(`Usage: ${COMMANDS.guide}`);
+      const [topic] = rest;
+      const text = topic === undefined ? renderGuideList() : renderGuide(topic);
+      if (text === undefined)
+        return usage(
+          `Usage: ${COMMANDS.guide}. Unknown topic "${topic}"; valid topics: ${GUIDE_TOPICS.map((known) => known.name).join(", ")}.`,
+        );
+      io.stdout.write(text);
+      return { code: 0 };
     }
     case "install-browser": {
       if (rest.length) return usage(`Usage: ${COMMANDS.install}`);

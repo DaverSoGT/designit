@@ -164,6 +164,7 @@ describe("designit --help and --version", () => {
         "designit to-design --from <round dir> --slug <slug>",
         "[--root <dir>] [--feature <path>] [--height <px>]",
         "designit validate",
+        "designit guide [topic]",
         "designit install-browser",
         "--version",
       ])
@@ -207,6 +208,8 @@ describe("designit usage errors", () => {
       "to-design with a bad --height",
       ["to-design", "--from", "r", "--slug", "x", "--height", "tall"],
     ],
+    ["guide with an unknown topic", ["guide", "colour"]],
+    ["guide with two topics", ["guide", "rules", "session"]],
     ["--out on request", ["request", "--out", "x"]],
     ["--out on validate", ["validate", "--out", "x"]],
     ["--version with an argument", ["--version", "--json"]],
