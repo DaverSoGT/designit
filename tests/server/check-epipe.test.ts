@@ -1,12 +1,24 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
+import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
+import { isBrowserMissing } from "../../src/cli/chromium";
 
 /**
  * A reader that closes stdout before a passing check prints its report must
  * not change the check's own exit code (0) or print a stack trace.
  */
+/**
+ * The checks need Chromium, which is downloaded separately. Without it these
+ * cases are skipped, not failed: run `designit install-browser` (or
+ * `npx playwright-core install chromium`) to enable them.
+ */
+const browserInstalled = await chromium.launch().then(
+  (browser) => browser.close().then(() => true),
+  (error: unknown) => !isBrowserMissing(error),
+);
+
 async function bundle(dir: string, names: string[]) {
   const candidate = JSON.parse(
     await readFile("design/generated/shared-workshop/bundle.json", "utf8"),
@@ -20,9 +32,11 @@ async function bundle(dir: string, names: string[]) {
 }
 
 async function runWithClosedStdout(script: string, input: string) {
-  const child = spawn("./node_modules/.bin/tsx", [script, "--json"], {
-    stdio: "pipe",
-  });
+  const child = spawn(
+    process.execPath,
+    ["node_modules/tsx/dist/cli.mjs", script, "--json"],
+    { stdio: "pipe" },
+  );
   let stderr = "";
   child.stderr.on("data", (chunk) => (stderr += chunk));
   child.stdout.destroy();
@@ -36,12 +50,16 @@ describe.each([
   ["scripts/check-distinct.ts", "distinct-bundle", ["poster-a", "grid"]],
   ["scripts/check-layout.ts", "layout-bundle", ["clean"]],
 ])("%s with stdout closed early", (script, dir, names) => {
-  it("keeps the check's own exit code and prints no stack trace", async () => {
-    const { code, stderr } = await runWithClosedStdout(
-      script,
-      await bundle(dir, names),
-    );
-    expect(stderr).not.toMatch(/EPIPE|\n\s+at /);
-    expect(code).toBe(0);
-  }, 60_000);
+  it.skipIf(!browserInstalled)(
+    "keeps the check's own exit code and prints no stack trace",
+    async () => {
+      const { code, stderr } = await runWithClosedStdout(
+        script,
+        await bundle(dir, names),
+      );
+      expect(stderr).not.toMatch(/EPIPE|\n\s+at /);
+      expect(code).toBe(0);
+    },
+    60_000,
+  );
 });
