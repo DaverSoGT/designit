@@ -15,12 +15,12 @@ designit explores new directions: nine proposals, concepts first, rendered check
 
 ## 2. The flow
 
-Run commands from the project directory. Every `designit` command except `install-browser` reads its input from stdin. Run `designit --help` if a flag is unclear.
+Run commands from the project directory. Every `designit` command except `install-browser`, `guide` and `to-design` reads its input from stdin. Run `designit --help` if a flag is unclear; `designit guide` lists the guidance topics (authoring, checks, contract, session, rules) and `designit guide <topic>` prints one. Mentions of source files or of npm scripts inside `designit guide` output are informational: they describe how designit itself is built. Never look for those files or run those scripts; the `designit` subcommands are the interface.
 
-1. **Ask the prototype goal** (what the human wants to implement) before any concept or image source; see "Authoring free-mode proposals" in `docs/agent-visual-walkthrough.md`.
+1. **Ask the prototype goal** (what the human wants to implement) before any concept or image source; the guidance is `designit guide authoring`.
 2. **Request**: pipe the project context to `designit request` and ask the questions in `issues`. Repeat until `request` is present. Never ask the human to edit JSON.
-3. **Concepts**: delegate to `design-concepts` (`design-concepts-fallback` only if the primary fails to start on quota or availability). Output: nine diverge-first concepts, no HTML.
-4. **Implementation**: delegate to `design-implementer` (fallback `design-implementer-fallback`, same rule). It authors nine free documents and the bundle, validates, and runs the checks below until both exit 0, changing designs only.
+3. **Concepts**: the concept agent has no shell, so first save the guidance it reads in the input directory: `designit guide authoring > <input dir>/guide/authoring.txt`, and the same for `contract` and `rules` (create `guide/`). Then delegate to `design-concepts` (`design-concepts-fallback` only if the primary fails to start on quota or availability). Output: nine diverge-first concepts, no HTML.
+4. **Implementation**: delegate to `design-implementer` (fallback `design-implementer-fallback`, same rule). It reads the guidance with `designit guide <topic>`, authors nine free documents and the bundle, validates, and runs the checks below until both exit 0, changing designs only. For its keyboard and axe probes it installs `@playwright/test` and `@axe-core/playwright` in a temporary directory (network; removed afterwards, never added to the project); the verifier does the same.
 5. **Checks**: run `designit check distinct --assets <dir> < bundle.json` and `designit check layout --assets <dir> < bundle.json`. Chromium missing: `designit install-browser` once (it downloads; tell the human first).
 6. **Verification**: delegate to `design-verifier` (read-only). Send every blocker back to the implementer and re-verify until there are none. Suggestions are not blockers.
 7. **Serve**: `designit serve --assets <dir> --out <round dir> < bundle.json`, in the background. Share **only the preview link** (`previewUrl`).

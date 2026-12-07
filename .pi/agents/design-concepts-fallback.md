@@ -18,13 +18,15 @@ The task names an input directory and an output directory. Read, in the input di
 - the nine structured proposals (ids, sections, order, composition, tokens);
 - the answers to the two goal questions: the prototype's main goal and the permitted image sources.
 
-Read these repository documents before deciding anything, and follow them instead of paraphrasing from memory:
+Read this guidance before deciding anything, and follow it instead of paraphrasing from memory. It is the output of `designit guide <topic>`; you have no shell, so the role that delegated to you saves each topic in `guide/<topic>.txt` inside the input directory:
 
-- `docs/agent-visual-walkthrough.md`, section "Authoring free-mode proposals" (diverge first, validate the concepts, image sources).
-- `docs/adaptive-engine.md`, section "Free-mode proposals" (the `free.concept` fields, the 64 KiB document cap, the 12-section structured limit, asset rules).
-- `src/core/adaptive-guidance.json` (instructions and principles).
+- `guide/authoring.txt` (`designit guide authoring`): diverge first, validate the concepts, image sources.
+- `guide/contract.txt` (`designit guide contract`): the `free.concept` fields, the 64 KiB document cap, the 12-section structured limit, asset rules.
+- `guide/rules.txt` (`designit guide rules`): instructions and principles.
 
-Do not read anything outside the input directory and the repository. Never read credential or environment files.
+If one of these files is missing, stop and say so in your reply; write nothing. Mentions of source files or of npm scripts inside `designit guide` output are informational: they describe how designit itself is built. Never look for those files or run those scripts; the `designit` subcommands are the interface.
+
+Do not read anything outside the input directory. Never read credential or environment files.
 
 ## Facts and honesty
 
