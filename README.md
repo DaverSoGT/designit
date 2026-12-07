@@ -8,20 +8,26 @@ A local-first Studio for exploring six employee-workspace design directions, com
 
 ### Install
 
-Use **Node.js 24 LTS**. Install from GitHub (distribution is from the repository, not from npm; `"private": true` keeps the package from being published by accident):
+Use **Node.js 24 LTS**. The recommended install is the prebuilt package from the GitHub Release (distribution is not from npm; `"private": true` keeps the package from being published by accident):
 
 ```sh
-npm i -g github:DaverSoGT/designit
+gh release download v0.1.0 -R DaverSoGT/designit -p 'designit-*.tgz'
+npm i -g ./designit-0.1.0.tgz
 designit --version
-```
-
-The GitHub repository is currently **private**, so installing needs access to it (a GitHub account with permission, signed in for git over HTTPS or SSH). It also builds the studio and the command on install (the `prepare` script), which takes a minute.
-
-The checks render pages in Chromium, which is not part of the package. Install it once, when you first need the checks:
-
-```sh
 designit install-browser
 ```
+
+The repository is **private**, so `gh` (logged in with an account that has access to it) downloads the release asset. Nothing is compiled during install: the tarball already contains the built studio and command.
+
+For development, install from a local clone instead: build first, then install the folder.
+
+```sh
+npm install && npm run build && npm run build:cli && npm i -g .
+```
+
+Direct git installs (`npm i -g github:DaverSoGT/designit`) are not supported for now: npm 11 does not reliably run the build for git dependencies.
+
+The checks render pages in Chromium, which is not part of the package. `designit install-browser` (above) installs it once, when you first need the checks.
 
 It downloads Chromium with the bundled Playwright. No other command installs anything, and a check that cannot find the browser stops and names this command.
 

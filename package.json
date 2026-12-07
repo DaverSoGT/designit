@@ -28,7 +28,7 @@
     "build": "tsc --noEmit && vite build",
     "build:cli": "node scripts/build-cli.mjs",
     "designit": "node dist-cli/designit.js",
-    "prepare": "npm run build && npm run build:cli",
+    "prepare": "node scripts/prepare.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test:e2e": "playwright test",
     "format": "prettier --write src server tests '*.config.ts' package.json tsconfig.json",
