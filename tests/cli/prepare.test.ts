@@ -24,6 +24,18 @@ describe("localInstallEnv", () => {
     expect(env.npm_config_cache).toBe("/c");
   });
 
+  it("drops an inherited allow-scripts setting (npm refuses it in project installs)", () => {
+    const env = localInstallEnv({
+      npm_config_allow_scripts: "designit",
+      "npm_config_allow-scripts": "designit",
+      NPM_CONFIG_ALLOW_SCRIPTS: "designit",
+      "NPM_CONFIG_ALLOW-SCRIPTS": "designit",
+      PATH: "/bin",
+    });
+    expect(Object.keys(env).filter((k) => /allow/i.test(k))).toEqual([]);
+    expect(env.PATH).toBe("/bin");
+  });
+
   it("sets local mode when nothing was inherited", () => {
     const env = localInstallEnv({ HOME: "/h" });
     expect(env).toEqual({

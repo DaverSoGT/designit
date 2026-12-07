@@ -9,7 +9,10 @@ import { join, sep } from "node:path";
  * install. When npm prepares a git dependency during `npm i -g`, it passes
  * npm_config_global=true (and the global prefix) down; a nested install would
  * then use a global layout (bin/, lib/) and devDependencies would not land in
- * node_modules. Returns a copy: forces local mode and drops the prefix.
+ * node_modules. Returns a copy: forces local mode and drops the prefix. An
+ * inherited allow-scripts setting is dropped too: npm refuses it in a
+ * project-scoped install (EALLOWSCRIPTS), and the nested install already runs
+ * with --ignore-scripts.
  * Keys are matched case-insensitively (Windows environment variables are).
  * @param {Record<string, string | undefined>} env
  * @returns {Record<string, string | undefined>}
@@ -18,7 +21,8 @@ export function localInstallEnv(env) {
   /** @type {Record<string, string | undefined>} */
   const out = {};
   for (const [key, value] of Object.entries(env)) {
-    if (/^npm_config_(global|location|prefix)$/i.test(key)) continue;
+    if (/^npm_config_(global|location|prefix|allow[_-]scripts)$/i.test(key))
+      continue;
     out[key] = value;
   }
   out.npm_config_global = "false";
