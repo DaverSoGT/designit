@@ -821,8 +821,8 @@ describe("package manifest", () => {
       expect.arrayContaining(["dist/", "dist-cli/", "LICENSE", "README.md"]),
     );
     expect(manifest.scripts["build:cli"]).toBeTruthy();
-    expect(manifest.scripts["prepare"]).toMatch(/vite build|npm run build/);
-    expect(manifest.scripts["prepare"]).toMatch(/build:cli/);
+    expect(manifest.scripts["prepare"]).toBe("node scripts/prepare.mjs");
+    expect(existsSync(join(root, "scripts", "prepare.mjs"))).toBe(true);
     expect(manifest.scripts["designit"]).toContain("dist-cli/designit.js");
   });
 

@@ -15,7 +15,15 @@ npm i -g github:DaverSoGT/designit
 designit --version
 ```
 
-The GitHub repository is currently **private**, so installing needs access to it (a GitHub account with permission, signed in for git over HTTPS or SSH). It also builds the studio and the command on install (the `prepare` script), which takes a minute.
+The GitHub repository is currently **private**, so installing needs access to it (a GitHub account with permission, signed in for git over HTTPS or SSH). Installing from GitHub builds the package on install (the `prepare` script installs the build dependencies, then builds the studio and the command), so it takes a minute and needs network access for those dependencies.
+
+To install from a local clone instead, build first and install the folder:
+
+```sh
+npm install
+npm run build && npm run build:cli
+npm i -g .
+```
 
 The checks render pages in Chromium, which is not part of the package. Install it once, when you first need the checks:
 
