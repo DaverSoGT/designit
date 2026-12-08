@@ -54,7 +54,7 @@ The two package checks also run locally: `node scripts/release-check.mjs tag vX.
 
 ### Commands
 
-Every command except `install-browser` reads its input from stdin and writes one result to stdout. Errors go to stderr as `{"error": "..."}`. Exit codes: 0 success, 1 invalid input or a failed check, 2 usage error or the command could not run.
+Every command except `install-browser`, `to-design`, `guide`, `agents` and `detect` reads its input from stdin and writes one result to stdout. Errors go to stderr as `{"error": "..."}`. Exit codes: 0 success, 1 invalid input or a failed check, 2 usage error or the command could not run.
 
 | Command                                                           | What it does                                                                                                                                         |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -63,6 +63,7 @@ Every command except `install-browser` reads its input from stdin and writes one
 | `designit check distinct [--assets <dir>] [--json] < bundle.json` | Renders the free documents and fails (exit 1) when two proposals look too alike or one is generic.                                                   |
 | `designit check layout [--assets <dir>] [--json] < bundle.json`   | Renders the free documents at the two Use-view widths and fails (exit 1) on hard findings: tiny text, text crossing its container, overlapping text. |
 | `designit to-design --from <round> --slug <slug> [--root <dir>] [--feature <path>] [--height <px>]` | Hands the chosen proposal of a saved round to gentle-design as `design/<slug>/` (below). Reads nothing from stdin. |
+| `designit detect [--root <dir>]` | Reads an existing project (default: the current directory) and prints a JSON profile: surface kind, framework, screens, design tokens and components, each with evidence (below). Read-only; reads nothing from stdin. |
 | `designit validate < bundle.json`                                 | Validates the bundle and prints a one-line summary; exit 1 with the issue when it is invalid.                                                        |
 | `designit guide [topic]`                                          | Prints the bundled authoring guidance as Markdown: the topics without an argument, a topic's text with one (below).                  |
 | `designit agents install [--global \| --project <dir>] [--force]` | Installs the five design agents and the designit skill into a project or your global Pi configuration (below). Reads nothing from stdin. |
@@ -96,6 +97,27 @@ By default `serve` writes nothing to disk. With `--out <dir>` (resolved against 
 ```
 
 `bundle.json` is rewritten after every replacement, and `chosen/<proposal-id>/` after every choice. Files are written atomically (a temporary file in the same directory, then a rename) and never contain the preview token or the agent token. A directory that is a file, or that lies inside or around the studio install, is refused before anything is served. If a later write fails (disk full, permissions) the session keeps running, answers exactly as before and prints one `{"warning": "..."}` line on stderr per failure. The structured proposal is saved as the validated adaptive spec (`proposal.json`). Its tokens are the three colours (`--color-background`, `--color-text`, `--color-accent`), the font family (`--font-family`: `system-ui, sans-serif`, `Georgia, serif` or `ui-monospace, monospace`) and the spacing of its density (`--spacing-gap`: 12, 24 or 40 px), with the values the preview renders; `tokens.json` and `tokens.css` always carry the same values. The legacy six-direction exports (`design-spec.json`, `manifest.json`) are not produced.
+
+### Detect an existing project (`detect`)
+
+`designit detect [--root <dir>]` looks at a project that already exists and prints one JSON line (the `ProjectProfile` of `src/core/project-profile.ts`) so a redesign can start from what is built:
+
+```
+{ schemaVersion, root,
+  surface:    { kind: landing | spa | dashboard | app-navigation | mobile | unknown,
+                confidence: high | medium | low, alternatives: [{kind, evidence}], evidence: [{path, reason}] },
+  framework:  { name, libraries: [{name, role, path}], evidence },
+  screens:    [{ name, route?, path }],
+  tokens:     { colors, fonts, spacing: [{name, value, path}] },
+  components: [{ kind, name, source: project | library, library?, path, variants?, evidence }],
+  limits:     { filesRead, bytesRead, maxFiles, maxFileBytes, truncated, notes } }
+```
+
+- **Surface kind** comes from the manifests and names: `package.json` dependencies (routers, chart/grid/admin libraries, React Native, Expo, Capacitor, Ionic, `pubspec.yaml` for Flutter), route files (Next `app/` and `pages/`, Nuxt, SvelteKit, Astro, Expo Router) and router configs, sidebar/tab/nav components, and landing sections (hero, pricing, cta, features...). When two kinds both have support, the strongest is `kind` and the others are `alternatives`; nothing recognizable gives `unknown` with `low` confidence.
+- **Tokens** are CSS custom properties (including Tailwind v4 `@theme`), Sass and Less variables, `font-family` declarations and Google Fonts links, `tailwind.config.*` (`colors`, `fontFamily`, `spacing`), `theme.*` files and design-token sources (`*.tokens.json`, `design-tokens.*`, and `tokens.(json|js|ts|mjs|cjs)` inside a `tokens/`, `styles/`, `theme/`, `themes/` or `design-system/` folder).
+- **Components** use the stable kinds `button`, `text-input`, `select`, `toggle` (checkbox, radio, switch), `dialog`, `icon`, `scroll-panel`, `navigation`, `table-list`, `card`, `alert-toast` and `badge-tag`. They come from file names inside component folders (`components/`, `ui/`, `widgets/`...), from the variants they declare (`cva` or `variant: "a" | "b"`), and from what the project imports from a UI library (MUI, Chakra, Ant Design, Headless UI, Radix, Mantine, Vuetify, Ionic...).
+- **Safety.** It never writes in the project and never opens environment or credential material: dotfiles (`.env*`, `.npmrc`, `.netrc`), `*.pem`, `*.key`, `*.p12`, `id_rsa*` and any file whose name contains `secret`, `credential`, `passw`, `api-key`, `private-key` or `service-account`. A name containing `token` is blocked too, except style files (`tokens.css`, `*.scss`...) and the design-token sources above (so `api-token.json`, `token.txt` or a root `tokens.json` are never opened). It skips `node_modules`, `.git` and build output (`dist`, `build`, `.next`, `.nuxt`, `coverage`, `out`, `vendor`) and generated output so it cannot drive the verdict: a `design/` folder holding gentle-design / `to-design` output (a `system.md` or `<slug>/design.json`), a root `reports/`, `playwright-report/`, `test-results/` and `storybook-static/`; each is named in `limits.notes` as `generated:<path>`. Test fixtures, mocks and snapshots (`__fixtures__`, `__mocks__`, `__snapshots__`, `fixtures`, `test-fixtures`) are skipped when they sit under a `test`, `tests`, `__tests__`, `spec`, `e2e` or `cypress` folder (a product folder named `fixtures` elsewhere is still read) and are named as `skipped:<path>`. It never enters a symlinked directory, ignores a symlinked file that resolves outside the root, and reads only text source, config and style files. At most 400 files, 256 KiB of each and 8 MiB in total are read; `limits.truncated` is true, and `limits.notes` says where, only when a cap cut something.
+- Exit codes: 0 with the profile on stdout; 2 with `{"error": "..."}` on stderr for a usage error or a root that is missing, not a directory or unreadable.
 
 ### Hand off to gentle-design
 
