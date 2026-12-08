@@ -42,7 +42,7 @@ npm version patch   # or minor / major: bumps package.json and creates the vX.Y.
 git push --follow-tags
 ```
 
-The workflow checks that the tag is `v` + the `package.json` version, installs, runs `npm run typecheck` and `npx vitest run`, packs the tarball, checks it holds the built command, the agents and the skill, and creates the GitHub Release with `designit-<version>.tgz` attached. If any step fails, nothing is published.
+The workflow checks that the tag is `v` + the `package.json` version, installs, runs `npm run typecheck` and `npx vitest run`, packs the tarball, checks it holds the built command, the agents and the skill, and creates the GitHub Release with `designit-<version>.tgz` attached. If any step fails, nothing is published. Build and tests run in a read-only job; only the separate publish job, which runs no repository code, has write access.
 
 Only plain `vX.Y.Z` tags trigger a release (no `-rc.1` or other suffixes). `git push --follow-tags` pushes annotated tags only, which is what `npm version` creates; a plain `git tag vX.Y.Z` is lightweight and would not be pushed.
 
