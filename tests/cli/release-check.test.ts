@@ -105,53 +105,181 @@ describe("release workflow trigger", () => {
   });
 });
 
-describe("release workflow publish step", () => {
+describe("release workflow jobs", () => {
   const yaml = readFileSync(
     join(root, ".github", "workflows", "release.yml"),
     "utf8",
   );
+  const buildStart = yaml.indexOf("\n  build:\n");
+  const publishStart = yaml.indexOf("\n  publish:\n");
+  const head = yaml.slice(0, buildStart);
+  const build = yaml.slice(buildStart, publishStart);
+  const publish = yaml.slice(publishStart);
 
-  const at = (text: string) => yaml.indexOf(text);
-
-  it("creates a draft, never lets gh create or delete the tag", () => {
-    expect(yaml).toMatch(
-      /gh release create "\$TAG"[^\n]*\\\n(?:.*\\\n)*.*--verify-tag/,
-    );
-    expect(yaml).toMatch(
-      /gh release create "\$TAG"[^\n]*\\\n(?:.*\\\n)*.*--draft/,
-    );
-    expect(yaml).not.toContain("--cleanup-tag");
+  it("has exactly two jobs, build then publish", () => {
+    expect(buildStart).toBeGreaterThan(-1);
+    expect(publishStart).toBeGreaterThan(buildStart);
+    const jobs = yaml.slice(yaml.indexOf("\njobs:\n"));
+    expect(jobs.match(/^ {2}[a-z][\w-]*:\s*$/gm)).toEqual([
+      "  build:",
+      "  publish:",
+    ]);
   });
 
-  it("targets the built commit, not the default branch", () => {
-    expect(yaml).toMatch(
-      /gh release create "\$TAG"[^\n]*\\\n(?:.*\\\n)*.*--target "\$BUILT_SHA"/,
-    );
+  it("grants nothing but read access at the workflow level", () => {
+    expect(head).toMatch(/^permissions:\n {2}contents: read\n/m);
+    expect(head).not.toMatch(/: write/);
   });
 
-  it("checks the tag before the draft, again after it, then publishes", () => {
-    expect(yaml.match(/git ls-remote/g)).toHaveLength(1);
-    expect(yaml).toContain(
-      'git ls-remote origin "refs/tags/${TAG}^{}" "refs/tags/${TAG}"',
-    );
-    const calls = [...yaml.matchAll(/\$\(remote_tag_sha\)/g)].map(
-      (m) => m.index,
-    );
-    expect(calls).toHaveLength(2);
-    expect(calls[0]).toBeLessThan(at("gh release create"));
-    expect(calls[1]).toBeGreaterThan(at("gh release create"));
-    expect(yaml.match(/!= "\$BUILT_SHA"/g)).toHaveLength(2);
-    expect(yaml).toContain('BUILT_SHA="$(git rev-parse HEAD)"');
-    expect(yaml.match(/BUILT_SHA=/g)).toHaveLength(1);
-    expect(yaml).not.toContain("$GITHUB_SHA");
+  it("keeps the per-tag concurrency without cancelling", () => {
+    expect(head).toContain("group: release-${{ github.ref }}");
+    expect(head).toContain("cancel-in-progress: false");
   });
 
-  it("deletes only the draft when the tag moved, then publishes", () => {
-    const del = at('gh release delete "$TAG" --yes');
-    const publish = at('gh release edit "$TAG" --draft=false');
-    expect(del).toBeGreaterThan(at("gh release create"));
-    expect(publish).toBeGreaterThan(del);
-    expect(yaml).toContain("exit 1");
+  describe("build job (runs repository code, read-only)", () => {
+    it("has read-only contents permission and no write access", () => {
+      expect(build).toMatch(/^ {4}permissions:\n {6}contents: read\n/m);
+      expect(build).not.toMatch(/: write/);
+    });
+
+    it("checks out without persisting the credential", () => {
+      expect(build.match(/actions\/checkout@/g)).toHaveLength(1);
+      expect(build).toMatch(
+        /actions\/checkout@v4\n\s+with:\n\s+persist-credentials: false/,
+      );
+    });
+
+    it("never touches gh, the release or the token", () => {
+      expect(build).not.toContain("gh release");
+      expect(build).not.toContain("GH_TOKEN");
+      expect(build).not.toContain("github.token");
+    });
+
+    it("runs the gates in order, then records outputs and uploads", () => {
+      const order = [
+        "release-check.mjs tag",
+        "npm ci",
+        "npm run typecheck",
+        "npx vitest run",
+        "npm pack",
+        "release-check.mjs tarball",
+        "git rev-parse HEAD",
+        "actions/upload-artifact@v4",
+      ].map((text) => build.indexOf(text));
+      expect(order.every((i) => i >= 0)).toBe(true);
+      expect([...order].sort((x, y) => x - y)).toEqual(order);
+    });
+
+    it("exposes the built commit and the tarball name as outputs", () => {
+      expect(build).toMatch(/^ {4}outputs:\n(?: {6}.+\n)*? {6}built_sha: /m);
+      expect(build).toMatch(/^ {4}outputs:\n(?: {6}.+\n)*? {6}tarball: /m);
+      expect(build).toContain('echo "sha=$(git rev-parse HEAD)"');
+      expect(build.match(/git rev-parse HEAD/g)).toHaveLength(1);
+      expect(build).not.toContain("$GITHUB_SHA");
+    });
+
+    it("uploads the tarball as a short-lived artifact that must exist", () => {
+      const upload = build.slice(build.indexOf("actions/upload-artifact@v4"));
+      expect(upload).toMatch(/if-no-files-found: error/);
+      expect(upload).toMatch(/retention-days: \d+/);
+      expect(upload).toMatch(/name: release-tarball/);
+      expect(upload).toContain("path: ${{ steps.built.outputs.tarball }}");
+    });
+  });
+
+  describe("publish job (writes, runs no repository code)", () => {
+    it("needs build and is the only place with write access", () => {
+      expect(publish).toMatch(/^ {4}needs: build$/m);
+      expect(publish).toMatch(/^ {4}permissions:\n {6}contents: write\n/m);
+      expect(yaml.match(/contents: write/g)).toHaveLength(1);
+    });
+
+    it("has no checkout, npm, node or repository scripts", () => {
+      expect(publish).not.toContain("actions/checkout");
+      expect(publish).not.toContain("actions/setup-node");
+      expect(publish).not.toMatch(/\bnpm\b|\bnpx\b|\bnode\b/);
+      expect(publish).not.toContain("scripts/");
+      expect(publish).not.toContain("git rev-parse");
+    });
+
+    it("downloads the tarball artifact the build job uploaded", () => {
+      expect(publish).toContain("actions/download-artifact@v4");
+      expect(publish).toMatch(/name: release-tarball/);
+    });
+
+    it("passes expressions through env, never into shell source", () => {
+      const run = [...publish.matchAll(/run: \|\n((?: {10}.*\n|\n)+)/g)]
+        .map((m) => m[1])
+        .join("");
+      expect(run).not.toContain("${{");
+      expect(publish).toContain(
+        "BUILT_SHA: ${{ needs.build.outputs.built_sha }}",
+      );
+      expect(publish).toContain("TARBALL: ${{ needs.build.outputs.tarball }}");
+    });
+
+    it("creates a draft, never lets gh create or delete the tag", () => {
+      expect(publish).toMatch(
+        /gh release create "\$TAG"[^\n]*\\\n(?:.*\\\n)*.*--verify-tag/,
+      );
+      expect(publish).toMatch(
+        /gh release create "\$TAG"[^\n]*\\\n(?:.*\\\n)*.*--draft/,
+      );
+      expect(yaml).not.toContain("--cleanup-tag");
+    });
+
+    it("targets the built commit from the build output, not the default branch", () => {
+      expect(publish).toMatch(
+        /gh release create "\$TAG"[^\n]*\\\n(?:.*\\\n)*.*--target "\$BUILT_SHA"/,
+      );
+      expect(publish).not.toMatch(/BUILT_SHA=/);
+      expect(yaml).not.toContain("$GITHUB_SHA");
+    });
+
+    it("targets the repository explicitly since there is no checkout", () => {
+      const calls = publish.match(/gh release (create|delete|edit)/g) ?? [];
+      expect(calls).toHaveLength(3);
+      expect(publish.match(/-R "\$GITHUB_REPOSITORY"/g)).toHaveLength(3);
+    });
+
+    it("reads and peels the tag through the authenticated API", () => {
+      expect(yaml).not.toContain("git ls-remote");
+      expect(publish).not.toContain("origin");
+      expect(publish).toContain(
+        'gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}"',
+      );
+      expect(publish).toContain(
+        'gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}"',
+      );
+      expect(publish).toContain('"$type" = tag');
+      expect(publish).toContain('"$type" = commit');
+    });
+
+    it("checks the tag before the draft, again after it, then publishes", () => {
+      const calls = [...publish.matchAll(/\$\(remote_tag_sha\)/g)].map(
+        (m) => m.index,
+      );
+      const create = publish.indexOf("gh release create");
+      expect(calls).toHaveLength(2);
+      expect(calls[0]).toBeLessThan(create);
+      expect(calls[1]).toBeGreaterThan(create);
+      expect(publish.match(/!= "\$BUILT_SHA"/g)).toHaveLength(2);
+    });
+
+    it("deletes only the draft when the tag moved, then publishes", () => {
+      const create = publish.indexOf("gh release create");
+      const del = publish.indexOf('gh release delete "$TAG"');
+      const edit = publish.indexOf('gh release edit "$TAG"');
+      expect(publish).toContain(
+        'gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes',
+      );
+      expect(publish).toContain(
+        'gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false',
+      );
+      expect(del).toBeGreaterThan(create);
+      expect(edit).toBeGreaterThan(del);
+      expect(publish).toContain("exit 1");
+    });
   });
 });
 

@@ -2,23 +2,34 @@ name: Release
 
 # Runs when a tag vX.Y.Z is pushed (npm version patch|minor|major, then
 # git push --follow-tags). Nothing is published unless every step passes.
+#
+# Two jobs: `build` runs repository code (install hooks, tests) with a
+# read-only token and no persisted credential; only `publish`, which checks
+# out and runs nothing from the repository, can write.
 on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      built_sha: ${{ steps.built.outputs.sha }}
+      tarball: ${{ steps.built.outputs.tarball }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -52,39 +63,80 @@ jobs:
           VERSION="$(node -p "require('./package.json').version")"
           node scripts/release-check.mjs tarball "designit-${VERSION}.tgz"
 
+      # The checked-out commit; GITHUB_SHA is the tag object for an annotated
+      # tag, so it cannot be compared with the peeled commit.
+      - name: Record the built commit and the tarball name
+        id: built
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tarball=designit-${VERSION}.tgz" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-tarball
+          path: ${{ steps.built.outputs.tarball }}
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: release-tarball
+          path: release
+
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          BUILT_SHA: ${{ needs.build.outputs.built_sha }}
+          TARBALL: ${{ needs.build.outputs.tarball }}
         run: |
-          VERSION="$(node -p "require('./package.json').version")"
           # A repository ruleset makes v* tags immutable (no update, delete or
           # force push); the checks here are defense in depth. The release is
-          # created as a draft targeting the built commit, the tag is checked
-          # again, and only then is the draft published. The peeled ^{} line
-          # is the commit of an annotated tag.
+          # created as a draft targeting the commit the build job built, the
+          # tag is checked again, and only then is the draft published. There
+          # is no checkout (so no git credential): the tag is read through the
+          # authenticated API, which works for private and public repositories,
+          # and gh gets -R. An annotated tag is peeled to its commit; a missing
+          # tag or an API error prints nothing, so the comparison reports it.
           remote_tag_sha() {
-            git ls-remote origin "refs/tags/${TAG}^{}" "refs/tags/${TAG}" |
-              awk '$2 ~ /\^\{\}$/ { p = $1 } $2 !~ /\^\{\}$/ { l = $1 } END { print (p != "" ? p : l) }'
+            local out type sha
+            out="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)"
+            type="${out% *}" sha="${out#* }"
+            while [ "$type" = tag ]; do
+              out="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)"
+              type="${out% *}" sha="${out#* }"
+            done
+            if [ "$type" = commit ]; then echo "$sha"; fi
           }
-          # The checked-out commit; GITHUB_SHA is the tag object for an
-          # annotated tag, so it cannot be compared with the peeled commit.
-          BUILT_SHA="$(git rev-parse HEAD)"
+          if [ "$TARBALL" != "designit-${TAG#v}.tgz" ] || [ ! -f "release/${TARBALL}" ]; then
+            echo "Unexpected tarball '${TARBALL}' for tag $TAG; not publishing." >&2
+            exit 1
+          fi
           REMOTE_SHA="$(remote_tag_sha)"
           if [ "$REMOTE_SHA" != "$BUILT_SHA" ]; then
             echo "Tag $TAG is missing or moved (remote: ${REMOTE_SHA:-none}, built: $BUILT_SHA); not publishing." >&2
             exit 1
           fi
-          gh release create "$TAG" "designit-${VERSION}.tgz" \
+          gh release create "$TAG" "release/${TARBALL}" \
+            -R "$GITHUB_REPOSITORY" \
             --verify-tag \
             --draft \
             --target "$BUILT_SHA" \
-            --title "designit ${VERSION}" \
+            --title "designit ${TAG#v}" \
             --generate-notes
           REMOTE_SHA="$(remote_tag_sha)"
           if [ "$REMOTE_SHA" != "$BUILT_SHA" ]; then
-            gh release delete "$TAG" --yes
+            gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes
             echo "Tag $TAG moved while publishing (remote: ${REMOTE_SHA:-none}, built: $BUILT_SHA); draft deleted, nothing published." >&2
             exit 1
           fi
-          gh release edit "$TAG" --draft=false
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false
