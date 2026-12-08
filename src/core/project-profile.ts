@@ -180,18 +180,6 @@ export type SurfaceInfo = ProjectProfile["surface"];
 export type ProjectComponent = ProjectProfile["components"][number];
 export type ProjectToken = ProjectProfile["tokens"]["colors"][number];
 
-/**
- * The part of a profile that travels in the adaptive brief once a person has
- * confirmed it (`AdaptiveContext.project`). It reuses the profile's kinds and
- * shapes but is smaller: no evidence, and each list has a tighter cap so the
- * request stays small. `path` stays optional so an entry of a profile can be
- * passed as it is.
- *
- * `confirmedByHuman` is the literal `true`: the field cannot be set without
- * the confirmation and authorization step (the agent shows what `designit
- * detect` found and the person says yes), and `unknown` is not a kind a person
- * can confirm.
- */
 export const ConfirmedSurfaceKindSchema = SurfaceKindSchema.exclude([
   "unknown",
 ]);
@@ -208,6 +196,20 @@ function contextToken() {
     .strict();
 }
 
+/**
+ * The part of a profile that travels in the adaptive brief once a person has
+ * confirmed it (`AdaptiveContext.project`). It reuses only the kind enums
+ * (`SurfaceKindSchema` without `unknown`, `ComponentKindSchema`) and the
+ * `path` string; the object shapes are its own and are smaller: no evidence,
+ * no component `source`, and each list has a tighter cap so the request stays
+ * small. Entries of a detected profile must be projected onto these fields
+ * before they are passed (the objects are strict).
+ *
+ * `confirmedByHuman` is the literal `true`: the field cannot be set without
+ * the confirmation and authorization step (the agent shows what `designit
+ * detect` found and the person says yes). `unknown` is not a kind a person
+ * can confirm.
+ */
 export const ProjectContextSchema = z
   .object({
     kind: ConfirmedSurfaceKindSchema,

@@ -4,15 +4,26 @@ import guidance from "./adaptive-guidance.json";
 
 type JsonObject = Record<string, unknown>;
 
-/** The bundle JSON Schema; without a project the brief's `project` field is left out, so such a request is the one it always was. */
+/**
+ * The bundle JSON Schema; without a project the brief's `project` field is left
+ * out, so such a request is the one it always was. The field is removed at its
+ * exact path (`brief.context.properties.project`) and the helper throws when
+ * the generated schema no longer has it there, so a change in the generator
+ * fails loudly instead of leaving `project` in a no-project request.
+ */
 function bundleSchema(hasProject: boolean) {
   const schema = z.toJSONSchema(AdaptiveBundleSchema);
   if (hasProject) return schema;
-  const context = (
-    (schema.properties as JsonObject | undefined)?.brief as
-      { properties?: { context?: { properties?: JsonObject } } } | undefined
-  )?.properties?.context;
-  if (context?.properties) delete context.properties.project;
+  const contextProperties = (
+    schema.properties as
+      | { brief?: { properties?: { context?: { properties?: JsonObject } } } }
+      | undefined
+  )?.brief?.properties?.context?.properties;
+  if (!contextProperties || !("project" in contextProperties))
+    throw new Error(
+      "bundleSchema: the brief context has no `project` property to remove",
+    );
+  delete contextProperties.project;
   return schema;
 }
 

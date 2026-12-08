@@ -27,7 +27,7 @@ const libraryComponents = (profile: Awaited<ReturnType<typeof detect>>) =>
     .map((item) => item.name)
     .sort();
 
-describe("S2: token-named reads are limited to design-token sources", () => {
+describe("token-named reads", () => {
   it("opens only tokens.<style>, design-tokens.<ext>, *.tokens.json and tokens.<ext> directly in a token directory", async () => {
     const root = await project({
       "tokens.css": ":root { --color-ink: #102030; }",
@@ -105,7 +105,7 @@ describe("S2: token-named reads are limited to design-token sources", () => {
   );
 });
 
-describe("S6: library components count only as markup that is code", () => {
+describe("library tags only in markup", () => {
   it("documentation inside source is not a library component", async () => {
     const root = await project({
       "package.json": pkg({ vuetify: "^3", "@mui/material": "^7" }),
@@ -135,7 +135,43 @@ export const Page = () => <div><ion-button>Go</ion-button>{"<ion-toast>"}{\`<ion
   });
 });
 
-describe("R3-002: custom elements are not script or style blocks", () => {
+describe("library tags: attribute values and interpolations are not markup", () => {
+  it("a tag named in an attribute value or {{ }} string is not a component", async () => {
+    const root = await project({
+      "package.json": pkg({ vue: "^3", vuetify: "^3" }),
+      "src/A.vue": `<template><v-btn title="Insert <v-chip>">Insert</v-btn><pre>{{ '<v-dialog>' }}</pre></template>`,
+    });
+    expect(libraryComponents(await detect(root))).toEqual(["v-btn"]);
+  });
+
+  it("ignores bound attributes, single-quoted values and multi-line interpolations", async () => {
+    const root = await project({
+      "package.json": pkg({ vue: "^3", vuetify: "^3" }),
+      "src/B.vue": `<template>
+  <v-card :hint="a > b ? '<v-alert>' : ''" label='<v-tabs>'>
+    {{
+      '<v-switch>'
+    }}
+    <v-text-field v-model="x" />
+  </v-card>
+</template>`,
+    });
+    expect(libraryComponents(await detect(root))).toEqual([
+      "v-card",
+      "v-text-field",
+    ]);
+  });
+
+  it("ignores Svelte {…} expressions and attribute expressions", async () => {
+    const root = await project({
+      "package.json": pkg({ svelte: "^4", vuetify: "^3" }),
+      "src/C.svelte": `<v-btn title={"<v-chip>"} on:click={() => { const a = {b: 1}; }}>{label + "<v-dialog>"}</v-btn>`,
+    });
+    expect(libraryComponents(await detect(root))).toEqual(["v-btn"]);
+  });
+});
+
+describe("library tags: custom elements are not script or style blocks", () => {
   it("<style-guide> and <script-loader> do not hide a later <v-btn>", async () => {
     const root = await project({
       "package.json": pkg({ vue: "^3", vuetify: "^3" }),
@@ -145,7 +181,7 @@ describe("R3-002: custom elements are not script or style blocks", () => {
   });
 });
 
-describe("R3-008: the generated-design probe is charged to the entry budget", () => {
+describe("generated probe and entry budget", () => {
   it("a design/ folder with many children cannot exceed maxEntries", async () => {
     const files: Record<string, string> = { "package.json": pkg({}) };
     for (let n = 0; n < 40; n += 1)
@@ -186,7 +222,7 @@ describe("R3-008: the generated-design probe is charged to the entry budget", ()
   });
 });
 
-describe("R2-002: landing words come from one list", () => {
+describe("landing words come from one list", () => {
   it("a markup class naming any landing word counts as a landing section", async () => {
     const root = await project({
       "index.html": `<body><div class="logos"></div><div class="howitworks"></div></body>`,

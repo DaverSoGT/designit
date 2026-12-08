@@ -73,14 +73,27 @@ const LANDING_WORDS = new Set([
 const LANDING_WORD_SOURCE = [...LANDING_WORDS].join("|");
 
 /**
- * The scale of the scores. Each signal adds a weight: a DECISIVE (8) one alone
- * settles the kind (the platform itself: React Native, Expo, Flutter); STRONG
- * (5) and FIRM (4) are a dependency or framework that names the kind (admin
- * framework; charts, Capacitor, Ionic); CLEAR (3) is structure that points to
- * it (tabs or sidebar navigation, a data grid, a page made of sections); SOME
- * (2) and HINT (1) are supporting hints (a router, a landing word, a name).
+ * The scale of the scores. Each signal adds a weight, named for what it is:
+ * - PLATFORM (8): the platform itself (React Native, Expo, Flutter); alone it
+ *   settles the kind.
+ * - FRAMEWORK (5): an admin framework dependency.
+ * - LIBRARY (4): a dependency that names the kind (charts, Capacitor, Ionic).
+ * - STRUCTURE (3): structure that points to the kind (a tabs, sidebar or
+ *   drawer navigation component, a data grid dependency, several `<section>`
+ *   blocks in one page without landing words).
+ * - SUPPORT (2): supporting evidence (a router, ios/ and android/ folders, a
+ *   dashboard-like name or route, several screens or routes).
+ * - HINT (1): the weakest (a landing word, a sidebar or bar component name, the
+ *   count of screens, a UI framework without a router).
  */
-const WEIGHT = { DECISIVE: 8, STRONG: 5, FIRM: 4, CLEAR: 3, SOME: 2, HINT: 1 };
+const WEIGHT = {
+  PLATFORM: 8,
+  FRAMEWORK: 5,
+  LIBRARY: 4,
+  STRUCTURE: 3,
+  SUPPORT: 2,
+  HINT: 1,
+};
 /** Confidence: high needs a score of 6 and a lead of 3 over the runner-up; medium needs 3. */
 const HIGH_SCORE = 6;
 const HIGH_LEAD = 3;
@@ -145,18 +158,18 @@ export function analyzeSurface(
     if (has(name)) {
       add(
         "mobile",
-        WEIGHT.DECISIVE,
+        WEIGHT.PLATFORM,
         dependencies.get(name)!,
         `depends on ${name}`,
       );
       break;
     }
   if (isFlutter)
-    add("mobile", WEIGHT.DECISIVE, isFlutter, "Flutter project (pubspec.yaml)");
+    add("mobile", WEIGHT.PLATFORM, isFlutter, "Flutter project (pubspec.yaml)");
   if (has("@capacitor/core"))
     add(
       "mobile",
-      WEIGHT.FIRM,
+      WEIGHT.LIBRARY,
       dependencies.get("@capacitor/core")!,
       "depends on @capacitor/core",
     );
@@ -164,9 +177,14 @@ export function analyzeSurface(
     name.startsWith("@ionic/"),
   );
   if (ionic)
-    add("mobile", WEIGHT.FIRM, dependencies.get(ionic)!, `depends on ${ionic}`);
+    add(
+      "mobile",
+      WEIGHT.LIBRARY,
+      dependencies.get(ionic)!,
+      `depends on ${ionic}`,
+    );
   if (directories.has("ios") && directories.has("android"))
-    add("mobile", WEIGHT.SOME, "ios", "native ios/ and android/ projects");
+    add("mobile", WEIGHT.SUPPORT, "ios", "native ios/ and android/ projects");
 
   // names of components and files
   const nameHints = {
@@ -236,21 +254,21 @@ export function analyzeSurface(
   if (chartLibraries[0])
     add(
       "dashboard",
-      WEIGHT.FIRM,
+      WEIGHT.LIBRARY,
       chartLibraries[0].path,
       `depends on the charts library ${chartLibraries[0].name}`,
     );
   if (gridLibraries[0])
     add(
       "dashboard",
-      WEIGHT.CLEAR,
+      WEIGHT.STRUCTURE,
       gridLibraries[0].path,
       `depends on the data grid library ${gridLibraries[0].name}`,
     );
   if (adminLibraries[0])
     add(
       "dashboard",
-      WEIGHT.STRONG,
+      WEIGHT.FRAMEWORK,
       adminLibraries[0].path,
       `depends on the admin framework ${adminLibraries[0].name}`,
     );
@@ -264,7 +282,7 @@ export function analyzeSurface(
   if (nameHints.dashboard[0])
     add(
       "dashboard",
-      WEIGHT.SOME,
+      WEIGHT.SUPPORT,
       nameHints.dashboard[0].rel,
       "a dashboard, analytics or stats component",
     );
@@ -274,7 +292,7 @@ export function analyzeSurface(
   if (dashboardRoute)
     add(
       "dashboard",
-      WEIGHT.SOME,
+      WEIGHT.SUPPORT,
       dashboardRoute.path,
       `route ${dashboardRoute.route}`,
     );
@@ -286,7 +304,7 @@ export function analyzeSurface(
   if (hasRouting && routerLibrary)
     add(
       "spa",
-      WEIGHT.SOME,
+      WEIGHT.SUPPORT,
       routerLibrary.path,
       `depends on the router ${routerLibrary.name}`,
     );
@@ -296,14 +314,19 @@ export function analyzeSurface(
     )!;
     add(
       "spa",
-      WEIGHT.SOME,
+      WEIGHT.SUPPORT,
       first.path,
       `file-based routing (${frameworkName})`,
     );
   }
   if (multi) {
     const evidence = routedScreens[0]!;
-    add("spa", WEIGHT.SOME, evidence.path, `${screenCount} screens or routes`);
+    add(
+      "spa",
+      WEIGHT.SUPPORT,
+      evidence.path,
+      `${screenCount} screens or routes`,
+    );
     if (screenCount >= 4)
       add("spa", WEIGHT.HINT, evidence.path, "four or more screens");
   }
@@ -316,7 +339,7 @@ export function analyzeSurface(
   if (strong && (hasRouting || multi)) {
     add(
       "app-navigation",
-      WEIGHT.CLEAR,
+      WEIGHT.STRUCTURE,
       strong.rel,
       "a tabs, sidebar or drawer navigation component",
     );
@@ -335,7 +358,7 @@ export function analyzeSurface(
         "three or more screens",
       );
   } else if (tabsHint) {
-    add("app-navigation", WEIGHT.CLEAR, tabsHint.path, tabsHint.reason);
+    add("app-navigation", WEIGHT.STRUCTURE, tabsHint.path, tabsHint.reason);
     if (screenCount >= 3)
       add(
         "app-navigation",
@@ -363,9 +386,14 @@ export function analyzeSurface(
     compare(a[0], b[0]),
   );
   for (const [word, path] of landingList.slice(0, 4))
-    add("landing", WEIGHT.SOME, path, `a "${word}" section`);
+    add("landing", WEIGHT.SUPPORT, path, `a "${word}" section`);
   if (landingList.length && !multi && !hasRouting)
-    add("landing", WEIGHT.SOME, landingList[0]![1], "one page with no router");
+    add(
+      "landing",
+      WEIGHT.SUPPORT,
+      landingList[0]![1],
+      "one page with no router",
+    );
   else if (landingList.length && !multi)
     add(
       "landing",
@@ -376,7 +404,7 @@ export function analyzeSurface(
   if (sections >= 2 && sectionFile)
     add(
       "landing",
-      landingList.length ? WEIGHT.HINT : WEIGHT.CLEAR,
+      landingList.length ? WEIGHT.HINT : WEIGHT.STRUCTURE,
       sectionFile,
       `${sections} <section> blocks in one page`,
     );

@@ -311,6 +311,44 @@ describe("existing projects (the 6/3 rule)", () => {
     });
   });
 
+  describe("the navigation of the project", () => {
+    it("the skill shows the inferred navigation and records the confirmed one as Navigation: notes", () => {
+      const text = skill();
+      expect(text).toMatch(/navigation components and routes/);
+      expect(text).toMatch(/confirm or describe how the main screens connect/);
+      expect(text).toMatch(/`notes`[^.]*lines starting with "Navigation:"/);
+    });
+
+    for (const name of [...CONCEPTS, ...IMPLEMENTERS])
+      it(`${name} uses the Navigation: notes as the way the screens connect`, () => {
+        expect(read("agents", `${name}.md`)).toMatch(
+          /`notes`[^.]*"Navigation:"[^.]*(screens connect|navigation)/,
+        );
+      });
+
+    it("the verifier marks navigation preservation unverified without a Navigation: note", () => {
+      expect(read("agents", "design-verifier.md")).toMatch(
+        /no "Navigation:" note[^.]*"unverified"/,
+      );
+    });
+  });
+
+  describe("the Without project.json rule names its section", () => {
+    for (const name of IMPLEMENTERS)
+      it(`${name} points at the "Existing project" section, not at the next one`, () => {
+        const text = read("agents", `${name}.md`);
+        expect(text).toMatch(
+          /Without `project\.json` the "Existing project" section[^.]*does not apply/,
+        );
+        expect(text).toContain("## Existing project");
+      });
+
+    it("no agent refers to the next section by position", () => {
+      for (const name of AGENTS)
+        expect(read("agents", `${name}.md`), name).not.toMatch(/next section/);
+    });
+  });
+
   describe("the concept agent", () => {
     for (const name of CONCEPTS)
       it(`${name} reads project.json and applies the 6/3 rule`, () => {

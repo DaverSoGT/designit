@@ -59,6 +59,71 @@ const IMPORT_LIBRARIES = new Set([
 const TEMPLATE_EXTENSIONS = new Set([".vue", ".svelte", ".astro"]);
 
 /**
+ * The end (exclusive) of the `{…}` expression opened at `start`, skipping
+ * nested braces and quoted strings; the end of the text when it never closes.
+ */
+function braceEnd(text: string, start: number): number {
+  let depth = 0;
+  let at = start;
+  while (at < text.length) {
+    const char = text[at]!;
+    if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return at + 1;
+    } else if (char === '"' || char === "'" || char === "`") {
+      at += 1;
+      while (at < text.length && text[at] !== char)
+        at += text[at] === "\\" ? 2 : 1;
+    }
+    at += 1;
+  }
+  return text.length;
+}
+
+/**
+ * Template text where tag names can no longer be spoofed by data: attribute
+ * values, `{{ … }}` interpolations and (Svelte) `{ … }` expressions are
+ * blanked (same length, newlines kept), so only real tags remain.
+ */
+function blankValues(text: string, svelte: boolean): string {
+  const out = text.split("");
+  const blank = (from: number, to: number) => {
+    for (let at = from; at < to; at += 1)
+      if (out[at] !== "\n" && out[at] !== "\r") out[at] = " ";
+  };
+  let at = 0;
+  while (at < text.length) {
+    if (text.startsWith("{{", at)) {
+      const close = text.indexOf("}}", at + 2);
+      const end = close < 0 ? text.length : close + 2;
+      blank(at, end);
+      at = end;
+    } else if (svelte && text[at] === "{") {
+      const end = braceEnd(text, at);
+      blank(at, end);
+      at = end;
+    } else if (text[at] === "<" && /[A-Za-z]/.test(text[at + 1] ?? "")) {
+      at += 1;
+      while (at < text.length && text[at] !== ">") {
+        const char = text[at]!;
+        if (char === '"' || char === "'") {
+          const close = text.indexOf(char, at + 1);
+          const end = close < 0 ? text.length : close + 1;
+          blank(at + 1, close < 0 ? end : end - 1);
+          at = end;
+        } else if (svelte && char === "{") {
+          const end = braceEnd(text, at);
+          blank(at, end);
+          at = end;
+        } else at += 1;
+      }
+    } else at += 1;
+  }
+  return out.join("");
+}
+
+/**
  * The text in which a tag counts as markup that is code: a template (.vue,
  * .svelte, .astro, .html) without its `<script>` and `<style>` blocks and
  * HTML comments, or JSX/TSX code with comments and strings blanked. Other
@@ -66,9 +131,12 @@ const TEMPLATE_EXTENSIONS = new Set([".vue", ".svelte", ".astro"]);
  */
 function markupOf(file: FileEntry, text: string): string {
   if (TEMPLATE_EXTENSIONS.has(file.ext) || HTML_EXTENSIONS.has(file.ext))
-    return text
-      .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
-      .replace(/<(script|style)(?=[\s>/])[\s\S]*?(?:<\/\1\s*>|$)/gi, " ");
+    return blankValues(
+      text
+        .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
+        .replace(/<(script|style)(?=[\s>/])[\s\S]*?(?:<\/\1\s*>|$)/gi, " "),
+      file.ext === ".svelte",
+    );
   return file.ext === ".dart" ? "" : viewSource(text).code;
 }
 

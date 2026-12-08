@@ -129,6 +129,19 @@ describe("designit guide", () => {
     );
   });
 
+  it("tells callers to project detected entries onto the context fields", async () => {
+    const contract = (await cli(["guide", "contract"])).stdout;
+    expect(contract).toMatch(/project[^.]*onto the (listed|context) fields/);
+    expect(contract).toContain("`source`");
+    expect(contract).not.toMatch(/passed as they are/);
+  });
+
+  it("does not let the confirmed project be edited, even on request", async () => {
+    const rules = (await cli(["guide", "rules"])).stdout;
+    expect(rules).not.toMatch(/unless the person asks/i);
+    expect(rules).toMatch(/[Nn]ever change the project's source/);
+  });
+
   it("takes the headings of the topics from the docs, not from a copy", async () => {
     const walkthrough = await readFile(
       join(root, "docs/agent-visual-walkthrough.md"),

@@ -208,6 +208,44 @@ describe("the conversation request for an existing project", () => {
     expect(withIt).toContain("app-navigation");
   });
 
+  it("removes `project` at the exact path of the brief context, and only then", () => {
+    const contextProperties = (request: {
+      bundleSchema: { properties?: unknown };
+    }) =>
+      (
+        request.bundleSchema.properties as {
+          brief: { properties: { context: { properties: object } } };
+        }
+      ).brief.properties.context.properties;
+    const without = contextProperties(
+      createConversationRequest(context).request!,
+    );
+    expect(Object.keys(without)).not.toContain("project");
+    expect(Object.keys(without)).toContain("projectName");
+    expect(
+      Object.keys(
+        contextProperties(createConversationRequest(withProject()).request!),
+      ),
+    ).toContain("project");
+  });
+
+  it("never lets the workflow change the project's source, whoever asks", () => {
+    const all = guidance.existingProject.instructions.join("\n");
+    expect(all).not.toMatch(/unless the person asks/i);
+    expect(all).toMatch(/[Nn]ever change the project's source/);
+    expect(all).toMatch(/read only what[^.]*(input|copied)/i);
+  });
+
+  it("rejects a detected component as it is: its `source` is not a context field", () => {
+    const detected = { kind: "button", name: "Button", source: "project" };
+    expect(accepts(withProject({ components: [detected] }))).toBe(false);
+    expect(
+      accepts(
+        withProject({ components: [{ kind: "button", name: "Button" }] }),
+      ),
+    ).toBe(true);
+  });
+
   it("refuses a project that was not confirmed", () => {
     expect(() =>
       createConversationRequest(withProject({ confirmedByHuman: false })),
