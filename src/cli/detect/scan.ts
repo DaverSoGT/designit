@@ -161,32 +161,33 @@ const charge = (budget: Budget, count: number) => {
 /**
  * Whether `directory` holds generated output that must not drive the verdict:
  * test and report artifacts, and a `design/` folder with gentle-design /
- * to-design output (a `system.md`, or `<slug>/design.json`). Looking inside a
- * `design/` folder lists its children and theirs, and every entry listed is
- * charged to the entry budget; a folder too big for what is left is not
- * treated as generated (the walk then stops at the cap and says so).
+ * to-design output (a `system.md`, or `<slug>/design.json`). The `system.md`
+ * marker is checked first. Looking for `<slug>/design.json` lists the children
+ * and theirs, and every entry listed is charged to the entry budget; when it
+ * runs out the answer is "inconclusive", not "no": the walk must not enter the
+ * folder (it stops at the cap and says so).
  */
 async function isGeneratedDirectory(
   directory: string,
   name: string,
   atRoot: boolean,
   budget: Budget,
-): Promise<boolean> {
+): Promise<boolean | "inconclusive"> {
   const lower = name.toLowerCase();
   if (GENERATED_DIRECTORIES.has(lower) || (atRoot && lower === "reports"))
     return true;
   if (name !== "design") return false;
   try {
     const children = await readdir(directory, { withFileTypes: true });
-    if (!charge(budget, children.length)) return false;
     if (children.some((child) => child.isFile() && child.name === "system.md"))
       return true;
+    if (!charge(budget, children.length)) return "inconclusive";
     for (const child of children) {
       if (!child.isDirectory() || isSecretDirectory(child.name)) continue;
       const inner = await readdir(`${directory}${sep}${child.name}`, {
         withFileTypes: true,
       }).catch(() => []);
-      if (!charge(budget, inner.length)) return false;
+      if (!charge(budget, inner.length)) return "inconclusive";
       if (inner.some((entry) => entry.isFile() && entry.name === "design.json"))
         return true;
     }
@@ -264,12 +265,14 @@ async function scan(
         let excluded = false;
         for (let at = 0; at < targetParents.length && !excluded; at += 1)
           excluded =
-            (await isGeneratedDirectory(
-              [realRoot, ...targetParents.slice(0, at + 1)].join(sep),
-              targetParents[at]!,
-              at === 0,
-              budget,
-            )) ||
+            Boolean(
+              await isGeneratedDirectory(
+                [realRoot, ...targetParents.slice(0, at + 1)].join(sep),
+                targetParents[at]!,
+                at === 0,
+                budget,
+              ),
+            ) ||
             isTestFixtureDirectory(
               targetParents[at]!,
               targetParents.slice(0, at),
@@ -288,7 +291,18 @@ async function scan(
       }
       if (child.isDirectory()) {
         if (SKIPPED_DIRECTORIES.has(name.toLowerCase())) continue;
-        if (await isGeneratedDirectory(path, name, rel.length === 0, budget)) {
+        const generated = await isGeneratedDirectory(
+          path,
+          name,
+          rel.length === 0,
+          budget,
+        );
+        if (generated === "inconclusive") {
+          budget.entries = budget.max;
+          notes.add("entries");
+          continue;
+        }
+        if (generated) {
           notes.add(`generated:${segments.join("/")}`);
           continue;
         }

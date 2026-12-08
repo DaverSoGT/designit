@@ -135,16 +135,46 @@ export const Page = () => <div><ion-button>Go</ion-button>{"<ion-toast>"}{\`<ion
   });
 });
 
+describe("R3-002: custom elements are not script or style blocks", () => {
+  it("<style-guide> and <script-loader> do not hide a later <v-btn>", async () => {
+    const root = await project({
+      "package.json": pkg({ vue: "^3", vuetify: "^3" }),
+      "src/A.vue": `<template><style-guide /><script-loader></script-loader><v-btn>Go</v-btn></template>`,
+    });
+    expect(libraryComponents(await detect(root))).toEqual(["v-btn"]);
+  });
+});
+
 describe("R3-008: the generated-design probe is charged to the entry budget", () => {
   it("a design/ folder with many children cannot exceed maxEntries", async () => {
     const files: Record<string, string> = { "package.json": pkg({}) };
     for (let n = 0; n < 40; n += 1)
       files[`design/a${String(n).padStart(2, "0")}/file.txt`] = "x";
     files["design/z/design.json"] = "{}";
+    files["design/a00/index.html"] = "<section>1</section><section>2</section>";
     const root = await project(files);
     const profile = await detectProject(root, { maxEntries: 10 });
     expect(profile.limits.notes).toContain("entries");
-    expect(profile.limits.notes).not.toContain("generated:design");
+    expect(openedIn(root).filter((path) => path.startsWith("design"))).toEqual(
+      [],
+    );
+    expect(JSON.stringify(profile)).not.toContain("design/");
+  });
+
+  it("a marked design/ folder over the budget is still generated and unread", async () => {
+    const files: Record<string, string> = {
+      "package.json": pkg({}),
+      "design/system.md": "# system",
+      "design/a00/index.html": "<section>1</section><section>2</section>",
+    };
+    for (let n = 1; n < 40; n += 1) files[`design/a${n}/file.txt`] = "x";
+    const root = await project(files);
+    const profile = await detectProject(root, { maxEntries: 10 });
+    expect(profile.limits.notes).toContain("generated:design");
+    expect(openedIn(root).filter((path) => path.startsWith("design"))).toEqual(
+      [],
+    );
+    expect(JSON.stringify(profile)).not.toContain("design/");
   });
 
   it("still recognizes generated design output within the budget", async () => {

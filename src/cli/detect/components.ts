@@ -68,7 +68,7 @@ function markupOf(file: FileEntry, text: string): string {
   if (TEMPLATE_EXTENSIONS.has(file.ext) || HTML_EXTENSIONS.has(file.ext))
     return text
       .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
-      .replace(/<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, " ");
+      .replace(/<(script|style)(?=[\s>/])[\s\S]*?(?:<\/\1\s*>|$)/gi, " ");
   return file.ext === ".dart" ? "" : viewSource(text).code;
 }
 
