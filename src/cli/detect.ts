@@ -4,8 +4,11 @@ import {
   type Evidence,
   type ProjectProfile,
 } from "../core/project-profile";
-import { clip } from "./detect/common";
+import { clip, compare } from "./detect/common";
+import { analyzeManifest } from "./detect/manifest";
+import { analyzeRoutes } from "./detect/routes";
 import { limitsOf, loadProject, type DetectOptions } from "./detect/scan";
+import { analyzeSurface } from "./detect/surface";
 
 /**
  * `designit detect [--root <dir>]`: reads an existing project and prints a
@@ -38,13 +41,9 @@ export async function detectProject(
   options: DetectOptions = {},
 ): Promise<ProjectProfile> {
   const project = await loadProject(rootInput, options);
-  // Slice (a): only the safe scan exists; the analyzers land in the next slices.
-  const surface: ProjectProfile["surface"] = {
-    kind: "unknown",
-    confidence: "low",
-    alternatives: [],
-    evidence: [{ path: ".", reason: "no analysis yet" }],
-  };
+  const manifest = analyzeManifest(project);
+  const routes = analyzeRoutes(project, manifest);
+  const surface = analyzeSurface(project, manifest, routes);
 
   const profile: ProjectProfile = {
     schemaVersion: PROJECT_PROFILE_VERSION,
@@ -57,8 +56,18 @@ export async function detectProject(
         evidence: item.evidence.map(clipEvidence),
       })),
     },
-    framework: { name: "unknown", libraries: [], evidence: [] },
-    screens: [],
+    framework: {
+      name: manifest.frameworkName,
+      libraries: manifest.libraries
+        .sort((a, b) => compare(a.role, b.role) || compare(a.name, b.name))
+        .slice(0, 60),
+      evidence: manifest.frameworkEvidence.map(clipEvidence),
+    },
+    screens: routes.screens.slice(0, 200).map(({ name, route, path }) => ({
+      name: clip(name, 100),
+      ...(route !== undefined ? { route: clip(route, 300) } : {}),
+      path,
+    })),
     tokens: { colors: [], fonts: [], spacing: [] },
     components: [],
     limits: limitsOf(project),
