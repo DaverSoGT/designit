@@ -73,7 +73,7 @@ describe("isSecretName", () => {
     ["tokens.ts", ["themes"], false],
     ["tokens.mjs", ["design-system"], false],
     ["tokens.cjs", ["src", "tokens"], false],
-    ["access-token.css", [], false],
+    ["access-token.css", [], true],
     ["tokens.styl", [], false],
     ["tokens.pcss", [], false],
     ["Button.tsx", [], false],

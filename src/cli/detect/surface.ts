@@ -55,6 +55,7 @@ const DASHBOARD_NAMES = new Set([
   "stat",
   "metrics",
 ]);
+/** Words that name a landing section, in file names and in markup ids and classes. */
 const LANDING_WORDS = new Set([
   "hero",
   "pricing",
@@ -69,8 +70,24 @@ const LANDING_WORDS = new Set([
   "calltoaction",
   "howitworks",
 ]);
-const LANDING_WORD_SOURCE =
-  "hero|pricing|cta|testimonials?|features|faq|newsletter|waitlist";
+const LANDING_WORD_SOURCE = [...LANDING_WORDS].join("|");
+
+/**
+ * The scale of the scores. Each signal adds a weight: a DECISIVE (8) one alone
+ * settles the kind (the platform itself: React Native, Expo, Flutter); STRONG
+ * (5) and FIRM (4) are a dependency or framework that names the kind (admin
+ * framework; charts, Capacitor, Ionic); CLEAR (3) is structure that points to
+ * it (tabs or sidebar navigation, a data grid, a page made of sections); SOME
+ * (2) and HINT (1) are supporting hints (a router, a landing word, a name).
+ */
+const WEIGHT = { DECISIVE: 8, STRONG: 5, FIRM: 4, CLEAR: 3, SOME: 2, HINT: 1 };
+/** Confidence: high needs a score of 6 and a lead of 3 over the runner-up; medium needs 3. */
+const HIGH_SCORE = 6;
+const HIGH_LEAD = 3;
+const MEDIUM_SCORE = 3;
+/** The lowest score a runner-up needs to be listed as an alternative (any, when confidence is low). */
+const ALTERNATIVE_SCORE = 2;
+const ALTERNATIVE_SCORE_WHEN_LOW = 1;
 
 interface Signal {
   score: number;
@@ -126,23 +143,30 @@ export function analyzeSurface(
   // mobile
   for (const name of ["expo", "react-native", "nativescript"])
     if (has(name)) {
-      add("mobile", 8, dependencies.get(name)!, `depends on ${name}`);
+      add(
+        "mobile",
+        WEIGHT.DECISIVE,
+        dependencies.get(name)!,
+        `depends on ${name}`,
+      );
       break;
     }
-  if (isFlutter) add("mobile", 8, isFlutter, "Flutter project (pubspec.yaml)");
+  if (isFlutter)
+    add("mobile", WEIGHT.DECISIVE, isFlutter, "Flutter project (pubspec.yaml)");
   if (has("@capacitor/core"))
     add(
       "mobile",
-      4,
+      WEIGHT.FIRM,
       dependencies.get("@capacitor/core")!,
       "depends on @capacitor/core",
     );
   const ionic = [...dependencies.keys()].find((name) =>
     name.startsWith("@ionic/"),
   );
-  if (ionic) add("mobile", 4, dependencies.get(ionic)!, `depends on ${ionic}`);
+  if (ionic)
+    add("mobile", WEIGHT.FIRM, dependencies.get(ionic)!, `depends on ${ionic}`);
   if (directories.has("ios") && directories.has("android"))
-    add("mobile", 2, "ios", "native ios/ and android/ projects");
+    add("mobile", WEIGHT.SOME, "ios", "native ios/ and android/ projects");
 
   // names of components and files
   const nameHints = {
@@ -212,30 +236,35 @@ export function analyzeSurface(
   if (chartLibraries[0])
     add(
       "dashboard",
-      4,
+      WEIGHT.FIRM,
       chartLibraries[0].path,
       `depends on the charts library ${chartLibraries[0].name}`,
     );
   if (gridLibraries[0])
     add(
       "dashboard",
-      3,
+      WEIGHT.CLEAR,
       gridLibraries[0].path,
       `depends on the data grid library ${gridLibraries[0].name}`,
     );
   if (adminLibraries[0])
     add(
       "dashboard",
-      5,
+      WEIGHT.STRONG,
       adminLibraries[0].path,
       `depends on the admin framework ${adminLibraries[0].name}`,
     );
   if (nameHints.sidebar[0])
-    add("dashboard", 1, nameHints.sidebar[0].rel, "a sidebar component");
+    add(
+      "dashboard",
+      WEIGHT.HINT,
+      nameHints.sidebar[0].rel,
+      "a sidebar component",
+    );
   if (nameHints.dashboard[0])
     add(
       "dashboard",
-      2,
+      WEIGHT.SOME,
       nameHints.dashboard[0].rel,
       "a dashboard, analytics or stats component",
     );
@@ -243,7 +272,12 @@ export function analyzeSurface(
     /\/(dashboard|analytics|admin|reports|metrics)\b/.test(screen.route ?? ""),
   );
   if (dashboardRoute)
-    add("dashboard", 2, dashboardRoute.path, `route ${dashboardRoute.route}`);
+    add(
+      "dashboard",
+      WEIGHT.SOME,
+      dashboardRoute.path,
+      `route ${dashboardRoute.route}`,
+    );
 
   // spa and app-navigation
   const routerLibrary = libraries.find((item) => item.role === "router");
@@ -252,7 +286,7 @@ export function analyzeSurface(
   if (hasRouting && routerLibrary)
     add(
       "spa",
-      2,
+      WEIGHT.SOME,
       routerLibrary.path,
       `depends on the router ${routerLibrary.name}`,
     );
@@ -260,15 +294,21 @@ export function analyzeSurface(
     const first = screens.find(
       (screen) => screen.route !== undefined && claimed.has(screen.path),
     )!;
-    add("spa", 2, first.path, `file-based routing (${frameworkName})`);
+    add(
+      "spa",
+      WEIGHT.SOME,
+      first.path,
+      `file-based routing (${frameworkName})`,
+    );
   }
   if (multi) {
     const evidence = routedScreens[0]!;
-    add("spa", 2, evidence.path, `${screenCount} screens or routes`);
-    if (screenCount >= 4) add("spa", 1, evidence.path, "four or more screens");
+    add("spa", WEIGHT.SOME, evidence.path, `${screenCount} screens or routes`);
+    if (screenCount >= 4)
+      add("spa", WEIGHT.HINT, evidence.path, "four or more screens");
   }
   if (hasRouting && nameHints.bar[0])
-    add("spa", 1, nameHints.bar[0].rel, "a navigation bar component");
+    add("spa", WEIGHT.HINT, nameHints.bar[0].rel, "a navigation bar component");
   const strong = nameHints.strong[0];
   const tabsHint = navigationHints.find(
     (item) => item.kind === "tabs" || item.kind === "drawer",
@@ -276,23 +316,33 @@ export function analyzeSurface(
   if (strong && (hasRouting || multi)) {
     add(
       "app-navigation",
-      3,
+      WEIGHT.CLEAR,
       strong.rel,
       "a tabs, sidebar or drawer navigation component",
     );
     if (hasRouting)
       add(
         "app-navigation",
-        1,
+        WEIGHT.HINT,
         routerLibrary?.path ?? strong.rel,
         "a router with several screens",
       );
     if (screenCount >= 3)
-      add("app-navigation", 1, routedScreens[0]!.path, "three or more screens");
+      add(
+        "app-navigation",
+        WEIGHT.HINT,
+        routedScreens[0]!.path,
+        "three or more screens",
+      );
   } else if (tabsHint) {
-    add("app-navigation", 3, tabsHint.path, tabsHint.reason);
+    add("app-navigation", WEIGHT.CLEAR, tabsHint.path, tabsHint.reason);
     if (screenCount >= 3)
-      add("app-navigation", 1, routedScreens[0]!.path, "three or more screens");
+      add(
+        "app-navigation",
+        WEIGHT.HINT,
+        routedScreens[0]!.path,
+        "three or more screens",
+      );
   }
   if (
     !hasRouting &&
@@ -303,7 +353,7 @@ export function analyzeSurface(
   )
     add(
       "spa",
-      1,
+      WEIGHT.HINT,
       frameworkEvidence[0]?.path ?? "package.json",
       `${frameworkName} UI without a router or landing sections`,
     );
@@ -313,15 +363,20 @@ export function analyzeSurface(
     compare(a[0], b[0]),
   );
   for (const [word, path] of landingList.slice(0, 4))
-    add("landing", 2, path, `a "${word}" section`);
+    add("landing", WEIGHT.SOME, path, `a "${word}" section`);
   if (landingList.length && !multi && !hasRouting)
-    add("landing", 2, landingList[0]![1], "one page with no router");
+    add("landing", WEIGHT.SOME, landingList[0]![1], "one page with no router");
   else if (landingList.length && !multi)
-    add("landing", 1, landingList[0]![1], "one screen with landing sections");
+    add(
+      "landing",
+      WEIGHT.HINT,
+      landingList[0]![1],
+      "one screen with landing sections",
+    );
   if (sections >= 2 && sectionFile)
     add(
       "landing",
-      landingList.length ? 1 : 3,
+      landingList.length ? WEIGHT.HINT : WEIGHT.CLEAR,
       sectionFile,
       `${sections} <section> blocks in one page`,
     );
@@ -342,12 +397,13 @@ export function analyzeSurface(
     ? (() => {
         const second = ranked[1]?.score ?? 0;
         const confidence: "high" | "medium" | "low" =
-          top.score >= 6 && top.score - second >= 3
+          top.score >= HIGH_SCORE && top.score - second >= HIGH_LEAD
             ? "high"
-            : top.score >= 3
+            : top.score >= MEDIUM_SCORE
               ? "medium"
               : "low";
-        const threshold = confidence === "low" ? 1 : 2;
+        const threshold =
+          confidence === "low" ? ALTERNATIVE_SCORE_WHEN_LOW : ALTERNATIVE_SCORE;
         return {
           kind: top.kind,
           confidence,

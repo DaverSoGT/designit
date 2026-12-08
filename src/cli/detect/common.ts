@@ -91,30 +91,41 @@ const TOKEN_DIRECTORIES = new Set([
   "themes",
   "design-system",
 ]);
-const TOKEN_STYLE_EXTENSIONS = new Set([
-  ".css",
-  ".scss",
-  ".sass",
-  ".less",
-  ".styl",
-  ".pcss",
+const TOKEN_SCRIPT_EXTENSIONS = new Set([
+  ".json",
+  ".js",
+  ".ts",
+  ".mjs",
+  ".cjs",
 ]);
 
 /**
  * Whether a file is a design-token source, the only kind of file with
- * "token" in its name that detect opens: any style file, `*.tokens.json`,
- * `design-tokens.(json|js|ts|mjs|cjs|css|scss)`, or `tokens.(json|js|ts|mjs|cjs)`
- * inside a tokens/, styles/, theme/, themes/ or design-system/ directory.
- * `parents` are the names of the directories above the file.
+ * "token" in its name that detect opens:
+ *  - style files (style extensions only) anywhere whose base name, after an
+ *    optional leading `_`, is `tokens` or ends in `-tokens` or `.tokens`
+ *    (`tokens.css`, `_tokens.scss`, `color-tokens.scss`, `theme.tokens.css`);
+ *  - `design-tokens.(json|js|ts|mjs|cjs)` anywhere;
+ *  - `*.tokens.json` anywhere;
+ *  - `tokens.(json|js|ts|mjs|cjs)` whose immediate parent directory is
+ *    tokens/, styles/, theme/, themes/ or design-system/.
+ * Any other name containing "token" (`lexer-token-example.css`,
+ * `access-token.css`, `tokens.json` in `styles/docs/examples/`) is not a source.
+ * `parents` are the names of the directories above the file, nearest last.
  */
 export function isDesignTokenFile(name: string, parents: string[]): boolean {
   const lower = name.toLowerCase();
+  const ext = extensionOf(lower);
+  const base = lower.slice(0, lower.length - ext.length);
+  const parent = parents[parents.length - 1]?.toLowerCase();
   return (
-    TOKEN_STYLE_EXTENSIONS.has(extensionOf(lower)) ||
-    /\.tokens\.json$/.test(lower) ||
-    /^design-tokens\.(json|js|ts|mjs|cjs|css|scss)$/.test(lower) ||
-    (/^tokens\.(json|js|ts|mjs|cjs)$/.test(lower) &&
-      parents.some((part) => TOKEN_DIRECTORIES.has(part.toLowerCase())))
+    (STYLE_EXTENSIONS.has(ext) && /^_?(?:.*[-.])?tokens$/.test(base)) ||
+    (base === "design-tokens" && TOKEN_SCRIPT_EXTENSIONS.has(ext)) ||
+    lower.endsWith(".tokens.json") ||
+    (base === "tokens" &&
+      TOKEN_SCRIPT_EXTENSIONS.has(ext) &&
+      parent !== undefined &&
+      TOKEN_DIRECTORIES.has(parent))
   );
 }
 

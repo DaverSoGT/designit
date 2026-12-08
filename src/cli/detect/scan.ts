@@ -145,15 +145,32 @@ const GENERATED_DIRECTORIES = new Set([
   "storybook-static",
 ]);
 
+/** The entries visited so far, shared by the walk and the generated-output probe. */
+interface Budget {
+  entries: number;
+  max: number;
+}
+
+/** Charges `count` entries to the budget; false (and nothing charged) when it would exceed the cap. */
+const charge = (budget: Budget, count: number) => {
+  if (budget.entries + count > budget.max) return false;
+  budget.entries += count;
+  return true;
+};
+
 /**
  * Whether `directory` holds generated output that must not drive the verdict:
  * test and report artifacts, and a `design/` folder with gentle-design /
- * to-design output (a `system.md`, or `<slug>/design.json`).
+ * to-design output (a `system.md`, or `<slug>/design.json`). Looking inside a
+ * `design/` folder lists its children and theirs, and every entry listed is
+ * charged to the entry budget; a folder too big for what is left is not
+ * treated as generated (the walk then stops at the cap and says so).
  */
 async function isGeneratedDirectory(
   directory: string,
   name: string,
   atRoot: boolean,
+  budget: Budget,
 ): Promise<boolean> {
   const lower = name.toLowerCase();
   if (GENERATED_DIRECTORIES.has(lower) || (atRoot && lower === "reports"))
@@ -161,6 +178,7 @@ async function isGeneratedDirectory(
   if (name !== "design") return false;
   try {
     const children = await readdir(directory, { withFileTypes: true });
+    if (!charge(budget, children.length)) return false;
     if (children.some((child) => child.isFile() && child.name === "system.md"))
       return true;
     for (const child of children) {
@@ -168,6 +186,7 @@ async function isGeneratedDirectory(
       const inner = await readdir(`${directory}${sep}${child.name}`, {
         withFileTypes: true,
       }).catch(() => []);
+      if (!charge(budget, inner.length)) return false;
       if (inner.some((entry) => entry.isFile() && entry.name === "design.json"))
         return true;
     }
@@ -191,7 +210,7 @@ async function scan(
 ): Promise<Scan> {
   const files: FileEntry[] = [];
   const directories = new Set<string>();
-  let entries = 0;
+  const budget: Budget = { entries: 0, max: maxEntries };
 
   const insideRoot = (real: string) =>
     real === realRoot || real.startsWith(realRoot + sep);
@@ -207,11 +226,11 @@ async function scan(
     }
     children.sort((a, b) => compare(a.name, b.name));
     for (const child of children) {
-      if (entries >= maxEntries) {
+      if (budget.entries >= budget.max) {
         notes.add("entries");
         return;
       }
-      entries += 1;
+      budget.entries += 1;
       const name = child.name;
       const path = `${dir}${sep}${name}`;
       const segments = [...rel, name];
@@ -249,6 +268,7 @@ async function scan(
               [realRoot, ...targetParents.slice(0, at + 1)].join(sep),
               targetParents[at]!,
               at === 0,
+              budget,
             )) ||
             isTestFixtureDirectory(
               targetParents[at]!,
@@ -268,7 +288,7 @@ async function scan(
       }
       if (child.isDirectory()) {
         if (SKIPPED_DIRECTORIES.has(name.toLowerCase())) continue;
-        if (await isGeneratedDirectory(path, name, rel.length === 0)) {
+        if (await isGeneratedDirectory(path, name, rel.length === 0, budget)) {
           notes.add(`generated:${segments.join("/")}`);
           continue;
         }

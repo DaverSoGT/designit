@@ -55,6 +55,23 @@ const IMPORT_LIBRARIES = new Set([
   "@ionic/vue",
 ]);
 
+/** Files whose markup is the file text (minus scripts, styles and comments). */
+const TEMPLATE_EXTENSIONS = new Set([".vue", ".svelte", ".astro"]);
+
+/**
+ * The text in which a tag counts as markup that is code: a template (.vue,
+ * .svelte, .astro, .html) without its `<script>` and `<style>` blocks and
+ * HTML comments, or JSX/TSX code with comments and strings blanked. Other
+ * files (Dart...) have no tag markup.
+ */
+function markupOf(file: FileEntry, text: string): string {
+  if (TEMPLATE_EXTENSIONS.has(file.ext) || HTML_EXTENSIONS.has(file.ext))
+    return text
+      .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
+      .replace(/<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, " ");
+  return file.ext === ".dart" ? "" : viewSource(text).code;
+}
+
 const KIND_WORDS: Record<ComponentKind, string[]> = {
   button: ["button", "buttons", "btn", "fab"],
   "text-input": [
@@ -303,9 +320,12 @@ export function analyzeComponents(
         }
       }
     }
+    const markup = TAG_LIBRARIES.some(([library]) => libraryNames.has(library))
+      ? markupOf(file, text)
+      : "";
     for (const [library, prefix] of TAG_LIBRARIES) {
       if (!libraryNames.has(library)) continue;
-      for (const match of text.matchAll(
+      for (const match of markup.matchAll(
         new RegExp(`<(${prefix}[a-z][\\w-]*)`, "g"),
       )) {
         const tag = match[1]!;
