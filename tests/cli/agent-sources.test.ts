@@ -195,6 +195,7 @@ describe("no dependency on this repository", () => {
           "validate",
           "guide",
           "install-browser",
+          "detect",
         ];
         for (const [, command] of text().matchAll(/`designit ([a-z][a-z-]*)/g))
           expect(commands, `designit ${command}`).toContain(command);
@@ -249,4 +250,103 @@ describe("probe libraries are installed in a temporary directory", () => {
       expect(text).toMatch(/consent/);
       expect(text).toMatch(/remove/i);
     });
+});
+
+describe("existing projects (the 6/3 rule)", () => {
+  const skill = () => read(SKILL_DIR, "SKILL.md");
+  const CONCEPTS = ["design-concepts", "design-concepts-fallback"];
+  const IMPLEMENTERS = ["design-implementer", "design-implementer-fallback"];
+
+  describe("the skill", () => {
+    it("runs designit detect before it asks the prototype goal", () => {
+      const text = skill();
+      expect(text).toMatch(/`designit detect`/);
+      expect(text).toMatch(/package\.json/);
+      expect(text).toMatch(/pubspec\.yaml/);
+      expect(text.indexOf("`designit detect`")).toBeLessThan(
+        text.indexOf("**Ask the prototype goal**"),
+      );
+    });
+
+    it("shows the findings in plain words", () => {
+      const text = skill();
+      for (const part of [
+        /plain words/,
+        /evidence/,
+        /alternatives/,
+        /screens/,
+        /tokens/,
+        /components/,
+      ])
+        expect(text, String(part)).toMatch(part);
+    });
+
+    it("always asks to confirm the kind and to authorize the redesign", () => {
+      const text = skill();
+      expect(text).toMatch(/ALWAYS ask/);
+      expect(text).toMatch(/confirm[^.]*kind/i);
+      expect(text).toMatch(/authori[sz]e[^.]*base for a redesign/i);
+      expect(text).toMatch(/explicit yes/);
+    });
+
+    it("without an explicit yes continues as a new design with no project", () => {
+      expect(skill()).toMatch(
+        /Without an explicit yes[^.]*new design[^.]*no `project`/,
+      );
+    });
+
+    it("builds the project context field after a yes and passes it to designit request", () => {
+      const text = skill();
+      expect(text).toMatch(/`project`/);
+      expect(text).toContain("confirmedByHuman: true");
+      expect(text).toMatch(/designit request/);
+      expect(text).toMatch(/`project\.json`/);
+    });
+
+    it("never writes inside the project's source and explains the 6/3 rule", () => {
+      const text = skill();
+      expect(text).toMatch(/[Nn]ever write[^.]*project's source/);
+      expect(text).toMatch(/six[^.]*keep[^.]*screens and navigation/);
+      expect(text).toMatch(/three[^.]*explor/);
+    });
+  });
+
+  describe("the concept agent", () => {
+    for (const name of CONCEPTS)
+      it(`${name} reads project.json and applies the 6/3 rule`, () => {
+        const text = read("agents", `${name}.md`);
+        expect(text).toContain("`project.json`");
+        expect(text).toMatch(/six focused/i);
+        expect(text).toMatch(/three exploratory/i);
+        expect(text).toMatch(/keep the confirmed screens and navigation/);
+        expect(text).toMatch(/respect or evolve/);
+        expect(text).toMatch(/may restructure/);
+        expect(text).toMatch(/`group`/);
+        expect(text).toMatch(/Without `project\.json`/);
+      });
+
+    it("keeps reading only the input directory", () => {
+      for (const name of CONCEPTS)
+        expect(read("agents", `${name}.md`)).toContain(
+          "Do not read anything outside the input directory.",
+        );
+    });
+  });
+
+  describe("the implementer and the verifier", () => {
+    for (const name of IMPLEMENTERS)
+      it(`${name} builds the confirmed screens and components of the profile`, () => {
+        const text = read("agents", `${name}.md`);
+        expect(text).toContain("`project.json`");
+        expect(text).toMatch(/focused[^.]*confirmed screens and navigation/);
+        expect(text).toMatch(/redesign[^.]*components listed/i);
+      });
+
+    it("the verifier checks that the focused proposals keep screens and navigation", () => {
+      const text = read("agents", "design-verifier.md");
+      expect(text).toContain("`project.json`");
+      expect(text).toMatch(/6\/3 rule/);
+      expect(text).toMatch(/focused[^.]*keep[^.]*screens and navigation/i);
+    });
+  });
 });

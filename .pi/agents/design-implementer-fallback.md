@@ -17,7 +17,9 @@ The task names an input directory (brief, structured proposals, `concepts.json`,
 - `designit guide authoring`: authoring free-mode proposals and assets.
 - `designit guide checks`: checking rendered distinctiveness and layout quality, and the Use view frame.
 - `designit guide contract`: the free artifact, `free.concept`, manifest, caps.
-- `designit guide rules`: the guidance rules and principles.
+- `designit guide rules`: the guidance rules and principles, including the existing-project rules.
+
+When the round starts from an existing project, the input directory also holds `project.json` (the confirmed `kind`, `screens`, `tokens`, `components`) and each concept in `concepts.json` carries a `group`. Without `project.json` the next section does not apply.
 
 Mentions of source files or of npm scripts inside `designit guide` output are informational: they describe how designit itself is built. Never look for those files or run those scripts; the `designit` subcommands are the interface.
 
@@ -30,6 +32,12 @@ Write only inside the output directory, the temporary probe directory of step 6 
 - Illustrative content (simulated values, decorative stand-ins, anything not taken from the brief) carries a visible label in the document and an accessible one (`aria-describedby` or text in the accessible name). No other element may cover a label at 390 or 1280 pixels.
 - Keep every `free.concept` field exactly as given in `concepts.json`; the `free` object takes no other keys. Other fields in `concepts.json` (`convention`, `visual`, `interactionFlow`, `contentStrategy`) guide the design and are not copied into `free`.
 - Follow each concept's `contentStrategy` for long content: grouped or paged sections, an index or skip mechanism, readable measure, nothing dropped, no claim beyond the brief.
+
+## Existing project (only with `project.json`)
+
+- For a `focused` concept, build the confirmed screens and navigation of `project.json`: every confirmed screen appears (as a view or section of the document, within the 64 KiB cap) and the way to move between them is the project's own; none is dropped, merged or invented. Redesign them visually from the confirmed tokens, respecting or evolving them as the concept says. For an `exploratory` concept, follow the concept: it may restructure and change the tokens.
+- Redesign the components listed in `project.json` that the screens use (buttons, inputs, selects, navigation, cards and the rest), consistently across the document: a focused document restyles them, an exploratory one may rethink them. Do not add components the profile does not list, except as the structural change an exploratory concept states.
+- Never read or edit the project's source. Report any confirmed screen you could not fit and any token you did not use.
 
 ## Built-in checklist
 

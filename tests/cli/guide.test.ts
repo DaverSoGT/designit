@@ -53,6 +53,7 @@ const KNOWN: Record<string, string[]> = {
     "## Free-mode proposals (optional)",
     "**Concept (optional).**",
     "at most 64 KiB",
+    "## Existing projects (optional `project` context)",
     "## Contract and rendering obligations",
   ],
   session: [
@@ -108,6 +109,24 @@ describe("designit guide", () => {
       expect(stdout).toContain(text);
     for (const key of Object.keys(guidance.principles))
       expect(stdout).toContain(`**${key}**`);
+  });
+
+  it("shows the existing-project rules in rules and in contract", async () => {
+    const rules = (await cli(["guide", "rules"])).stdout;
+    expect(rules).toContain("## Existing projects");
+    expect(rules).toContain(guidance.existingProject.applies);
+    for (const text of guidance.existingProject.instructions)
+      expect(rules).toContain(text);
+    // They come after the principles and primitives, which keep their order.
+    expect(rules.indexOf("## Existing projects")).toBeGreaterThan(
+      rules.indexOf("## Supported primitives"),
+    );
+    const contract = (await cli(["guide", "contract"])).stdout;
+    expect(contract).toContain("confirmedByHuman");
+    expect(contract).toContain("guidance.existingProject");
+    expect(contract).toContain(
+      "the six focused ones keep the confirmed screens",
+    );
   });
 
   it("takes the headings of the topics from the docs, not from a copy", async () => {
