@@ -266,7 +266,7 @@ describe("release workflow jobs", () => {
       expect(publish.match(/!= "\$BUILT_SHA"/g)).toHaveLength(2);
     });
 
-    it("deletes only the draft when the tag moved, then publishes", () => {
+    it("deletes only the draft when the tag moved, fails there, and publishes only after", () => {
       const create = publish.indexOf("gh release create");
       const del = publish.indexOf('gh release delete "$TAG"');
       const edit = publish.indexOf('gh release edit "$TAG"');
@@ -278,7 +278,11 @@ describe("release workflow jobs", () => {
       );
       expect(del).toBeGreaterThan(create);
       expect(edit).toBeGreaterThan(del);
-      expect(publish).toContain("exit 1");
+      // The branch that holds the delete call: from the call to its closing `fi`.
+      const branch = publish.slice(del, publish.indexOf("\n          fi", del));
+      expect(branch).toContain("exit 1");
+      expect(branch).not.toContain("--cleanup-tag");
+      expect(branch).not.toContain("gh release edit");
     });
   });
 });
@@ -289,6 +293,12 @@ describe("parseTarListing", () => {
       "a.md ",
       " b.md",
     ]);
+  });
+
+  it("drops entries that are not under package/", () => {
+    expect(
+      parseTarListing("package/a.md\nb.md\nother/c.md\nmypackage/d.md\n"),
+    ).toEqual(["a.md"]);
   });
 
   it("strips the package/ prefix, blank lines and directory entries", () => {
@@ -328,6 +338,34 @@ describe("checkTarballEntries", () => {
       message:
         "The tarball is missing required entries: skills/designit/SKILL.md",
     });
+  });
+
+  it("requires the built studio entry (dist/index.html)", () => {
+    expect(REQUIRED_ENTRIES).toContain("dist/index.html");
+    const listing = FULL_LISTING.filter(
+      (e: string) => e !== "package/dist/index.html",
+    ).join("\n");
+    expect(checkTarballEntries(listing)).toEqual({
+      ok: false,
+      message: "The tarball is missing required entries: dist/index.html",
+    });
+  });
+
+  it("rejects a listing whose required files are at the archive root", () => {
+    const result = checkTarballEntries(REQUIRED_ENTRIES.join("\n"));
+    expect(result.ok).toBe(false);
+    for (const entry of REQUIRED_ENTRIES)
+      expect(result.message).toContain(entry);
+  });
+
+  it("rejects required files under a top directory other than package/", () => {
+    const listing = REQUIRED_ENTRIES.map((e: string) => `other/${e}`).join(
+      "\n",
+    );
+    const result = checkTarballEntries(listing);
+    expect(result.ok).toBe(false);
+    for (const entry of REQUIRED_ENTRIES)
+      expect(result.message).toContain(entry);
   });
 
   it("names every missing entry", () => {
@@ -393,21 +431,33 @@ describe("release-check CLI", () => {
     }
   });
 
-  const makeTarball = (omit?: string, suffix = "") => {
+  /**
+   * Builds a tarball of the required entries in the OS temp dir.
+   * `without` leaves one entry out; `renamed` writes one entry under another
+   * name; `root` is the top directory (npm pack uses "package"; "" puts the
+   * entries at the archive root).
+   */
+  const makeTarball = (
+    options: {
+      without?: string;
+      renamed?: { from: string; to: string };
+      root?: string;
+    } = {},
+  ) => {
+    const { without, renamed, root: top = "package" } = options;
     const dir = mkdtempSync(join(tmpdir(), "designit-release-check-"));
     scratch.push(dir);
+    const files: string[] = [];
     for (const entry of REQUIRED_ENTRIES) {
-      if (entry === omit && !suffix) continue;
-      const file = join(
-        dir,
-        "package",
-        entry === omit ? entry + suffix : entry,
-      );
+      if (entry === without) continue;
+      const name = renamed && entry === renamed.from ? renamed.to : entry;
+      const file = join(dir, top, name);
       mkdirSync(join(file, ".."), { recursive: true });
       writeFileSync(file, "x");
+      files.push(join(top, name));
     }
     const tgz = join(dir, "t.tgz");
-    const tar = spawnSync("tar", ["-czf", tgz, "-C", dir, "package"]);
+    const tar = spawnSync("tar", ["-czf", tgz, "-C", dir, ...files]);
     expect(tar.status).toBe(0);
     return tgz;
   };
@@ -420,7 +470,10 @@ describe("release-check CLI", () => {
   });
 
   it("tarball: exits 1 naming the missing entry", () => {
-    const result = run("tarball", makeTarball("agents/design-verifier.md"));
+    const result = run(
+      "tarball",
+      makeTarball({ without: "agents/design-verifier.md" }),
+    );
     expect(result.status).toBe(1);
     expect(result.stderr).toBe(
       "release-check: The tarball is missing required entries: agents/design-verifier.md\n",
@@ -430,11 +483,33 @@ describe("release-check CLI", () => {
   it("tarball: exits 1 for a near-match name (trailing space)", () => {
     const result = run(
       "tarball",
-      makeTarball("agents/design-verifier.md", " "),
+      makeTarball({
+        renamed: {
+          from: "agents/design-verifier.md",
+          to: "agents/design-verifier.md ",
+        },
+      }),
     );
     expect(result.status).toBe(1);
     expect(result.stderr).toBe(
       "release-check: The tarball is missing required entries: agents/design-verifier.md\n",
+    );
+  });
+
+  it("tarball: exits 1 for a root-less tarball (no package/ prefix)", () => {
+    const result = run("tarball", makeTarball({ root: "" }));
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(
+      `release-check: The tarball is missing required entries: ${REQUIRED_ENTRIES.join(", ")}\n`,
+    );
+  });
+
+  it("tarball: exits 1 for entries under another top directory", () => {
+    const result = run("tarball", makeTarball({ root: "dist-pkg" }));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe(
+      `release-check: The tarball is missing required entries: ${REQUIRED_ENTRIES.join(", ")}\n`,
     );
   });
 
