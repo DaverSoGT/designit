@@ -242,6 +242,19 @@ async function scan(
           isSecretName(target[target.length - 1]!, targetParents)
         )
           continue;
+        let excluded = false;
+        for (let at = 0; at < targetParents.length && !excluded; at += 1)
+          excluded =
+            (await isGeneratedDirectory(
+              [realRoot, ...targetParents.slice(0, at + 1)].join(sep),
+              targetParents[at]!,
+              at === 0,
+            )) ||
+            isTestFixtureDirectory(
+              targetParents[at]!,
+              targetParents.slice(0, at),
+            );
+        if (excluded) continue;
         const info = await stat(real).catch(() => null);
         if (info?.isFile())
           files.push({
@@ -296,6 +309,7 @@ export class Reader {
     readonly maxFileBytes: number,
     private maxTotalBytes: number,
     private notes: Set<string>,
+    private realRoot: string,
   ) {}
 
   async text(file: FileEntry): Promise<string | null> {
@@ -317,7 +331,14 @@ export class Reader {
       const handle = await open(file.read, flags);
       try {
         const info = await handle.stat();
-        if (info.isFile()) {
+        // Containment at open time: an ancestor swapped for a symlink after the
+        // enumeration is followed by open(), so check what was really opened.
+        const real = await realpath(file.read);
+        const onDisk = await stat(real);
+        const inside = real.startsWith(this.realRoot + sep);
+        if (!inside || onDisk.dev !== info.dev || onDisk.ino !== info.ino) {
+          this.notes.add("symlink-outside-root");
+        } else if (info.isFile()) {
           const wanted = Math.min(
             info.size,
             this.maxFileBytes,
@@ -442,7 +463,13 @@ export async function loadProject(
 
   const notes = new Set<string>();
   const { files, directories } = await scan(realRoot, maxEntries, notes);
-  const reader = new Reader(maxFiles, maxFileBytes, maxTotalBytes, notes);
+  const reader = new Reader(
+    maxFiles,
+    maxFileBytes,
+    maxTotalBytes,
+    notes,
+    realRoot,
+  );
 
   const plan = files
     .map((file) => ({ file, rank: readPriority(file) }))

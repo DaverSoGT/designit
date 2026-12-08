@@ -75,7 +75,7 @@ export const ProjectProfileSchema = z
   .object({
     schemaVersion: z.literal(PROJECT_PROFILE_VERSION),
     /** Absolute path of the directory that was read (symlinks resolved). */
-    root: path,
+    root: z.string().min(1).max(4096),
     surface: z
       .object({
         kind: SurfaceKindSchema,

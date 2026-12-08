@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectProject } from "../../../src/cli/detect";
+import { blocksNamed } from "../../../src/cli/detect/literal";
 import { detect, pkg, project, useScratch } from "./helpers";
 
 useScratch();
@@ -158,5 +159,28 @@ describe("designit detect: design-token sources", () => {
     const names = profile.tokens.colors.map((token) => token.name);
     expect(names).toContain("--first");
     expect(names).not.toContain("--last");
+  });
+
+  it.each([
+    ["a numbered comment", "a: x /* 1) old */, b: '#111111'", true],
+    ["a regex matching a brace", "...p(/}/), b: '#111111'", true],
+    ["a stray closing delimiter", "a: ), b: '#111111'", false],
+  ])("the config reader finishes on %s", (_name, body, hasB) => {
+    const blocks = blocksNamed(`x = { colors: { ${body} } }`, "colors");
+    expect(blocks).toHaveLength(1);
+    if (hasB) expect(blocks[0]).toMatchObject({ b: "#111111" });
+  });
+
+  it("survives a Google Fonts family cut in the middle of a percent escape", async () => {
+    const head =
+      ":root { --c: #111 }\n@import url(//fonts.googleapis.com/css2?family=A%2Bb%2";
+    const root = await project({
+      "package.json": pkg({ react: "1" }),
+      "src/a.css": `${head}${"/* pad */\n".repeat(50)}`,
+    });
+    const profile = await detectProject(root, { maxFileBytes: head.length });
+    expect(profile.tokens.colors).toHaveLength(1);
+    expect(profile.tokens.fonts).toHaveLength(1);
+    expect(profile.limits.truncated).toBe(true);
   });
 });

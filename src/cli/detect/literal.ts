@@ -35,12 +35,27 @@ export function parseLiteral(source: string, from: number): [Literal, number] {
   };
   const expression = (): null => {
     let depth = 0;
+    let previous = "";
     while (at < source.length) {
       const char = source[at]!;
-      if (char === '"' || char === "'" || char === "`") {
-        string();
+      if (char === "/" && /[/*]/.test(source[at + 1] ?? "")) {
+        skip();
         continue;
       }
+      if (char === "/" && (!previous || "(,=:[!&|?{;".includes(previous))) {
+        // a regular expression literal: its delimiters are not syntax
+        for (at += 1; at < source.length && source[at] !== "/"; at += 1)
+          if (source[at] === "\\" || source[at] === "\n") at += 1;
+        at += 1;
+        previous = "/";
+        continue;
+      }
+      if (char === '"' || char === "'" || char === "`") {
+        string();
+        previous = char;
+        continue;
+      }
+      if (!/\s/.test(char)) previous = char;
       if ("([{".includes(char)) depth += 1;
       else if (")]}".includes(char)) {
         if (depth === 0) break;
@@ -56,7 +71,9 @@ export function parseLiteral(source: string, from: number): [Literal, number] {
     if (char === "{") {
       at += 1;
       const object: { [key: string]: Literal } = {};
-      for (;;) {
+      for (let last = -1; ;) {
+        if (at === last) return object; // no progress: give up on this object
+        last = at;
         skip();
         while (source[at] === ",") {
           at += 1;
@@ -90,7 +107,9 @@ export function parseLiteral(source: string, from: number): [Literal, number] {
     if (char === "[") {
       at += 1;
       const list: Literal[] = [];
-      for (;;) {
+      for (let last = -1; ;) {
+        if (at === last) return list; // no progress: give up on this list
+        last = at;
         skip();
         while (source[at] === ",") {
           at += 1;

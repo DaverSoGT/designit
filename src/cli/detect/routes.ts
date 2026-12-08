@@ -260,12 +260,23 @@ export function analyzeRoutes(project: Project, manifest: Manifest): Routes {
       declare(normalizeRoute(path), undefined, componentRef(part), file.rel);
     }
     if (OBJECT_ROUTER_WORDS.test(code) && !/^(vite|webpack)/i.test(file.name)) {
-      for (const match of code.matchAll(/\bpath\s*:\s*(?=["'`])/g)) {
+      // each open object remembers its full route, so a relative child nests under its parent
+      const stack: (string | undefined)[] = [];
+      for (const match of code.matchAll(/[{}]|\bpath\s*:\s*(?=["'`])/g)) {
+        if (match[0] === "{") stack.push(undefined);
+        if (match[0] === "}") stack.pop();
+        if (match[0].length === 1) continue;
         const chunk = text.slice(match.index + match[0].length);
         const path = /^["'`]([^"'`]*)["'`]/.exec(chunk)?.[1];
         if (path === undefined || !isRoute(path)) continue;
+        const parent = stack.slice(0, -1).reverse().find(Boolean);
+        const full =
+          path.startsWith("/") || !parent
+            ? path
+            : `${parent.replace(/\/$/, "")}/${path}`;
+        if (stack.length) stack[stack.length - 1] = normalizeRoute(full);
         declare(
-          normalizeRoute(path),
+          normalizeRoute(full),
           undefined,
           componentRef(chunk.slice(0, 250)),
           file.rel,

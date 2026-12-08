@@ -25,7 +25,7 @@ const IMPORT_BEFORE = /(?:\bfrom|\bimport|\brequire\s*\(|\bimport\s*\()\s*$/;
 const REGEX_AFTER = new Set([..."(,=:[!&|?{;+*%~^"]);
 
 export function viewSource(text: string): SourceView {
-  const out = [...text];
+  const out = text.split(""); // UTF-16 code units, like every index below
   const imports: string[] = [];
   const blank = (from: number, to: number) => {
     for (let at = from; at < to; at += 1)

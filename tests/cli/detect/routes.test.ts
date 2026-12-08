@@ -124,4 +124,21 @@ export default () => <Tabs />;`,
       "/legacy": "pages/legacy.tsx",
     });
   });
+
+  it("composes a relative child route with its parent (React Router and Vue Router objects)", async () => {
+    const profile = await detect(
+      await project({
+        "package.json": pkg({ "react-router-dom": "7", "vue-router": "4" }),
+        "src/r.tsx": `import { createBrowserRouter } from "react-router-dom";
+export const r = createBrowserRouter([{ path: "/", children: [{ path: "account", children: [{ path: "settings", element: <S /> }, { path: "/abs", element: <A /> }] }] }]);`,
+        "src/v.ts": `import { createRouter } from "vue-router";
+export const r = createRouter({ routes: [{ path: "/team", children: [{ path: "members", component: M }] }] });`,
+      }),
+    );
+    const routes = profile.screens.map((screen) => screen.route);
+    expect(routes).toEqual(
+      expect.arrayContaining(["/account/settings", "/abs", "/team/members"]),
+    );
+    expect(routes).not.toContain("/settings");
+  });
 });

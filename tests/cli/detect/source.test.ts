@@ -71,4 +71,13 @@ describe("viewSource", () => {
     expect(imports).toEqual(["lib"]);
     expect(code).toContain("<Route path=");
   });
+
+  it("indexes by UTF-16 code units, so an emoji does not shift what follows", () => {
+    const text =
+      'const s = "😀😀";\nimport x from "lib";\nconst r = <Route path="/a" />;';
+    const { code, imports } = viewSource(text);
+    expect(code).toHaveLength(text.length);
+    expect(imports).toEqual(["lib"]);
+    expect(code.indexOf("<Route")).toBe(text.indexOf("<Route"));
+  });
 });

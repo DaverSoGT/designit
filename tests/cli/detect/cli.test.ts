@@ -1,9 +1,10 @@
+import { mkdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HELP, runCli } from "../../../src/cli/designit";
 import { DETECT_USAGE } from "../../../src/cli/detect";
 import { ProjectProfileSchema } from "../../../src/core/project-profile";
-import { io, pkg, project, scratchDir, useScratch } from "./helpers";
+import { detect, io, pkg, project, scratchDir, useScratch } from "./helpers";
 
 useScratch();
 
@@ -71,5 +72,12 @@ describe("designit detect: command line", () => {
     const profile = ProjectProfileSchema.parse(JSON.parse(out.stdout));
     expect(profile.root).toBe(root);
     expect(profile.schemaVersion).toBe("1.0");
+  });
+
+  it("profiles a project whose absolute root is longer than 500 characters", async () => {
+    const base = await project({ "package.json": pkg({ react: "^19" }) });
+    const deep = join(base, ...Array(6).fill("d".repeat(100)));
+    await mkdir(deep, { recursive: true });
+    expect((await detect(deep)).root.length).toBeGreaterThan(500);
   });
 });

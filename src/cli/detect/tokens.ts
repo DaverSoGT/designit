@@ -41,6 +41,15 @@ function classifyToken(
   return undefined;
 }
 
+/** A percent escape cut in the middle (a truncated file) must not abort the profile. */
+const decode = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
 const stripComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
 
 export function analyzeTokens(project: Project): ProjectProfile["tokens"] {
@@ -107,9 +116,7 @@ export function analyzeTokens(project: Project): ProjectProfile["tokens"] {
           addToken(
             "fonts",
             "google-font",
-            decodeURIComponent(
-              family.slice(7).split(":")[0]!.replace(/\+/g, " "),
-            ),
+            decode(family.slice(7).split(":")[0]!.replace(/\+/g, " ")),
             file.rel,
           );
     }

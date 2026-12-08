@@ -1,4 +1,5 @@
 import { readFile, readdir, stat, symlink, writeFile } from "node:fs/promises";
+import { rename } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { runCli } from "../../../src/cli/designit";
@@ -442,5 +443,41 @@ describe("designit detect: safety", () => {
     expect(profile.limits.notes).toContain("file:src/big.css");
     expect(profile.limits.bytesRead).toBeLessThanOrEqual(4 * 2048);
     expect(openedIn(root)).toContain("src/big.css");
+  });
+
+  it("does not read through a directory swapped for a symlink after the enumeration", async () => {
+    const root = await project({ ...spaFiles, "src/theme.ts": "export {};" });
+    const outside = await outsideDir();
+    await writeFile(join(outside, "theme.ts"), 'const SWAPPED = "#abcdef";');
+    let swapped = false;
+    opened.before = async (path) => {
+      if (swapped || !path.startsWith(join(root, "src") + sep)) return;
+      swapped = true;
+      await rename(join(root, "src"), join(root, "src.real"));
+      await symlink(outside, join(root, "src"));
+    };
+    const { io: streams, out } = io();
+    await runCli(["detect", "--root", root], streams);
+    opened.before = undefined;
+    expect(swapped).toBe(true);
+    expect(out.stdout).not.toMatch(/SWAPPED|abcdef/);
+    expect(out.stdout).toContain("symlink-outside-root");
+  });
+
+  it("applies the generated-output and fixture exclusions to a symlink's target", async () => {
+    const root = await project({
+      ...spaFiles,
+      "reports/i.html": "<p>x</p>",
+      "tests/fixtures/p.html": "<p>x</p>",
+    });
+    await symlink(join(root, "reports/i.html"), join(root, "src/a.html"));
+    await symlink(
+      join(root, "tests/fixtures/p.html"),
+      join(root, "src/b.html"),
+    );
+    await detect(root);
+    expect(openedIn(root).filter((p) => /^(reports|tests)\//.test(p))).toEqual(
+      [],
+    );
   });
 });
