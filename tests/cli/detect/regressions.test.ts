@@ -171,6 +171,31 @@ describe("library tags: attribute values and interpolations are not markup", () 
   });
 });
 
+describe("library tags: an unclosed or literal delimiter never hides a later tag", () => {
+  it.each([
+    ["index.html", "@ionic/core", `<code>{{</code><ion-button>Go</ion-button>`],
+    ["A.vue", "vuetify", `<p v-pre>Type {{ to start</p><v-btn>Go</v-btn>`],
+    [
+      "B.svelte",
+      "@ionic/core",
+      `{name.replace(/'/g, "")}<ion-button>Go</ion-button>`,
+    ],
+    [
+      "C.svelte",
+      "@ionic/core",
+      `{label.replace(/[{]/g, '')}<ion-button>Go</ion-button>`,
+    ],
+  ])("%s keeps the component after the trap", async (name, library, body) => {
+    const root = await project({
+      "package.json": pkg({ [library]: "^3" }),
+      [`src/${name}`]: `<main>${body}</main>`,
+    });
+    expect(libraryComponents(await detect(root))).toEqual([
+      library === "vuetify" ? "v-btn" : "ion-button",
+    ]);
+  });
+});
+
 describe("library tags: custom elements are not script or style blocks", () => {
   it("<style-guide> and <script-loader> do not hide a later <v-btn>", async () => {
     const root = await project({

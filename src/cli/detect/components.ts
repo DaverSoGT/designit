@@ -59,34 +59,30 @@ const IMPORT_LIBRARIES = new Set([
 const TEMPLATE_EXTENSIONS = new Set([".vue", ".svelte", ".astro"]);
 
 /**
- * The end (exclusive) of the `{…}` expression opened at `start`, skipping
- * nested braces and quoted strings; the end of the text when it never closes.
+ * The end (exclusive) of the `{…}` expression opened at `start`, read with the
+ * source lexer so braces inside strings, templates and regular expressions do
+ * not count; -1 when it does not close within 2000 characters.
  */
 function braceEnd(text: string, start: number): number {
+  const { code } = viewSource(text.slice(start, start + 2000));
   let depth = 0;
-  let at = start;
-  while (at < text.length) {
-    const char = text[at]!;
-    if (char === "{") depth += 1;
-    else if (char === "}") {
-      depth -= 1;
-      if (depth === 0) return at + 1;
-    } else if (char === '"' || char === "'" || char === "`") {
-      at += 1;
-      while (at < text.length && text[at] !== char)
-        at += text[at] === "\\" ? 2 : 1;
-    }
-    at += 1;
+  for (let at = 0; at < code.length; at += 1) {
+    if (code[at] === "{") depth += 1;
+    else if (code[at] === "}" && (depth -= 1) === 0) return start + at + 1;
   }
-  return text.length;
+  return -1;
 }
 
 /**
  * Template text where tag names can no longer be spoofed by data: attribute
- * values, `{{ … }}` interpolations and (Svelte) `{ … }` expressions are
- * blanked (same length, newlines kept), so only real tags remain.
+ * values, `{{ … }}` interpolations (Vue only) and `{ … }` expressions (Svelte
+ * only) are blanked (same length, newlines kept), so only real tags remain.
+ * Anything that does not close is left as it is: a tag is never hidden by it.
  */
-function blankValues(text: string, svelte: boolean): string {
+function blankValues(text: string, ext: string): string {
+  const vue = ext === ".vue";
+  const svelte = ext === ".svelte";
+  let preEnd = 0; // inside a `v-pre` element `{{` is literal text
   const out = text.split("");
   const blank = (from: number, to: number) => {
     for (let at = from; at < to; at += 1)
@@ -94,29 +90,35 @@ function blankValues(text: string, svelte: boolean): string {
   };
   let at = 0;
   while (at < text.length) {
-    if (text.startsWith("{{", at)) {
+    if (vue && at >= preEnd && text.startsWith("{{", at)) {
       const close = text.indexOf("}}", at + 2);
-      const end = close < 0 ? text.length : close + 2;
-      blank(at, end);
-      at = end;
+      // It closes only when no tag opens (outside a string) before the `}}`.
+      const ok =
+        close > 0 &&
+        close - at < 2000 &&
+        !viewSource(text.slice(at + 2, close)).code.includes("<");
+      if (ok) blank(at, close + 2);
+      at = ok ? close + 2 : at + 2;
     } else if (svelte && text[at] === "{") {
       const end = braceEnd(text, at);
-      blank(at, end);
-      at = end;
+      if (end > 0) blank(at, end);
+      at = end > 0 ? end : at + 1;
     } else if (text[at] === "<" && /[A-Za-z]/.test(text[at + 1] ?? "")) {
+      const tagStart = at;
       at += 1;
       while (at < text.length && text[at] !== ">") {
         const char = text[at]!;
-        if (char === '"' || char === "'") {
-          const close = text.indexOf(char, at + 1);
-          const end = close < 0 ? text.length : close + 1;
-          blank(at + 1, close < 0 ? end : end - 1);
-          at = end;
-        } else if (svelte && char === "{") {
-          const end = braceEnd(text, at);
-          blank(at, end);
-          at = end;
-        } else at += 1;
+        const close =
+          char === '"' || char === "'" ? text.indexOf(char, at + 1) : -1;
+        const end = svelte && char === "{" ? braceEnd(text, at) : -1;
+        if (close > 0) blank(at + 1, close);
+        else if (end > 0) blank(at, end);
+        at = Math.max(close + 1, end, at + 1);
+      }
+      if (vue && /\sv-pre(?=[\s/>=])/.test(text.slice(tagStart, at))) {
+        const name = /^<([\w-]+)/.exec(text.slice(tagStart))![1]!;
+        const closing = text.indexOf(`</${name}`, at);
+        preEnd = closing < 0 ? text.length : closing;
       }
     } else at += 1;
   }
@@ -135,7 +137,7 @@ function markupOf(file: FileEntry, text: string): string {
       text
         .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
         .replace(/<(script|style)(?=[\s>/])[\s\S]*?(?:<\/\1\s*>|$)/gi, " "),
-      file.ext === ".svelte",
+      file.ext,
     );
   return file.ext === ".dart" ? "" : viewSource(text).code;
 }
