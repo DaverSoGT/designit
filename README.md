@@ -11,13 +11,15 @@ A local-first Studio for exploring six employee-workspace design directions, com
 Use **Node.js 24 LTS**. The recommended install is the prebuilt package from the GitHub Release (distribution is not from npm; `"private": true` keeps the package from being published by accident):
 
 ```sh
-gh release download v0.1.0 -R DaverSoGT/designit -p 'designit-*.tgz'
-npm i -g ./designit-0.1.0.tgz
+gh release download -R DaverSoGT/designit -p 'designit-*.tgz'
+npm i -g ./designit-*.tgz
 designit --version
 designit install-browser
 ```
 
-The repository is **private**, so `gh` (logged in with an account that has access to it) downloads the release asset. Nothing is compiled during install: the tarball already contains the built studio and command.
+Installing needs only `gh` (or download the `.tgz` from the repository's Releases page). Nothing is compiled during install: the tarball already contains the built studio and command.
+
+Without a tag, `gh release download` takes the latest release; pass one (`gh release download v0.1.0 -R ...`) for a specific version. Run it in an empty folder so only one `designit-*.tgz` matches the install.
 
 For development, install from a local clone instead: build first, then install the folder.
 
@@ -30,6 +32,25 @@ Direct git installs (`npm i -g github:DaverSoGT/designit`) are not supported for
 The checks render pages in Chromium, which is not part of the package. `designit install-browser` (above) installs it once, when you first need the checks.
 
 It downloads Chromium with the bundled Playwright. No other command installs anything, and a check that cannot find the browser stops and names this command.
+
+### Releasing
+
+Maintainers only. `.github/workflows/release.yml` builds the release when a version tag is pushed:
+
+```sh
+npm version patch   # or minor / major: bumps package.json and creates the vX.Y.Z tag
+git push --follow-tags
+```
+
+The workflow checks that the tag is `v` + the `package.json` version, installs, runs `npm run typecheck` and `npx vitest run`, packs the tarball, checks it holds the built command, the agents and the skill, and creates the GitHub Release with `designit-<version>.tgz` attached. If any step fails, nothing is published.
+
+Only plain `vX.Y.Z` tags trigger a release (no `-rc.1` or other suffixes). `git push --follow-tags` pushes annotated tags only, which is what `npm version` creates; a plain `git tag vX.Y.Z` is lightweight and would not be pushed.
+
+Tags `v*` are protected by a repository ruleset: they cannot be moved or deleted, so never reuse one. The workflow creates the release as a draft, checks that the tag still points at the commit it built, and only then publishes it; if the tag moved, it deletes the draft and fails.
+
+If a run fails, fix the cause on main and release the next patch version (`npm version patch`, then `git push --follow-tags`). A leftover draft release is deleted with `gh release delete vX.Y.Z --yes`.
+
+The two package checks also run locally: `node scripts/release-check.mjs tag vX.Y.Z` and `node scripts/release-check.mjs tarball designit-X.Y.Z.tgz`.
 
 ### Commands
 

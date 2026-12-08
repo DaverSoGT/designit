@@ -1,0 +1,318 @@
+import { spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import {
+  REQUIRED_ENTRIES,
+  checkTag,
+  checkTarballEntries,
+  parseTarListing,
+  // @ts-expect-error plain ESM script helper, no declaration file
+} from "../../scripts/release-check-lib.mjs";
+
+const root = process.cwd();
+const script = join(root, "scripts", "release-check.mjs");
+const version: string = JSON.parse(
+  readFileSync(join(root, "package.json"), "utf8"),
+).version;
+
+/** A listing as `tar -tzf` prints it for an `npm pack` tarball. */
+const FULL_LISTING = REQUIRED_ENTRIES.map(
+  (entry: string) => `package/${entry}`,
+);
+
+describe("checkTag", () => {
+  it("passes when the tag is v + the package version", () => {
+    expect(checkTag("v0.1.0", "0.1.0")).toEqual({ ok: true });
+    expect(checkTag("v12.3.45", "12.3.45")).toEqual({ ok: true });
+  });
+
+  it("fails with both versions in the message when they differ", () => {
+    expect(checkTag("v0.2.0", "0.1.0")).toEqual({
+      ok: false,
+      message:
+        "Tag v0.2.0 does not match package.json version 0.1.0 (expected tag v0.1.0). Run `npm version` and push the new tag.",
+    });
+  });
+
+  it("fails when the tag has no v prefix", () => {
+    expect(checkTag("0.1.0", "0.1.0")).toEqual({
+      ok: false,
+      message: 'Tag 0.1.0 must start with "v" (expected tag v0.1.0).',
+    });
+  });
+
+  it.each([
+    "v0.2.0-rc.1",
+    "v0.2.0+build.5",
+    "vfoo.bar.baz",
+    "v1.2",
+    "v1.2.3.4",
+    "v01.2.x",
+  ])("rejects %s: only vX.Y.Z tags are releases", (tag) => {
+    expect(checkTag(tag, "0.2.0")).toEqual({
+      ok: false,
+      message: `Tag ${tag} must be exactly vX.Y.Z (digits only, no prerelease or build suffix).`,
+    });
+  });
+
+  it("rejects a prerelease tag even when it equals the package version", () => {
+    expect(checkTag("v0.2.0-rc.1", "0.2.0-rc.1")).toEqual({
+      ok: false,
+      message:
+        "package.json version 0.2.0-rc.1 must be exactly X.Y.Z (digits only, no prerelease or build suffix).",
+    });
+  });
+
+  it("rejects a package version that is not X.Y.Z", () => {
+    expect(checkTag("v1.0", "1.0")).toEqual({
+      ok: false,
+      message:
+        "package.json version 1.0 must be exactly X.Y.Z (digits only, no prerelease or build suffix).",
+    });
+  });
+
+  it("fails on an empty tag", () => {
+    expect(checkTag("", "0.1.0")).toEqual({
+      ok: false,
+      message: 'Tag  must start with "v" (expected tag v0.1.0).',
+    });
+  });
+});
+
+describe("release workflow trigger", () => {
+  it("fires only on vX.Y.Z tags (the same shape checkTag accepts)", () => {
+    const yaml = readFileSync(
+      join(root, ".github", "workflows", "release.yml"),
+      "utf8",
+    );
+    const entries = [
+      ...yaml.matchAll(/^\s*tags:\s*\n((?:\s+-\s+.+\n)+)/gm),
+    ].flatMap((m) =>
+      (m[1] ?? "")
+        .split("\n")
+        .map((l) => l.replace(/^\s*-\s+["']?(.*?)["']?\s*$/, "$1"))
+        .filter(Boolean),
+    );
+    expect(entries).toEqual(["v[0-9]+.[0-9]+.[0-9]+"]);
+  });
+});
+
+describe("release workflow publish step", () => {
+  const yaml = readFileSync(
+    join(root, ".github", "workflows", "release.yml"),
+    "utf8",
+  );
+
+  const at = (text: string) => yaml.indexOf(text);
+
+  it("creates a draft, never lets gh create or delete the tag", () => {
+    expect(yaml).toMatch(
+      /gh release create "\$TAG"[^\n]*\\\n(?:.*\\\n)*.*--verify-tag/,
+    );
+    expect(yaml).toMatch(
+      /gh release create "\$TAG"[^\n]*\\\n(?:.*\\\n)*.*--draft/,
+    );
+    expect(yaml).not.toContain("--cleanup-tag");
+  });
+
+  it("targets the built commit, not the default branch", () => {
+    expect(yaml).toMatch(
+      /gh release create "\$TAG"[^\n]*\\\n(?:.*\\\n)*.*--target "\$BUILT_SHA"/,
+    );
+  });
+
+  it("checks the tag before the draft, again after it, then publishes", () => {
+    expect(yaml.match(/git ls-remote/g)).toHaveLength(1);
+    expect(yaml).toContain(
+      'git ls-remote origin "refs/tags/${TAG}^{}" "refs/tags/${TAG}"',
+    );
+    const calls = [...yaml.matchAll(/\$\(remote_tag_sha\)/g)].map(
+      (m) => m.index,
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toBeLessThan(at("gh release create"));
+    expect(calls[1]).toBeGreaterThan(at("gh release create"));
+    expect(yaml.match(/!= "\$BUILT_SHA"/g)).toHaveLength(2);
+    expect(yaml).toContain('BUILT_SHA="$(git rev-parse HEAD)"');
+    expect(yaml.match(/BUILT_SHA=/g)).toHaveLength(1);
+    expect(yaml).not.toContain("$GITHUB_SHA");
+  });
+
+  it("deletes only the draft when the tag moved, then publishes", () => {
+    const del = at('gh release delete "$TAG" --yes');
+    const publish = at('gh release edit "$TAG" --draft=false');
+    expect(del).toBeGreaterThan(at("gh release create"));
+    expect(publish).toBeGreaterThan(del);
+    expect(yaml).toContain("exit 1");
+  });
+});
+
+describe("parseTarListing", () => {
+  it("keeps names exact: no trimming of spaces", () => {
+    expect(parseTarListing("package/a.md \npackage/ b.md\n")).toEqual([
+      "a.md ",
+      " b.md",
+    ]);
+  });
+
+  it("strips the package/ prefix, blank lines and directory entries", () => {
+    expect(
+      parseTarListing(
+        "package/LICENSE\npackage/dist/\npackage/dist/index.html\n\n",
+      ),
+    ).toEqual(["LICENSE", "dist/index.html"]);
+  });
+});
+
+describe("checkTarballEntries", () => {
+  it("requires the CLI bundle, the five agents and the skill", () => {
+    expect(REQUIRED_ENTRIES).toEqual(
+      expect.arrayContaining([
+        "dist-cli/designit.js",
+        "agents/design-concepts.md",
+        "agents/design-concepts-fallback.md",
+        "agents/design-implementer.md",
+        "agents/design-implementer-fallback.md",
+        "agents/design-verifier.md",
+        "skills/designit/SKILL.md",
+      ]),
+    );
+  });
+
+  it("passes for a complete listing", () => {
+    expect(checkTarballEntries(FULL_LISTING.join("\n"))).toEqual({ ok: true });
+  });
+
+  it("fails naming the missing entry", () => {
+    const listing = FULL_LISTING.filter(
+      (e: string) => e !== "package/skills/designit/SKILL.md",
+    ).join("\n");
+    expect(checkTarballEntries(listing)).toEqual({
+      ok: false,
+      message:
+        "The tarball is missing required entries: skills/designit/SKILL.md",
+    });
+  });
+
+  it("names every missing entry", () => {
+    const result = checkTarballEntries("package/package.json\n");
+    expect(result.ok).toBe(false);
+    for (const entry of REQUIRED_ENTRIES)
+      expect(result.message).toContain(entry);
+  });
+});
+
+describe("release-check CLI", () => {
+  const scratch: string[] = [];
+  afterAll(() => {
+    for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
+  });
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [script, ...args], {
+      encoding: "utf8",
+      cwd: root,
+    });
+
+  it("tag: prints nothing on stderr and exits 0 for the current version", () => {
+    const result = run("tag", `v${version}`);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(`Tag v${version} matches package.json.\n`);
+  });
+
+  it("tag: exits 1 with the exact message for a mismatched tag", () => {
+    const result = run("tag", "v99.0.0");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(
+      `release-check: Tag v99.0.0 does not match package.json version ${version} (expected tag v${version}). Run \`npm version\` and push the new tag.\n`,
+    );
+  });
+
+  it("tag: exits 1 when the v prefix is missing", () => {
+    const result = run("tag", version);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe(
+      `release-check: Tag ${version} must start with "v" (expected tag v${version}).\n`,
+    );
+  });
+
+  it.each(["v0.1.0-rc.1", "vfoo"])(
+    "tag: exits 1 for the non-release tag %s",
+    (tag) => {
+      const result = run("tag", tag);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe(
+        `release-check: Tag ${tag} must be exactly vX.Y.Z (digits only, no prerelease or build suffix).\n`,
+      );
+    },
+  );
+
+  it("exits 2 with usage when called wrongly", () => {
+    for (const args of [[], ["tag"], ["nope", "x"], ["tarball"]]) {
+      const result = run(...args);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toMatch(/^release-check: usage:/);
+    }
+  });
+
+  const makeTarball = (omit?: string, suffix = "") => {
+    const dir = mkdtempSync(join(tmpdir(), "designit-release-check-"));
+    scratch.push(dir);
+    for (const entry of REQUIRED_ENTRIES) {
+      if (entry === omit && !suffix) continue;
+      const file = join(
+        dir,
+        "package",
+        entry === omit ? entry + suffix : entry,
+      );
+      mkdirSync(join(file, ".."), { recursive: true });
+      writeFileSync(file, "x");
+    }
+    const tgz = join(dir, "t.tgz");
+    const tar = spawnSync("tar", ["-czf", tgz, "-C", dir, "package"]);
+    expect(tar.status).toBe(0);
+    return tgz;
+  };
+
+  it("tarball: exits 0 for a complete tarball", () => {
+    const result = run("tarball", makeTarball());
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe("Tarball contains every required entry.\n");
+  });
+
+  it("tarball: exits 1 naming the missing entry", () => {
+    const result = run("tarball", makeTarball("agents/design-verifier.md"));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe(
+      "release-check: The tarball is missing required entries: agents/design-verifier.md\n",
+    );
+  });
+
+  it("tarball: exits 1 for a near-match name (trailing space)", () => {
+    const result = run(
+      "tarball",
+      makeTarball("agents/design-verifier.md", " "),
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe(
+      "release-check: The tarball is missing required entries: agents/design-verifier.md\n",
+    );
+  });
+
+  it("tarball: exits 1 when the file cannot be read", () => {
+    const result = run("tarball", join(tmpdir(), "designit-no-such.tgz"));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/^release-check: Could not list the tarball/);
+  });
+});
