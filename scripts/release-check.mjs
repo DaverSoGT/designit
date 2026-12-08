@@ -1,6 +1,7 @@
 // Release gates used by .github/workflows/release.yml:
 //   node scripts/release-check.mjs tag <tag>          tag must be v + package.json version
-//   node scripts/release-check.mjs tarball <file.tgz> tarball must hold the built CLI, agents and skill
+//   node scripts/release-check.mjs tarball <file.tgz> tarball must hold the built CLI, studio (dist/index.html), agents and skill,
+//                                                    all under the package/ root
 // Exit 0 when the check passes, 1 when it fails, 2 on wrong usage.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

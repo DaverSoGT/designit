@@ -52,21 +52,26 @@ export function checkTag(tag, version) {
   return { ok: true };
 }
 
+const PACKAGE_ROOT = "package/";
+
 /**
  * Turns `tar -tzf` output of an `npm pack` tarball into package-relative file
- * paths (drops the `package/` prefix, blank lines and directory entries; names stay exact, never trimmed).
+ * paths. Only entries under the npm package root `package/` count (npm strips
+ * that first path component on install); anything at the archive root or under
+ * another top directory is dropped, as are blank lines and directory entries.
+ * Names stay exact, never trimmed.
  * @param {string} listing
  * @returns {string[]}
  */
 export function parseTarListing(listing) {
   return listing
     .split("\n")
-    .filter((line) => line !== "" && !line.endsWith("/"))
-    .map((line) => line.replace(/^package\//, ""));
+    .filter((line) => line.startsWith(PACKAGE_ROOT) && !line.endsWith("/"))
+    .map((line) => line.slice(PACKAGE_ROOT.length));
 }
 
 /**
- * Checks that a `tar -tzf` listing contains every required entry.
+ * Checks that a `tar -tzf` listing contains every required entry under `package/`.
  * @param {string} listing
  * @returns {{ ok: true } | { ok: false, message: string }}
  */
