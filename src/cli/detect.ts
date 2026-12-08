@@ -4,11 +4,13 @@ import {
   type Evidence,
   type ProjectProfile,
 } from "../core/project-profile";
+import { analyzeComponents } from "./detect/components";
 import { clip, compare } from "./detect/common";
 import { analyzeManifest } from "./detect/manifest";
 import { analyzeRoutes } from "./detect/routes";
 import { limitsOf, loadProject, type DetectOptions } from "./detect/scan";
 import { analyzeSurface } from "./detect/surface";
+import { analyzeTokens } from "./detect/tokens";
 
 /**
  * `designit detect [--root <dir>]`: reads an existing project and prints a
@@ -29,6 +31,7 @@ import { analyzeSurface } from "./detect/surface";
  */
 
 export * from "./detect/cli";
+export { classifyComponent } from "./detect/components";
 export { DetectError, isSecretName, type DetectOptions } from "./detect/scan";
 
 const clipEvidence = (item: Evidence): Evidence => ({
@@ -44,6 +47,8 @@ export async function detectProject(
   const manifest = analyzeManifest(project);
   const routes = analyzeRoutes(project, manifest);
   const surface = analyzeSurface(project, manifest, routes);
+  const tokens = analyzeTokens(project);
+  const components = analyzeComponents(project, manifest);
 
   const profile: ProjectProfile = {
     schemaVersion: PROJECT_PROFILE_VERSION,
@@ -68,8 +73,12 @@ export async function detectProject(
       ...(route !== undefined ? { route: clip(route, 300) } : {}),
       path,
     })),
-    tokens: { colors: [], fonts: [], spacing: [] },
-    components: [],
+    tokens: {
+      colors: tokens.colors.slice(0, 100),
+      fonts: tokens.fonts.slice(0, 100),
+      spacing: tokens.spacing.slice(0, 100),
+    },
+    components,
     limits: limitsOf(project),
   };
   return ProjectProfileSchema.parse(profile);
