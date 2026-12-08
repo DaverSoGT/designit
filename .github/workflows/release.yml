@@ -1,0 +1,90 @@
+name: Release
+
+# Runs when a tag vX.Y.Z is pushed (npm version patch|minor|major, then
+# git push --follow-tags). Nothing is published unless every step passes.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Cheapest gate first: fail before installing anything when the tag and
+      # package.json disagree.
+      - name: Check the tag matches package.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/release-check.mjs tag "$TAG"
+
+      # `prepare` builds the studio and the CLI as part of the install.
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Chromium is not needed: the tests that launch it skip themselves when
+      # the browser is not installed, and the rest use fakes.
+      - name: Test
+        run: npx vitest run
+
+      - name: Pack
+        run: npm pack
+
+      - name: Check the tarball contents
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          node scripts/release-check.mjs tarball "designit-${VERSION}.tgz"
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          # A repository ruleset makes v* tags immutable (no update, delete or
+          # force push); the checks here are defense in depth. The release is
+          # created as a draft targeting the built commit, the tag is checked
+          # again, and only then is the draft published. The peeled ^{} line
+          # is the commit of an annotated tag.
+          remote_tag_sha() {
+            git ls-remote origin "refs/tags/${TAG}^{}" "refs/tags/${TAG}" |
+              awk '$2 ~ /\^\{\}$/ { p = $1 } $2 !~ /\^\{\}$/ { l = $1 } END { print (p != "" ? p : l) }'
+          }
+          # The checked-out commit; GITHUB_SHA is the tag object for an
+          # annotated tag, so it cannot be compared with the peeled commit.
+          BUILT_SHA="$(git rev-parse HEAD)"
+          REMOTE_SHA="$(remote_tag_sha)"
+          if [ "$REMOTE_SHA" != "$BUILT_SHA" ]; then
+            echo "Tag $TAG is missing or moved (remote: ${REMOTE_SHA:-none}, built: $BUILT_SHA); not publishing." >&2
+            exit 1
+          fi
+          gh release create "$TAG" "designit-${VERSION}.tgz" \
+            --verify-tag \
+            --draft \
+            --target "$BUILT_SHA" \
+            --title "designit ${VERSION}" \
+            --generate-notes
+          REMOTE_SHA="$(remote_tag_sha)"
+          if [ "$REMOTE_SHA" != "$BUILT_SHA" ]; then
+            gh release delete "$TAG" --yes
+            echo "Tag $TAG moved while publishing (remote: ${REMOTE_SHA:-none}, built: $BUILT_SHA); draft deleted, nothing published." >&2
+            exit 1
+          fi
+          gh release edit "$TAG" --draft=false
