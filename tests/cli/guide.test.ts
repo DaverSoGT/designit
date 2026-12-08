@@ -39,6 +39,10 @@ const KNOWN: Record<string, string[]> = {
     "### Image sources",
     "## Authoring assets",
     "**Write atomically.**",
+    "### Existing projects",
+    "confirmedByHuman",
+    "six focused",
+    "three exploratory",
   ],
   checks: [
     "## Checking rendered distinctiveness",

@@ -179,3 +179,69 @@ export type ProjectProfile = z.infer<typeof ProjectProfileSchema>;
 export type SurfaceInfo = ProjectProfile["surface"];
 export type ProjectComponent = ProjectProfile["components"][number];
 export type ProjectToken = ProjectProfile["tokens"]["colors"][number];
+
+/**
+ * The part of a profile that travels in the adaptive brief once a person has
+ * confirmed it (`AdaptiveContext.project`). It reuses the profile's kinds and
+ * shapes but is smaller: no evidence, and each list has a tighter cap so the
+ * request stays small. `path` stays optional so an entry of a profile can be
+ * passed as it is.
+ *
+ * `confirmedByHuman` is the literal `true`: the field cannot be set without
+ * the confirmation and authorization step (the agent shows what `designit
+ * detect` found and the person says yes), and `unknown` is not a kind a person
+ * can confirm.
+ */
+export const ConfirmedSurfaceKindSchema = SurfaceKindSchema.exclude([
+  "unknown",
+]);
+export type ConfirmedSurfaceKind = z.infer<typeof ConfirmedSurfaceKindSchema>;
+
+const contextTokens = () => z.array(contextToken()).max(40);
+function contextToken() {
+  return z
+    .object({
+      name: z.string().min(1).max(100),
+      value: z.string().min(1).max(200),
+      path: path.optional(),
+    })
+    .strict();
+}
+
+export const ProjectContextSchema = z
+  .object({
+    kind: ConfirmedSurfaceKindSchema,
+    confirmedByHuman: z.literal(true),
+    screens: z
+      .array(
+        z
+          .object({
+            name: z.string().min(1).max(100),
+            route: z.string().min(1).max(300).optional(),
+            path: path.optional(),
+          })
+          .strict(),
+      )
+      .max(50),
+    tokens: z
+      .object({
+        colors: contextTokens(),
+        fonts: contextTokens(),
+        spacing: contextTokens(),
+      })
+      .strict(),
+    components: z
+      .array(
+        z
+          .object({
+            kind: ComponentKindSchema,
+            name: z.string().min(1).max(100),
+            variants: z.array(z.string().min(1).max(60)).max(12).optional(),
+          })
+          .strict(),
+      )
+      .max(100),
+    notes: z.array(z.string().trim().min(1).max(500)).max(30).optional(),
+  })
+  .strict();
+export type ProjectContext = z.infer<typeof ProjectContextSchema>;

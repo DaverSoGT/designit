@@ -404,6 +404,52 @@ describe("designit request", () => {
     );
   });
 
+  it("carries a confirmed project into the request, with the 6/3 rule", async () => {
+    const context = JSON.parse(sample).brief.context;
+    const project = {
+      kind: "dashboard",
+      confirmedByHuman: true,
+      screens: [{ name: "Overview", route: "/" }],
+      tokens: {
+        colors: [{ name: "--brand", value: "#0a5" }],
+        fonts: [],
+        spacing: [],
+      },
+      components: [{ kind: "table-list", name: "DataTable" }],
+    };
+    const ready = await run(
+      ["request"],
+      JSON.stringify({ ...context, project }),
+    );
+    expect(ready.code).toBe(0);
+    expect(ready.stderr).toBe("");
+    const { request } = JSON.parse(ready.stdout);
+    expect(request.brief.context.project).toEqual(project);
+    expect(request.expected).toEqual({ focused: 6, exploratory: 3 });
+    expect(request.guidance.existingProject.instructions.join(" ")).toContain(
+      "six focused",
+    );
+    const plain = JSON.parse(
+      (await run(["request"], JSON.stringify(context))).stdout,
+    );
+    expect(plain.request.guidance.existingProject).toBeUndefined();
+    expect(plain.request.brief.context.project).toBeUndefined();
+  });
+
+  it("rejects a project that was not confirmed with the fixed message", async () => {
+    const context = JSON.parse(sample).brief.context;
+    const result = await run(
+      ["request"],
+      JSON.stringify({
+        ...context,
+        project: { kind: "spa", confirmedByHuman: false, screens: [] },
+      }),
+    );
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(errorOf(result)).toBe("Input is not a valid adaptive context.");
+  });
+
   it("reports fixed messages for invalid input and exits 1", async () => {
     const result = await run(["request"], '{"secret": ');
     expect(result.code).toBe(1);

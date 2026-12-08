@@ -33,6 +33,14 @@ Free proposals are optional. When the person wants more original, mutually disti
 
 Every asset needs `alt` text or `decorative: true`; see `docs/adaptive-engine.md` for the manifest.
 
+### Existing projects
+
+When the round starts in a directory that already holds a project, `designit detect` reads it first and prints what it found (surface kind, framework, screens, tokens, components, each with evidence). Show that to the person and ask them to confirm the kind and to authorize the redesign. Without an explicit yes, do not use the project as the base: the round is a new one.
+
+After the yes, add the confirmed facts to the request context as `project`: `kind` (`landing`, `spa`, `dashboard`, `app-navigation` or `mobile`; `unknown` cannot be confirmed), `confirmedByHuman: true` (the schema accepts nothing else, so the field cannot be set without the confirmation), `screens` (`name`, optional `route`), `tokens` (`colors`, `fonts`, `spacing` as `name`/`value`), `components` (`kind`, `name`, optional `variants`) and optional `notes`. Lists are capped (50 screens, 40 tokens per group, 100 components, 30 notes), so keep the entries the person confirmed. A context without `project` behaves as before.
+
+With a project, the nine split by what they may change. The **six focused** proposals keep the confirmed screens and navigation and redesign them visually, starting from the existing tokens (respect or evolve them). The **three exploratory** proposals may change the structure and the tokens and be more creative; each says what it changed in its tradeoff. The request carries this rule as `guidance.existingProject`.
+
 ### Project agents for free-mode rounds
 
 The package ships five project agents in `agents/` (Markdown with `name`, `description`, `model`, `thinking`, `mode` and `tools` in the frontmatter) and the `designit` skill in `skills/designit/`. This repository's own `.pi/agents/` and `.agents/skills/designit/` are exact copies of those sources, refreshed with `cp agents/*.md .pi/agents/ && cp skills/designit/* .agents/skills/designit/` (a test fails when they drift). To use them in another project, or for every project, run `designit agents install` (a terminal asks per project or global; scripts pass `--project <dir>` or `--global`): it writes the six files to `<dir>/.pi/agents/` and `<dir>/.agents/skills/designit/`, or to `~/.pi/agent/agents/` and `~/.agents/skills/designit/`, leaves identical files alone and refuses to overwrite a file that differs unless `--force`; `designit agents list` shows which are installed, modified or missing. They encode the authoring workflow above so a round can be delegated; the design rounds they produce stay local and uncommitted.

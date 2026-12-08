@@ -82,6 +82,10 @@ designit serve --assets ./assets --out ./rounds/first < bundle.json &
 
 `--assets <dir>` is resolved against the working directory; free documents reference its files as `asset:<id>`.
 
+### Existing projects in the request
+
+For a project that already exists, `designit detect` reports what it found and the agent asks you to confirm the surface kind and to authorize the redesign. Only then does the context passed to `designit request` carry an optional `project` (`kind`, `confirmedByHuman: true`, `screens`, `tokens`, `components`, `notes`; the request rejects `confirmedByHuman` missing or false). With it the request adds `guidance.existingProject`: of the nine proposals, six focused ones keep the confirmed screens and navigation, redesign them visually and start from the existing tokens, and three exploratory ones may change structure and tokens. Without `project` the request is unchanged. The field is described in [the adaptive guide](docs/adaptive-engine.md#existing-projects-optional-project-context) and printed by `designit guide authoring`.
+
 ### Saving the round (`--out`)
 
 By default `serve` writes nothing to disk. With `--out <dir>` (resolved against the working directory, created when missing) the round is saved inside your project:

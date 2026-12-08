@@ -60,6 +60,23 @@ Use view keeps the project name, audience and simulation notice compact, then re
 
 The local harness at `/tests/fixtures/adaptive-preview.html` uses deterministic validated test fixtures, not model-generated proposals. Focused Chromium tests exercise representative geometry, 700px breakpoint order, resize focus, two instances, controls, 200% root text sizing, overflow, and axe critical/serious results; they are not cross-browser, assistive-technology, usability, or WCAG conformance evidence. Section content other than sourced metrics has no per-record provenance in the schema; its origin cannot be inferred. Inputs are local only. There is no search, filtering, persistence, or backend. Responsive selection measures each preview's border-box width, using narrow order at or below its breakpoint; it initially renders desktop order until client measurement. Resizing the preview preserves local form state and focus. The host must validate the bundle and appearance before importing state. The workspace uses these same renderer and validation boundaries.
 
+## Existing projects (optional `project` context)
+
+`AdaptiveContext` accepts an optional `project`: an existing project the person confirmed as the base of the round. It is the only field that is not part of the nine questions, so leaving it out never produces an issue, and a context without it parses, builds a request and validates a bundle exactly as before. The brief keeps it in `brief.context.project`, so a bundle round-trips it.
+
+| Field | Contract |
+| --- | --- |
+| `kind` | Required: `landing`, `spa`, `dashboard`, `app-navigation` or `mobile`. `unknown` is not a kind a person can confirm. |
+| `confirmedByHuman` | Required, the literal `true`. A project cannot be set without the human confirmation and authorization step; `false` or a missing field is rejected. |
+| `screens` | At most 50 of `{ name, route?, path? }`. |
+| `tokens` | `colors`, `fonts`, `spacing`, at most 40 each, of `{ name, value, path? }`. |
+| `components` | At most 100 of `{ kind, name, variants? }`, with the component kinds of `designit detect`. |
+| `notes` | Optional, at most 30 strings of 500 characters. |
+
+The shapes reuse `ProjectProfileSchema` (`src/core/project-profile.ts`), so the entries of a `designit detect` profile can be passed as they are; evidence and limits are not carried. Unknown keys are rejected like everywhere else in the context.
+
+`designit request` and `createConversationRequest` pass `project` through. When it is present the request also carries `guidance.existingProject` and the bundle JSON Schema describes the field; when it is absent neither appears and the request is unchanged. The rule for the nine proposals: the six focused ones keep the confirmed screens and navigation and redesign them visually, starting from the existing tokens (respect or evolve them); the three exploratory ones may change the structure and the tokens. The counts stay six and three, and runtime validation does not check these properties: they are guidance for the conversation agent, not a proof.
+
 ## Item detail references
 
 A collection item may optionally specify `detailTarget`, the ID of an existing `detail` section in the same proposal. Only use it when the supplied content explicitly establishes the item-to-detail relationship; never infer a relationship or manufacture details. Omit it for ordinary text. The preview offers a local keyboard-operable control and a return to the exact originating item; no external navigation is performed. For example, with an existing detail section whose ID is `lathe-detail`:
