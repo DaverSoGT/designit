@@ -112,9 +112,11 @@ describe("the views of a free proposal", () => {
       expect(
         freeIssues(surfaceFree(surface, multiViews.slice(0, 1))),
         surface,
-      ).toEqual([`views: The ${surface} surface needs at least two views`]);
+      ).toEqual([
+        `views: ${surface === "app-navigation" ? "An" : "A"} ${surface} document needs at least two views`,
+      ]);
       expect(freeIssues(surfaceFree(surface)), surface).toEqual([
-        `views: The ${surface} surface needs at least two views`,
+        `views: ${surface === "app-navigation" ? "An" : "A"} ${surface} document needs at least two views`,
       ]);
     }
   });

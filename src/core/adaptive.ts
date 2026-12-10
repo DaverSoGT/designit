@@ -431,7 +431,10 @@ export const AdaptiveFreeSchema = z
           "A landing document has at most one view besides the component sheet",
         );
     } else if (free.surface && views.length < 2)
-      issue(["views"], `The ${free.surface} surface needs at least two views`);
+      issue(
+        ["views"],
+        `${free.surface === "app-navigation" ? "An" : "A"} ${free.surface} document needs at least two views`,
+      );
     const referenced = new Set(adaptiveFreeAssetReferences(free.document));
     for (const ref of referenced)
       if (!declared.has(ref))

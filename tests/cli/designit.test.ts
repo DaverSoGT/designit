@@ -456,7 +456,7 @@ describe("designit validate", () => {
     expect(one.code).toBe(1);
     expect(one.stdout).toBe("");
     expect(errorOf(one)).toMatch(
-      /proposals\.0\.free\.views: The dashboard surface needs at least two views/,
+      /proposals\.0\.free\.views: A dashboard document needs at least two views/,
     );
     const big = surfaceBundle({
       surface: "dashboard",
