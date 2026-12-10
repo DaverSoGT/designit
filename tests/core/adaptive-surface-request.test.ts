@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import {
+  FREE_DOCUMENT_MAX_BYTES,
+  FREE_MULTIVIEW_DOCUMENT_MAX_BYTES,
+  freeDocumentMaxBytes,
+} from "../../src/core/adaptive";
 import { createConversationRequest } from "../../src/core/adaptive-workflow";
 import { projectOf } from "../fixtures/adaptive-surface";
 
@@ -87,6 +92,52 @@ describe("the conversation request with a surface", () => {
     }
     expect(guide(ask({ surface: "landing" }))!.otherShapes.spa).toMatch(
       /navigation shell/i,
+    );
+  });
+
+  it("words the applicability for the surface it is given", () => {
+    expect(guide(ask({ surface: "landing" }))!.applies).not.toMatch(
+      /not for a landing/,
+    );
+    expect(guide(ask({ surface: "landing" }))!.applies).toMatch(/landing/);
+    for (const surface of ["spa", "dashboard", "app-navigation", "mobile"])
+      expect(guide(ask({ surface }))!.applies, surface).toMatch(
+        /not for a landing page/,
+      );
+    // A project of kind landing is the landing surface too.
+    expect(guide(ask({ project: projectOf("landing") }))!.applies).not.toMatch(
+      /not for a landing/,
+    );
+  });
+
+  it("builds every cap in the guidance from the constants", () => {
+    const kib = (bytes: number) => `${bytes / 1024} KiB`;
+    const request = ask({ surface: "spa" });
+    const surfaces = guide(request)!.instructions.find((line) =>
+      line.startsWith("By declared surface:"),
+    )!;
+    const entry = (name: string) =>
+      surfaces.match(new RegExp(`${name}: (.*?)(?= [a-z-]+: |$)`))![1]!;
+    for (const name of [
+      "landing",
+      "spa",
+      "dashboard",
+      "app-navigation",
+      "mobile",
+    ])
+      expect(entry(name), name).toContain(
+        `at most ${kib(freeDocumentMaxBytes(name as "spa"))} UTF-8`,
+      );
+    expect(kib(FREE_DOCUMENT_MAX_BYTES)).toBe("64 KiB");
+    expect(kib(FREE_MULTIVIEW_DOCUMENT_MAX_BYTES)).toBe("128 KiB");
+    // Every KiB figure in the surface guidance is one of the two constants.
+    const text = JSON.stringify(request.guidance);
+    const figures = new Set(text.match(/\d+ KiB/g));
+    expect(figures).toEqual(
+      new Set([
+        kib(FREE_DOCUMENT_MAX_BYTES),
+        kib(FREE_MULTIVIEW_DOCUMENT_MAX_BYTES),
+      ]),
     );
   });
 

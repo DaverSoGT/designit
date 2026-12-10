@@ -112,9 +112,9 @@ describe("the views of a free proposal", () => {
       expect(
         freeIssues(surfaceFree(surface, multiViews.slice(0, 1))),
         surface,
-      ).toEqual([`views: A ${surface} document needs at least two views`]);
+      ).toEqual([`views: The ${surface} surface needs at least two views`]);
       expect(freeIssues(surfaceFree(surface)), surface).toEqual([
-        `views: A ${surface} document needs at least two views`,
+        `views: The ${surface} surface needs at least two views`,
       ]);
     }
   });
@@ -189,6 +189,48 @@ describe("the views of a free proposal", () => {
         freeIssues({ ...root, document: `${only}<a href=#/reports>#/${tail}` }),
         JSON.stringify(tail),
       ).toEqual([]);
+  });
+
+  it("does not search the routes of an oversized list or document", () => {
+    const many = Array.from({ length: 5000 }, (_, n) => view(`view-${n}`));
+    // The document links none of them: with the searches each view would add an issue.
+    const document = viewsDocument(multiViews);
+    const started = performance.now();
+    const issues = freeIssues({
+      surface: "spa",
+      views: many,
+      document,
+      assets: [],
+    });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(issues.filter((line) => line.startsWith("views:"))).toHaveLength(1);
+    expect(issues.some((line) => /is not linked/.test(line))).toBe(false);
+    expect(issues.join("\n")).toMatch(/^views: /m);
+    // A document over its cap skips them too, and still reports the cap.
+    const big = freeIssues({
+      surface: "spa",
+      views: [view("home", "/"), view("lost")],
+      document: padDocument(document, 128 * KIB + 1),
+      assets: [],
+    });
+    expect(big).toEqual([
+      "document: Document exceeds the 128 KiB UTF-8 limit for spa",
+    ]);
+    // Within both limits the check stays.
+    expect(
+      freeIssues(surfaceFree("spa", [...multiViews, view("lost", "/lost")]))
+        .length,
+    ).toBe(0);
+    expect(
+      freeIssues({
+        surface: "spa",
+        views: [view("home", "/"), view("lost")],
+        document,
+        assets: [],
+      }),
+    ).toEqual([
+      'views.1.route: The route "/lost" is not linked as #/lost in the document',
+    ]);
   });
 
   it("bounds the views at twelve", () => {
@@ -457,6 +499,46 @@ describe("the surface and views of a bundle", () => {
   });
 });
 
+describe("a bundle never throws on its context", () => {
+  const withContext = (patch: Record<string, unknown>) => {
+    const bundle = surfaceBundle();
+    bundle.brief.context = { ...bundle.brief.context, ...patch };
+    return bundle;
+  };
+
+  it("reports a surface that is not the project kind as an issue", () => {
+    const bundle = withContext({
+      surface: "spa",
+      project: projectOf("landing"),
+    });
+    expect(() => validateAdaptiveBundle(bundle)).not.toThrow();
+    expect(validateAdaptiveBundle(bundle).success).toBe(false);
+    expect(bundleIssues(bundle)).toContain(
+      'brief.context.surface: The surface must equal the project kind ("landing") when a project is present',
+    );
+  });
+
+  it("reports any other context error as an issue", () => {
+    const cases: Record<string, unknown>[] = [
+      { tasks: Array.from({ length: 200 }, (_, n) => `task ${n}`) },
+      { projectName: "x".repeat(10_000) },
+      { project: { ...projectOf("spa"), confirmedByHuman: false } },
+      { surface: "unknown" },
+      { project: projectOf("spa"), surface: "mobile", tasks: [] },
+      { extra: 1 },
+      { providedContent: [{ nope: true }] },
+    ];
+    for (const patch of cases) {
+      const bundle = withContext(patch);
+      expect(
+        () => validateAdaptiveBundle(bundle),
+        JSON.stringify(patch),
+      ).not.toThrow();
+      expect(validateAdaptiveBundle(bundle).success).toBe(false);
+    }
+  });
+});
+
 describe("the document contract text", () => {
   it("is in the docs, and still names the 64 KiB landing limit", () => {
     const doc = readFileSync("docs/adaptive-engine.md", "utf8");
@@ -464,6 +546,13 @@ describe("the document contract text", () => {
     expect(doc).toMatch(/#\/<route>/);
     expect(doc).toMatch(/`components`/);
     expect(doc).toContain("at most 64 KiB");
+    // The 4 MiB cap is a margin for ordinary HTML, not a bound for every serialization.
+    expect(doc).not.toMatch(/1 MiB bundle cap/);
+    expect(doc).not.toMatch(/worst case/i);
+    expect(doc).toMatch(/nine cap-sized documents of ordinary HTML/);
+    expect(readFileSync("src/studio/adaptive-import.ts", "utf8")).not.toMatch(
+      /worst case/i,
+    );
     expect(viewsDocument(multiViews)).toContain("#/reports");
   });
 });

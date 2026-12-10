@@ -1,9 +1,12 @@
 import { z } from "zod";
 import {
   AdaptiveBundleSchema,
+  FREE_DOCUMENT_MAX_BYTES,
   adaptiveSurface,
   buildAdaptiveBrief,
+  freeDocumentMaxBytes,
 } from "./adaptive";
+import type { ConfirmedSurfaceKind } from "./project-profile";
 import guidance from "./adaptive-guidance.json";
 
 type JsonObject = Record<string, unknown>;
@@ -19,8 +22,14 @@ function removeProperty(schema: unknown, path: string[]) {
   delete node[last];
 }
 
-const free = ["proposals", "items", "properties", "free", "properties"];
-const context = ["brief", "properties", "context", "properties"];
+const freeSchemaPath = [
+  "proposals",
+  "items",
+  "properties",
+  "free",
+  "properties",
+];
+const contextSchemaPath = ["brief", "properties", "context", "properties"];
 
 /**
  * The bundle JSON Schema; without a project the brief's `project` field is left
@@ -35,18 +44,25 @@ function bundleSchema(hasProject: boolean, hasSurface: boolean) {
     properties?: JsonObject;
   };
   const at = (path: string[]) => ["properties", ...path];
-  if (!hasProject) removeProperty(schema, at([...context, "project"]));
+  if (!hasProject)
+    removeProperty(schema, at([...contextSchemaPath, "project"]));
   if (!hasSurface) {
-    removeProperty(schema, at([...context, "surface"]));
-    removeProperty(schema, at([...free, "surface"]));
-    removeProperty(schema, at([...free, "views"]));
+    removeProperty(schema, at([...contextSchemaPath, "surface"]));
+    removeProperty(schema, at([...freeSchemaPath, "surface"]));
+    removeProperty(schema, at([...freeSchemaPath, "views"]));
   }
   return schema;
 }
 
+const kib = (bytes: number) => `${bytes / 1024} KiB`;
+
+/** The cap sentence of one surface, from the same constants the validation uses. */
+const documentCap = (surface: ConfirmedSurfaceKind) =>
+  `The document is at most ${kib(freeDocumentMaxBytes(surface))} UTF-8.`;
+
 /** With a surface the document limit follows each proposal's declared surface, not one number for all. */
 function sizeBySurface(text: string) {
-  const limit = ", at most 64 KiB)";
+  const limit = `, at most ${kib(FREE_DOCUMENT_MAX_BYTES)})`;
   return text.includes(limit)
     ? text.replace(
         limit,
@@ -77,7 +93,10 @@ export function createConversationRequest(context: unknown) {
             ...withProject,
             instructions: withProject.instructions.map(sizeBySurface),
             surface: {
-              applies: surfaces.applies,
+              applies:
+                surface === "landing"
+                  ? surfaces.appliesLanding
+                  : surfaces.applies,
               shape: surfaces.perSurface[surface].shape,
               otherShapes: Object.fromEntries(
                 Object.entries(surfaces.perSurface)
@@ -88,7 +107,10 @@ export function createConversationRequest(context: unknown) {
                 ...surfaces.instructions,
                 "By declared surface: " +
                   Object.entries(surfaces.perSurface)
-                    .map(([name, entry]) => `${name}: ${entry.views}`)
+                    .map(
+                      ([name, entry]) =>
+                        `${name}: ${entry.views} ${documentCap(name as ConfirmedSurfaceKind)}`,
+                    )
                     .join(" "),
                 surfaces.focusedRule,
                 ...(project ? [surfaces.existingProject] : []),

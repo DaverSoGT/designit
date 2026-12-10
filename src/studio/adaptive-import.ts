@@ -4,9 +4,12 @@ import { adaptiveAppearanceIssues } from "./adaptive-rendering";
 /**
  * The largest bundle (and context) accepted as input, in MiB. Nine proposals
  * with a document at the 128 KiB cap of a multi-view surface take 1.125 MiB raw
- * and up to 2.25 MiB once JSON escapes every character of them; the manifests
- * (assets travel as declarations, never as bytes), the structured specs and the
- * brief stay under 1 MiB, so 4 MiB fits the worst case with margin and stays bounded.
+ * and about 2.25 MiB when JSON escapes every character as a two-byte sequence;
+ * the manifests (assets travel as declarations, never as bytes), the structured
+ * specs and the brief stay under 1 MiB. So 4 MiB fits nine cap-sized documents
+ * of ordinary HTML with margin and stays bounded. It is not a bound for every
+ * serialization: a Unicode escape takes six bytes for one character, and such a
+ * bundle is refused by the size check.
  */
 export const MAX_BUNDLE_MIB = 4;
 export const MAX_BUNDLE_BYTES = MAX_BUNDLE_MIB * 1024 * 1024;

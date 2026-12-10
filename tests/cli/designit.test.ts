@@ -413,13 +413,38 @@ describe("designit validate", () => {
     }
   });
 
-  it("rejects an input one byte over the bundle cap with the existing message", async () => {
+  it("rejects an input one byte over the bundle cap with a message that names it", async () => {
     const over = await run(["validate"], " ".repeat(MAX_BUNDLE_BYTES + 1));
     expect(over.code).toBe(1);
     expect(over.stdout).toBe("");
-    expect(errorOf(over)).toBe("Input exceeds size limit.");
+    expect(errorOf(over)).toBe("Input exceeds the 4 MiB size limit.");
+    for (const args of [
+      ["check", "layout"],
+      ["check", "distinct"],
+      ["serve"],
+    ]) {
+      const other = await run(args, " ".repeat(MAX_BUNDLE_BYTES + 1));
+      expect(other.code, args.join(" ")).not.toBe(0);
+      expect(other.stdout, args.join(" ")).toBe("");
+      expect(errorOf(other), args.join(" ")).toBe(
+        "Input exceeds the 4 MiB size limit.",
+      );
+    }
     const at = await run(["validate"], " ".repeat(MAX_BUNDLE_BYTES));
     expect(errorOf(at)).toBe("Bundle is not valid JSON.");
+  });
+
+  it("reports a surface that is not the project kind as an issue, never a stack trace", async () => {
+    const bundle = surfaceBundle();
+    bundle.brief.context.surface = "spa";
+    bundle.brief.context.project = projectOf("landing");
+    const result = await run(["validate"], JSON.stringify(bundle));
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(errorOf(result)).toMatch(
+      /^Invalid bundle: .*brief\.context\.surface: The surface must equal the project kind \("landing"\) when a project is present/,
+    );
+    expect(result.stderr.trim().split("\n")).toHaveLength(1);
   });
 
   it("rejects a single-view dashboard and an oversize document with exit 1 and the issue", async () => {
@@ -431,7 +456,7 @@ describe("designit validate", () => {
     expect(one.code).toBe(1);
     expect(one.stdout).toBe("");
     expect(errorOf(one)).toMatch(
-      /proposals\.0\.free\.views: A dashboard document needs at least two views/,
+      /proposals\.0\.free\.views: The dashboard surface needs at least two views/,
     );
     const big = surfaceBundle({
       surface: "dashboard",

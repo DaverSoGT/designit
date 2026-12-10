@@ -17,6 +17,14 @@ export function decodeUtf8(bytes: Uint8Array): string {
   }
 }
 
+/** A byte limit in the largest unit that divides it evenly: `4 MiB`, `2 KiB`, `1536 bytes`. */
+function formatLimit(bytes: number): string {
+  if (bytes > 0 && bytes % (1024 * 1024) === 0)
+    return `${bytes / (1024 * 1024)} MiB`;
+  if (bytes > 0 && bytes % 1024 === 0) return `${bytes / 1024} KiB`;
+  return `${bytes} bytes`;
+}
+
 /** Reads a stream up to `max` bytes and decodes it strictly (see `decodeUtf8`). */
 export async function readBounded(
   stream: AsyncIterable<Uint8Array>,
@@ -26,7 +34,8 @@ export async function readBounded(
   let size = 0;
   for await (const chunk of stream) {
     size += chunk.byteLength;
-    if (size > max) throw new Error("Input exceeds size limit.");
+    if (size > max)
+      throw new Error(`Input exceeds the ${formatLimit(max)} size limit.`);
     parts.push(Buffer.from(chunk));
   }
   return decodeUtf8(Buffer.concat(parts));

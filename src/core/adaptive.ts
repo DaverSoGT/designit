@@ -81,16 +81,25 @@ export type AdaptiveContextIssue = {
   question: string;
 };
 
+/** The questions of the fields that are empty; reads the lists, never parses or throws. */
+function emptyContextFields(context: {
+  [field in keyof typeof questions]?: { readonly length: number };
+}): AdaptiveContextIssue[] {
+  return (Object.keys(questions) as (keyof typeof questions)[])
+    .filter((field) => context[field]?.length === 0)
+    .map((field) => ({ field, question: questions[field] }));
+}
+
 /** Parse supplied context without inventing facts. Empty fields remain editable and are flagged. */
 export function buildAdaptiveBrief(input: unknown): {
   brief: AdaptiveBrief;
   issues: AdaptiveContextIssue[];
 } {
   const context = AdaptiveContextSchema.parse(input);
-  const issues = (Object.keys(questions) as (keyof typeof questions)[])
-    .filter((field) => context[field].length === 0)
-    .map((field) => ({ field, question: questions[field] }));
-  return { brief: { schemaVersion: "2.0", context }, issues };
+  return {
+    brief: { schemaVersion: "2.0", context },
+    issues: emptyContextFields(context),
+  };
 }
 
 const action = z.object({ label: text, target: id }).strict();
@@ -205,7 +214,7 @@ const sameIds = (order: string[], ids: string[]) =>
 // Free mode: an optional, model-authored document for one proposal. It is data
 // until a sandbox renders it; the structured spec stays the source of truth for
 // copy, Review and the duplicate-composition check. Asset bytes never travel in
-// the bundle (4 MiB import cap): the manifest declares them by id and a side
+// the bundle (the import cap): the manifest declares them by id and a side
 // channel supplies them later.
 // The document cap depends on the surface it designs: a landing (and a free
 // proposal that declares none) stays at 64 KiB; the surfaces made of several
@@ -380,7 +389,8 @@ export const AdaptiveFreeSchema = z
     )
       issue(["assets"], "Assets exceed the 8 MiB total limit");
     const limit = freeDocumentMaxBytes(free.surface);
-    if (utf8Bytes(free.document) > limit)
+    const documentBytes = utf8Bytes(free.document);
+    if (documentBytes > limit)
       issue(
         ["document"],
         free.surface
@@ -388,6 +398,9 @@ export const AdaptiveFreeSchema = z
           : `Document exceeds the ${limit / 1024} KiB UTF-8 limit`,
       );
     const views = free.views ?? [];
+    // An oversized list or document is already an issue: skip the route searches (a scan of the document per view).
+    const searchRoutes =
+      views.length <= FREE_VIEW_MAX_COUNT && documentBytes <= limit;
     const seenIds = new Set<string>();
     const seenRoutes = new Set<string>();
     views.forEach((entry, index) => {
@@ -397,7 +410,7 @@ export const AdaptiveFreeSchema = z
       if (seenRoutes.has(entry.route))
         issue(["views", index, "route"], "View routes must be unique");
       seenRoutes.add(entry.route);
-      if (!linksRoute(free.document, entry.route))
+      if (searchRoutes && !linksRoute(free.document, entry.route))
         issue(
           ["views", index, "route"],
           `The route "${entry.route}" is not linked as #${entry.route} in the document`,
@@ -418,7 +431,7 @@ export const AdaptiveFreeSchema = z
           "A landing document has at most one view besides the component sheet",
         );
     } else if (free.surface && views.length < 2)
-      issue(["views"], `A ${free.surface} document needs at least two views`);
+      issue(["views"], `The ${free.surface} surface needs at least two views`);
     const referenced = new Set(adaptiveFreeAssetReferences(free.document));
     for (const ref of referenced)
       if (!declared.has(ref))
@@ -562,7 +575,8 @@ export const AdaptiveBundleSchema = z
   .superRefine((bundle, ctx) => {
     const issue = (message: string) =>
       ctx.addIssue({ code: "custom", message });
-    for (const missing of buildAdaptiveBrief(bundle.brief.context).issues) {
+    // The context was parsed with the brief; a refinement runs even when it failed, so never parse again here.
+    for (const missing of emptyContextFields(bundle.brief.context)) {
       ctx.addIssue({
         code: "custom",
         path: ["brief", "context", missing.field],
