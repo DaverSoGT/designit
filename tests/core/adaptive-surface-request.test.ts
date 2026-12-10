@@ -1,0 +1,115 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { createConversationRequest } from "../../src/core/adaptive-workflow";
+import { projectOf } from "../fixtures/adaptive-surface";
+
+const sample = JSON.parse(
+  readFileSync("design/generated/shared-workshop/bundle.json", "utf8"),
+);
+const context = sample.brief.context;
+
+describe("the conversation request with a surface", () => {
+  const golden = readFileSync(
+    "tests/fixtures/adaptive-request-no-surface.json",
+    "utf8",
+  );
+  const ask = (extra: Record<string, unknown>) =>
+    createConversationRequest({ ...context, ...extra }).request!;
+  const guide = (request: ReturnType<typeof ask>) =>
+    (request.guidance as Record<string, unknown>).surface as
+      { applies: string; instructions: string[]; shape: string } | undefined;
+
+  it("stays byte-identical to today without a surface or a project", () => {
+    expect(`${JSON.stringify(createConversationRequest(context))}\n`).toBe(
+      golden,
+    );
+    const request = ask({});
+    expect(guide(request)).toBeUndefined();
+    const schema = JSON.stringify(request.bundleSchema);
+    expect(schema).not.toContain('"surface"');
+    expect(schema).not.toContain("components");
+    expect(JSON.stringify(request.guidance)).not.toMatch(/#\//);
+  });
+
+  it("describes the shape of each surface in a short sentence", () => {
+    const shapes: Record<string, RegExp> = {
+      landing: /single|one page|sections/i,
+      spa: /navigation shell/i,
+      "app-navigation": /navigation shell/i,
+      dashboard: /sidebar or top bar/i,
+      mobile: /bottom tab bar/i,
+    };
+    for (const [surface, pattern] of Object.entries(shapes)) {
+      const request = ask({ surface });
+      expect(request.brief.context).toMatchObject({ surface });
+      const section = guide(request)!;
+      expect(section.shape, surface).toMatch(pattern);
+      expect(section.shape.length, surface).toBeLessThan(500);
+      // Only the shape of this surface travels.
+      for (const other of Object.keys(shapes).filter((s) => s !== surface))
+        expect(JSON.stringify(section), `${surface} vs ${other}`).not.toContain(
+          JSON.stringify(guide(ask({ surface: other }))!.shape).slice(1, -1),
+        );
+    }
+  });
+
+  it("states the view contract and the per-surface cap", () => {
+    const text = guide(ask({ surface: "spa" }))!.instructions.join("\n");
+    expect(text).toMatch(/#\/<route>/);
+    expect(text).toMatch(/first view is the initial/i);
+    expect(text).toMatch(/reachable from the document's own navigation/i);
+    expect(text).toMatch(/128 KiB/);
+    expect(text).toMatch(/at least two views/i);
+    const landing = guide(ask({ surface: "landing" }))!.instructions.join("\n");
+    expect(landing).toMatch(/64 KiB/);
+  });
+
+  it("puts surface and views in the bundle JSON Schema", () => {
+    const schema = JSON.stringify(ask({ surface: "spa" }).bundleSchema);
+    expect(schema).toContain('"surface"');
+    expect(schema).toContain('"route"');
+    expect(schema).not.toContain("confirmedByHuman");
+  });
+
+  it("takes the surface from the project, and says exploratory proposals may use another one", () => {
+    const request = ask({ project: projectOf("dashboard") });
+    const section = guide(request)!;
+    expect(section.shape).toMatch(/sidebar or top bar/i);
+    const text = section.instructions.join("\n");
+    expect(text).toMatch(/focused/i);
+    expect(text).toMatch(/project kind/i);
+    expect(text).toMatch(/exploratory/i);
+    expect(text).toMatch(/another surface/i);
+    // The focused rule is the same without a project, but says nothing about project screens.
+    const plain = guide(ask({ surface: "dashboard" }))!.instructions.join("\n");
+    expect(plain).toMatch(/focused/i);
+    expect(plain).toMatch(/another surface/i);
+    expect(plain).not.toMatch(/project kind/i);
+  });
+
+  it("asks for the component sheet only when the project has components", () => {
+    const withComponents = guide(
+      ask({ project: projectOf("spa", [{ kind: "button", name: "Button" }]) }),
+    )!;
+    const text = withComponents.instructions.join("\n");
+    expect(text).toMatch(/component sheet/i);
+    expect(text).toMatch(/view with id `components`/);
+    expect(text).toMatch(/states/i);
+    expect(
+      guide(ask({ project: projectOf("spa") }))!.instructions.join("\n"),
+    ).not.toMatch(/component sheet/i);
+    expect(guide(ask({ surface: "spa" }))!.instructions.join("\n")).not.toMatch(
+      /component sheet/i,
+    );
+  });
+
+  it("rejects a surface that is not the project's kind", () => {
+    expect(() =>
+      createConversationRequest({
+        ...context,
+        project: projectOf("spa"),
+        surface: "landing",
+      }),
+    ).toThrow(/must equal the project kind/);
+  });
+});

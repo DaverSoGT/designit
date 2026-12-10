@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { ProjectContextSchema } from "./project-profile";
+import {
+  ConfirmedSurfaceKindSchema,
+  ProjectContextSchema,
+  type ConfirmedSurfaceKind,
+} from "./project-profile";
 
 // This module is a separate untrusted-input boundary; v1 contracts are unchanged.
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
@@ -26,9 +30,31 @@ export const AdaptiveContextSchema = z
     providedContent: z.array(content).max(30),
     /** An existing project the person confirmed as the base of the round; absent for a new one. Optional so it is never a question to ask. */
     project: ProjectContextSchema.optional(),
+    /** The surface of a new design (landing when absent); with a project it defaults to project.kind and must equal it. */
+    surface: ConfirmedSurfaceKindSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((context, ctx) => {
+    if (
+      context.project &&
+      context.surface &&
+      context.surface !== context.project.kind
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["surface"],
+        message: `The surface must equal the project kind ("${context.project.kind}") when a project is present`,
+      });
+  });
 export type AdaptiveContext = z.infer<typeof AdaptiveContextSchema>;
+
+/** The surface a brief designs for: the declared one, else the project's kind; absent for a plain brief. */
+export function adaptiveSurface(context: {
+  surface?: ConfirmedSurfaceKind;
+  project?: { kind: ConfirmedSurfaceKind };
+}): ConfirmedSurfaceKind | undefined {
+  return context.surface ?? context.project?.kind;
+}
 
 export const AdaptiveBriefSchema = z
   .object({
@@ -179,9 +205,22 @@ const sameIds = (order: string[], ids: string[]) =>
 // Free mode: an optional, model-authored document for one proposal. It is data
 // until a sandbox renders it; the structured spec stays the source of truth for
 // copy, Review and the duplicate-composition check. Asset bytes never travel in
-// the bundle (1 MiB import cap): the manifest declares them by id and a side
+// the bundle (4 MiB import cap): the manifest declares them by id and a side
 // channel supplies them later.
+// The document cap depends on the surface it designs: a landing (and a free
+// proposal that declares none) stays at 64 KiB; the surfaces made of several
+// views (spa, dashboard, app-navigation, mobile) get 128 KiB.
 export const FREE_DOCUMENT_MAX_BYTES = 64 * 1024;
+export const FREE_MULTIVIEW_DOCUMENT_MAX_BYTES = 128 * 1024;
+/** The UTF-8 byte limit of a free document for its declared surface. */
+export function freeDocumentMaxBytes(surface?: ConfirmedSurfaceKind): number {
+  return surface === undefined || surface === "landing"
+    ? FREE_DOCUMENT_MAX_BYTES
+    : FREE_MULTIVIEW_DOCUMENT_MAX_BYTES;
+}
+export const FREE_VIEW_MAX_COUNT = 12;
+/** The view id of the component sheet, required when the brief's project has components. */
+export const FREE_COMPONENTS_VIEW_ID = "components";
 export const FREE_ASSET_MAX_COUNT = 12;
 export const FREE_ASSET_MAX_BYTES = 2 * 1024 * 1024;
 export const FREE_ASSETS_MAX_TOTAL_BYTES = 8 * 1024 * 1024;
@@ -286,15 +325,36 @@ export const FREE_CONCEPT_AXES = [
   "interaction",
 ] as const;
 export const FREE_CONCEPT_MIN_DIFFERENT_AXES = 3;
+// A view of a multi-view document. The document switches views by hash
+// (`#/<route>`) and the first view is the initial one. The route is a path
+// with no trailing slash, so `#<route>` can be searched for in the document.
+const viewRoute = z
+  .string()
+  .max(100)
+  .regex(/^\/([A-Za-z0-9._~-]+(\/[A-Za-z0-9._~-]+)*)?$/, {
+    message:
+      'A route starts with "/" and holds letters, digits, ".", "_", "~" and "-" in segments separated by "/"',
+  });
+const freeViewSchema = z.object({ id, name: text, route: viewRoute }).strict();
+const escapeRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whether the document contains `#<route>` as a whole route (not as a prefix of a longer one). */
+function linksRoute(document: string, route: string) {
+  if (route === "/") return document.includes("#/");
+  return new RegExp(
+    `#${escapeRegExp(route)}(?![A-Za-z0-9._~-]|/[A-Za-z0-9._~-])`,
+  ).test(document);
+}
+
 export const AdaptiveFreeSchema = z
   .object({
     concept: AdaptiveFreeConceptSchema.optional(),
+    /** The surface the document designs; an existing project's focused proposals use project.kind. */
+    surface: ConfirmedSurfaceKindSchema.optional(),
+    views: z.array(freeViewSchema).max(FREE_VIEW_MAX_COUNT).optional(),
     document: z
       .string()
       .min(1)
-      .refine((value) => utf8Bytes(value) <= FREE_DOCUMENT_MAX_BYTES, {
-        message: "Document exceeds the 64 KiB UTF-8 limit",
-      })
       // The HTML parser skips one BOM (decoder) and then only TAB, LF, FF, CR
       // and SPACE before the doctype; any other prefix (NBSP, U+2028, VT, a
       // BOM after a space, ...) puts the document in quirks mode and moves a
@@ -319,6 +379,46 @@ export const AdaptiveFreeSchema = z
       FREE_ASSETS_MAX_TOTAL_BYTES
     )
       issue(["assets"], "Assets exceed the 8 MiB total limit");
+    const limit = freeDocumentMaxBytes(free.surface);
+    if (utf8Bytes(free.document) > limit)
+      issue(
+        ["document"],
+        free.surface
+          ? `Document exceeds the ${limit / 1024} KiB UTF-8 limit for ${free.surface}`
+          : `Document exceeds the ${limit / 1024} KiB UTF-8 limit`,
+      );
+    const views = free.views ?? [];
+    const seenIds = new Set<string>();
+    const seenRoutes = new Set<string>();
+    views.forEach((entry, index) => {
+      if (seenIds.has(entry.id))
+        issue(["views", index, "id"], "View ids must be unique");
+      seenIds.add(entry.id);
+      if (seenRoutes.has(entry.route))
+        issue(["views", index, "route"], "View routes must be unique");
+      seenRoutes.add(entry.route);
+      if (!linksRoute(free.document, entry.route))
+        issue(
+          ["views", index, "route"],
+          `The route "${entry.route}" is not linked as #${entry.route} in the document`,
+        );
+    });
+    if (views[0]?.id === FREE_COMPONENTS_VIEW_ID)
+      issue(
+        ["views", 0, "id"],
+        `The first view is the initial one and cannot be the component sheet ("${FREE_COMPONENTS_VIEW_ID}")`,
+      );
+    if (free.surface === "landing") {
+      // The component sheet may sit beside the one page of a landing.
+      if (
+        views.filter((entry) => entry.id !== FREE_COMPONENTS_VIEW_ID).length > 1
+      )
+        issue(
+          ["views"],
+          "A landing document has at most one view besides the component sheet",
+        );
+    } else if (free.surface && views.length < 2)
+      issue(["views"], `A ${free.surface} document needs at least two views`);
     const referenced = new Set(adaptiveFreeAssetReferences(free.document));
     for (const ref of referenced)
       if (!declared.has(ref))
@@ -526,6 +626,42 @@ export const AdaptiveBundleSchema = z
         }
       });
     }
+    const { project } = bundle.brief.context;
+    const surface = adaptiveSurface(bundle.brief.context);
+    bundle.proposals.forEach((spec, index) => {
+      const { free } = spec;
+      if (!free) return;
+      const at = (key: string) => ["proposals", index, "free", key];
+      if (surface && !free.surface)
+        ctx.addIssue({
+          code: "custom",
+          path: at("surface"),
+          message:
+            "Every free proposal must declare a surface when the brief has a surface or a project",
+        });
+      if (
+        surface &&
+        spec.track === "focused" &&
+        free.surface &&
+        free.surface !== surface
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: at("surface"),
+          message: project
+            ? `A focused proposal of an existing project must use the project kind ("${project.kind}"); only exploratory proposals may use another surface`
+            : `A focused proposal must use the brief surface ("${surface}"); only exploratory proposals may use another surface`,
+        });
+      if (
+        project?.components.length &&
+        !free.views?.some((entry) => entry.id === FREE_COMPONENTS_VIEW_ID)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: at("views"),
+          message: `Every free proposal needs a view with id "${FREE_COMPONENTS_VIEW_ID}" (the component sheet) because the project has components`,
+        });
+    });
     for (const spec of bundle.proposals)
       for (const section of spec.sections) {
         if (section.kind === "metrics")

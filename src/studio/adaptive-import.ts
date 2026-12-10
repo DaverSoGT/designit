@@ -1,7 +1,15 @@
 import { validateAdaptiveBundle, type AdaptiveSpec } from "../core/adaptive";
 import { adaptiveAppearanceIssues } from "./adaptive-rendering";
 
-export const MAX_BUNDLE_BYTES = 1024 * 1024;
+/**
+ * The largest bundle (and context) accepted as input, in MiB. Nine proposals
+ * with a document at the 128 KiB cap of a multi-view surface take 1.125 MiB raw
+ * and up to 2.25 MiB once JSON escapes every character of them; the manifests
+ * (assets travel as declarations, never as bytes), the structured specs and the
+ * brief stay under 1 MiB, so 4 MiB fits the worst case with margin and stays bounded.
+ */
+export const MAX_BUNDLE_MIB = 4;
+export const MAX_BUNDLE_BYTES = MAX_BUNDLE_MIB * 1024 * 1024;
 
 /** Compare geometry and hierarchy, independent of names, identifiers and palette. */
 export function compositionProfile(spec: AdaptiveSpec): string {
@@ -30,7 +38,9 @@ export function compositionProfile(spec: AdaptiveSpec): string {
 /** Parse and validate the complete artifact before a caller changes state. */
 export function importAdaptiveBundle(input: string) {
   if (new TextEncoder().encode(input).byteLength > MAX_BUNDLE_BYTES)
-    throw new Error("Bundle exceeds the 1 MiB UTF-8 size limit.");
+    throw new Error(
+      `Bundle exceeds the ${MAX_BUNDLE_MIB} MiB UTF-8 size limit.`,
+    );
   let value: unknown;
   try {
     value = JSON.parse(input);

@@ -166,7 +166,11 @@ describe("the conversation request for an existing project", () => {
       "bundleSchema",
     ]);
     expect("project" in request.brief.context).toBe(false);
-    const { existingProject: _existing, ...base } = guidance;
+    const {
+      existingProject: _existing,
+      surfaces: _surfaces,
+      ...base
+    } = guidance;
     expect(request.guidance).toEqual(base);
     expect(JSON.stringify(request)).not.toContain("confirmedByHuman");
     expect(JSON.stringify(request)).not.toMatch(/existing project/i);

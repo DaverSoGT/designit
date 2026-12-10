@@ -7,6 +7,7 @@ import {
   generatedBundlePath,
   importAdaptiveBundle,
   MAX_BUNDLE_BYTES,
+  MAX_BUNDLE_MIB,
 } from "./adaptive-import";
 import "./adaptive-workspace.css";
 
@@ -39,7 +40,7 @@ async function readResponse(response: Response) {
   if (!response.ok || !response.body) throw new Error("Could not load bundle.");
   const length = response.headers.get("content-length");
   if (length && Number(length) > MAX_BUNDLE_BYTES)
-    throw new Error("Bundle exceeds the 1 MiB size limit.");
+    throw new Error(`Bundle exceeds the ${MAX_BUNDLE_MIB} MiB size limit.`);
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let total = 0;
@@ -51,7 +52,7 @@ async function readResponse(response: Response) {
       total += value.byteLength;
       if (total > MAX_BUNDLE_BYTES) {
         await reader.cancel();
-        throw new Error("Bundle exceeds the 1 MiB size limit.");
+        throw new Error(`Bundle exceeds the ${MAX_BUNDLE_MIB} MiB size limit.`);
       }
       text += decoder.decode(value, { stream: true });
     }
@@ -159,7 +160,9 @@ export function AdaptiveWorkspace() {
             onChange={(event) => {
               const value = event.target.value;
               if (bytes(value) > MAX_BUNDLE_BYTES) {
-                setMessage("Context exceeds the 1 MiB size limit.");
+                setMessage(
+                  `Context exceeds the ${MAX_BUNDLE_MIB} MiB size limit.`,
+                );
                 return;
               }
               setDraft(value);
@@ -194,8 +197,8 @@ export function AdaptiveWorkspace() {
         <section>
           <h2>2. Import agent-authored bundle</h2>
           <p>
-            Paste or choose a JSON file, maximum 1 MiB UTF-8. The full artifact
-            is validated before the current preview changes.
+            Paste or choose a JSON file, maximum {MAX_BUNDLE_MIB} MiB UTF-8. The
+            full artifact is validated before the current preview changes.
           </p>
           <label htmlFor="adaptive-bundle">Bundle JSON</label>
           <textarea
@@ -206,7 +209,7 @@ export function AdaptiveWorkspace() {
               const value = event.target.value;
               if (bytes(value) > MAX_BUNDLE_BYTES) {
                 setMessage(
-                  "Bundle exceeds the 1 MiB size limit; previous input and selection are unchanged.",
+                  `Bundle exceeds the ${MAX_BUNDLE_MIB} MiB size limit; previous input and selection are unchanged.`,
                 );
                 return;
               }
@@ -227,7 +230,9 @@ export function AdaptiveWorkspace() {
                   if (!file) return;
                   void load(async () => {
                     if (file.size > MAX_BUNDLE_BYTES)
-                      throw new Error("Bundle exceeds the 1 MiB size limit.");
+                      throw new Error(
+                        `Bundle exceeds the ${MAX_BUNDLE_MIB} MiB size limit.`,
+                      );
                     return file.text();
                   });
                   event.target.value = "";

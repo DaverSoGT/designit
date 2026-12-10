@@ -3,6 +3,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Page } from "@playwright/test";
+import {
+  MAX_BUNDLE_BYTES,
+  MAX_BUNDLE_MIB,
+} from "../../src/studio/adaptive-import";
 async function downloaded(page: Page, button: string) {
   const [file] = await Promise.all([
     page.waitForEvent("download"),
@@ -300,7 +304,8 @@ for (const [slug, artifact] of [
       ["count", JSON.stringify(badCount)],
       ["palette", JSON.stringify(badPalette)],
       ["duplicate", JSON.stringify(duplicate)],
-      ["oversize", "é".repeat(524289)],
+      // Two bytes per character: one character over the cap.
+      ["oversize", "é".repeat(MAX_BUNDLE_BYTES / 2 + 1)],
     ]) {
       const context = await browser.newContext();
       try {
@@ -331,7 +336,10 @@ for (const [slug, artifact] of [
         await isolated.getByLabel("Bundle JSON").fill(bad!);
         if (kind === "oversize") {
           await expect(
-            isolated.getByText(/Bundle exceeds the 1 MiB size limit/),
+            isolated.getByText(
+              `Bundle exceeds the ${MAX_BUNDLE_MIB} MiB size limit`,
+              { exact: false },
+            ),
           ).toBeVisible();
         } else {
           await isolated
