@@ -16,7 +16,8 @@ The task names an input directory and an output directory. Read, in the input di
 
 - the brief (project, audience, tasks, provided content with provenance);
 - the nine structured proposals (ids, sections, order, composition, tokens);
-- the answers to the two goal questions: the prototype's main goal and the permitted image sources.
+- the answers to the two goal questions: the prototype's main goal and the permitted image sources;
+- when the round starts from an existing project, `project.json`: the profile the human confirmed and authorized as the base (`kind`, `screens`, `tokens`, `components`, optional `notes`). You never read the project itself: the role that delegated to you copies what you need into the input directory.
 
 Read this guidance before deciding anything, and follow it instead of paraphrasing from memory. It is the output of `designit guide <topic>`; you have no shell, so the role that delegated to you saves each topic in `guide/<topic>.txt` inside the input directory:
 
@@ -34,6 +35,15 @@ Do not read anything outside the input directory. Never read credential or envir
 - Do not rank, score or order items by merit unless the brief itself does. A visual that encodes data (a curve, a gauge, a map, a timeline) must encode only values or relations the brief states. If a shape is only decoration or an illustration, say so in `visual` so the implementer labels it as illustrative.
 - Respect the image-source answer. If it allows only code, every visual is code-drawn (SVG, CSS, canvas) or type used as graphic, and no concept may rely on a photo, a model image or any external file. Never propose anything that loads an external URL.
 - If the goal answer or the image-source answer is missing or unclear, stop and say so in your reply instead of guessing; write nothing.
+
+## Existing project (only with `project.json`)
+
+Without `project.json` this section does not apply: the round is a new design and the nine concepts follow the rest of this file. With it, the nine split in two groups, whatever order the proposals come in:
+
+- **Six focused concepts** (`group: "focused"`) keep the confirmed screens and navigation: the same screens, the same way to move between them, none dropped, merged or invented. They redesign those screens visually (layout inside a screen, hierarchy, type, colour, component styling) and start from the tokens in `project.json`: respect or evolve them, and say in `palette` and `typePairing` which tokens are kept and which evolve. They still differ from each other (the 3-axis rule below) through composition, imagery, interaction and how far each evolves the tokens. The confirmed navigation is in `notes` as lines starting with "Navigation:" (how the screens connect); read those lines and keep that way of moving between screens. Without such a line, keep the routes and navigation components listed in `project.json` and say in your reply that the navigation was not described.
+- **Three exploratory concepts** (`group: "exploratory"`) may restructure (grouping, flow, navigation, what a screen holds) and change the tokens, and should be more creative. Say in `composition` what they change. They still serve the purpose of the confirmed screens.
+
+Every concept says which group it belongs to (its `group` field), in `concepts.json` and in `concepts.md`. Concepts must reuse the confirmed `components` as the inventory to restyle (focused) or rethink (exploratory); never invent screens, routes or components the profile does not list, except as a stated structural change of an exploratory concept. The `contentStrategy` of a focused concept says how every confirmed screen and its navigation stay reachable inside the 64 KiB cap.
 
 ## What to produce
 
@@ -67,11 +77,11 @@ Each concept carries:
 
 Write two files in the output directory, and nowhere else:
 
-- `concepts.json`: `{"concepts":[{"proposalId","concept":{…seven fields…},"convention":{"topic","obvious","stance","why"},"visual","interactionFlow","contentStrategy"}, …nine]}`, ordered like the structured proposals. Valid JSON, UTF-8, nothing else in the file.
+- `concepts.json`: `{"concepts":[{"proposalId","concept":{…seven fields…},"convention":{"topic","obvious","stance","why"},"visual","interactionFlow","contentStrategy"}, …nine]}`, ordered like the structured proposals; with `project.json`, each concept also carries `"group"` (`"focused"` or `"exploratory"`). Valid JSON, UTF-8, nothing else in the file.
 - `concepts.md`: the same concepts in readable form, each with its convention line (the obvious convention, uses or breaks, and why), then a short pairwise list giving, for each concept, its nearest other concept and the axes that differ. Name any pair with fewer than 3 differing axes and rewrite it before finishing; none may remain.
 
-Write each file once, completely. After writing, read both back and check: nine unique proposal ids, nine unique names and metaphors, every field present and within 200 characters (including the four `convention` fields, with `stance` exactly `uses` or `breaks`), valid JSON, nothing stated that the brief does not support.
+Write each file once, completely. After writing, read both back and check: nine unique proposal ids, nine unique names and metaphors, every field present and within 200 characters (including the four `convention` fields, with `stance` exactly `uses` or `breaks`), valid JSON, nothing stated that the brief does not support; with `project.json`, exactly six `focused` and three `exploratory`, no focused concept that drops or restructures a confirmed screen or the navigation.
 
 ## Reply
 
-Reply briefly: the two paths written, the nine names with their proposal ids, the smallest number of differing axes between any two concepts, how many concepts use and how many break their convention, and any open risk (a brief fact you could not honour, content that may not fit 64 KiB). Do not praise the result.
+Reply briefly: the two paths written, the nine names with their proposal ids, the smallest number of differing axes between any two concepts, how many concepts use and how many break their convention, how many are focused and how many exploratory (with `project.json`), and any open risk (a brief fact you could not honour, content that may not fit 64 KiB). Do not praise the result.

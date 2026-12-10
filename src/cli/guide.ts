@@ -183,6 +183,14 @@ function renderRules(): string {
     ...Object.entries(guidance.supportedPrimitives).map(
       ([name, value]) => `- **${name}**: ${list(value)}`,
     ),
+    "",
+    "## Existing projects",
+    "",
+    guidance.existingProject.applies,
+    "",
+    ...guidance.existingProject.instructions.map(
+      (text, n) => `${n + 1}. ${text}`,
+    ),
   ];
   return `${portable(lines.join("\n"))}\n`;
 }
@@ -220,13 +228,17 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   {
     name: "contract",
     summary:
-      "The bundle, proposal and free artifact contract: free.concept, document, asset manifest, caps, rendering duties.",
+      "The bundle, proposal and free artifact contract: free.concept, document, asset manifest, the optional project context, caps, rendering duties.",
     render: () =>
       compose(
         "Bundle and free-proposal contract",
         section(adaptiveEngine, "Item detail references"),
         section(adaptiveEngine, "Collection presentations"),
         section(adaptiveEngine, "Free-mode proposals (optional)"),
+        section(
+          adaptiveEngine,
+          "Existing projects (optional `project` context)",
+        ),
         section(adaptiveEngine, "Contract and rendering obligations"),
       ),
   },
@@ -250,7 +262,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   {
     name: "rules",
     summary:
-      "The adaptive guidance rules, principles and supported primitives, rendered readably.",
+      "The adaptive guidance rules, principles, supported primitives and the existing-project (6/3) rules, rendered readably.",
     render: renderRules,
   },
 ];

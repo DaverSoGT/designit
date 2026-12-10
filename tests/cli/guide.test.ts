@@ -39,6 +39,10 @@ const KNOWN: Record<string, string[]> = {
     "### Image sources",
     "## Authoring assets",
     "**Write atomically.**",
+    "### Existing projects",
+    "confirmedByHuman",
+    "six focused",
+    "three exploratory",
   ],
   checks: [
     "## Checking rendered distinctiveness",
@@ -49,6 +53,7 @@ const KNOWN: Record<string, string[]> = {
     "## Free-mode proposals (optional)",
     "**Concept (optional).**",
     "at most 64 KiB",
+    "## Existing projects (optional `project` context)",
     "## Contract and rendering obligations",
   ],
   session: [
@@ -104,6 +109,37 @@ describe("designit guide", () => {
       expect(stdout).toContain(text);
     for (const key of Object.keys(guidance.principles))
       expect(stdout).toContain(`**${key}**`);
+  });
+
+  it("shows the existing-project rules in rules and in contract", async () => {
+    const rules = (await cli(["guide", "rules"])).stdout;
+    expect(rules).toContain("## Existing projects");
+    expect(rules).toContain(guidance.existingProject.applies);
+    for (const text of guidance.existingProject.instructions)
+      expect(rules).toContain(text);
+    // They come after the principles and primitives, which keep their order.
+    expect(rules.indexOf("## Existing projects")).toBeGreaterThan(
+      rules.indexOf("## Supported primitives"),
+    );
+    const contract = (await cli(["guide", "contract"])).stdout;
+    expect(contract).toContain("confirmedByHuman");
+    expect(contract).toContain("guidance.existingProject");
+    expect(contract).toContain(
+      "the six focused ones keep the confirmed screens",
+    );
+  });
+
+  it("tells callers to project detected entries onto the context fields", async () => {
+    const contract = (await cli(["guide", "contract"])).stdout;
+    expect(contract).toMatch(/project[^.]*onto the (listed|context) fields/);
+    expect(contract).toContain("`source`");
+    expect(contract).not.toMatch(/passed as they are/);
+  });
+
+  it("does not let the confirmed project be edited, even on request", async () => {
+    const rules = (await cli(["guide", "rules"])).stdout;
+    expect(rules).not.toMatch(/unless the person asks/i);
+    expect(rules).toMatch(/[Nn]ever change the project's source/);
   });
 
   it("takes the headings of the topics from the docs, not from a copy", async () => {

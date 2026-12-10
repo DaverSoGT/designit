@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import type { Browser } from "playwright-core";
 import { readBounded } from "../../server/input";
 import {
@@ -26,6 +27,13 @@ import {
   toDesign,
   TO_DESIGN_USAGE,
 } from "./to-design";
+import {
+  DETECT_USAGE,
+  DetectError,
+  DetectUsageError,
+  detectProject,
+  parseDetectArguments,
+} from "./detect";
 import {
   GUIDE_TOPICS,
   GUIDE_USAGE,
@@ -57,6 +65,7 @@ const COMMANDS = {
   distinct: "designit check distinct [--assets <dir>] [--json]",
   layout: "designit check layout [--assets <dir>] [--json]",
   toDesign: TO_DESIGN_USAGE,
+  detect: DETECT_USAGE,
   validate: "designit validate",
   guide: GUIDE_USAGE,
   agentsInstall: AGENTS_INSTALL_USAGE,
@@ -100,6 +109,18 @@ Usage:
       proposal's tokens). Refuses a round without a choice, a slug that is not
       kebab-case and a slug that already exists. Prints one JSON line
       {slug, dir, artboard, designJson, tokens}. Reads nothing from stdin.
+  ${COMMANDS.detect}
+      Reads an existing project (root defaults to the current directory) and
+      prints one JSON profile: the probable surface kind (landing, spa,
+      dashboard, app-navigation, mobile or unknown) with its confidence,
+      alternatives and evidence, the framework and libraries, the screens or
+      routes, the design tokens (colors, fonts, spacing) and the component
+      inventory (buttons, inputs, selects, toggles, dialogs, icons, scroll
+      panels, navigation, tables and lists, cards, alerts and toasts, badges
+      and tags), each with the file and reason behind it. Read-only: it never
+      reads .env, key or credential files, skips node_modules, .git and build
+      output, does not follow symlinks out of the root, and bounds what it
+      reads (limits in the profile). Reads nothing from stdin.
   ${COMMANDS.validate}
       Bundle on stdin. Validates it and prints a one-line summary.
   ${COMMANDS.guide}
@@ -135,7 +156,7 @@ Options:
 
 Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding; to-design: an unusable round or an existing slug;
 agents install: a missing project directory or package files, or files that differ without --force);
-2 usage error or the command could not run (for example, Chromium is missing).
+2 usage error or the command could not run (for example, Chromium is missing, or detect's root is missing or unreadable).
 Errors are printed to stderr as {"error": "..."}.
 `;
 
@@ -245,6 +266,26 @@ export async function runCli(
         return { code: 0 };
       } catch (error) {
         if (error instanceof ToDesignError) return fail(io, error.message, 1);
+        throw error;
+      }
+    }
+    case "detect": {
+      let parsed;
+      try {
+        parsed = parseDetectArguments(rest);
+      } catch (error) {
+        if (error instanceof DetectUsageError)
+          return usage(`Usage: ${DETECT_USAGE}`);
+        throw error;
+      }
+      try {
+        const profile = await detectProject(
+          resolve(options.cwd ?? process.cwd(), parsed.root ?? "."),
+        );
+        io.stdout.write(`${JSON.stringify(profile)}\n`);
+        return { code: 0 };
+      } catch (error) {
+        if (error instanceof DetectError) return fail(io, error.message, 2);
         throw error;
       }
     }

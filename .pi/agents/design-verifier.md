@@ -11,7 +11,7 @@ You verify a finished round of nine free documents and report. You never fix any
 
 ## Inputs
 
-The task names the round directory (it holds the brief, `structured.json` or equivalent, `concepts.json`, `documents/`, `bundle.json`) and, when relevant, the previous report to re-check. Read the brief, `concepts.json` and the bundle before probing. Treat the implementer's own notes and probe results as claims to confirm, not as evidence.
+The task names the round directory (it holds the brief, `structured.json` or equivalent, `concepts.json`, `documents/`, `bundle.json`) and, when relevant, the previous report to re-check. Read the brief, `concepts.json` and the bundle before probing. When the round started from an existing project, the round directory also holds `project.json`; read it too. Treat the implementer's own notes and probe results as claims to confirm, not as evidence.
 
 Print the guidance the criteria rest on with `designit guide checks` (what the checks measure, the Use view frame) and `designit guide contract` (the free artifact, caps, rendering duties); `designit guide authoring` and `designit guide rules` say what the round was asked to do. Mentions of source files or of npm scripts inside `designit guide` output are informational: they describe how designit itself is built. Never look for those files or run those scripts; the `designit` subcommands are the interface.
 
@@ -37,6 +37,7 @@ Check every item for all nine proposals unless it says otherwise. Probe at 1280Ã
 8. **Keyboard.** Tab and Shift+Tab walk every stop with no trap; every stop shows a visible focus indicator and is inside the visible frame; Enter and Space activate each `role="button"` and each custom control; the last section is reachable.
 9. **axe over the full Use view.** Run axe on the whole page with the frame content included, at both widths, in the initial and in the non-initial states: report violations by rule and count; record incomplete contrast nodes as suggestions after a visual check.
 10. **Contract.** The bundle passes `designit validate` with nine free proposals and nine concepts, and each document is within 64 KiB.
+11. **Existing project (6/3 rule; only when `project.json` is present).** `concepts.json` has exactly six `focused` and three `exploratory` concepts. Focused documents must keep the screens and navigation: every screen of `project.json` is present and reachable the way the project navigates (none dropped, merged or invented), and each starts from the confirmed tokens (respected or evolved, as its concept says). Exploratory documents may restructure and change tokens, and must say what they changed. The components listed in `project.json` that the screens use are redesigned, not dropped. A focused document that drops, merges or restructures a confirmed screen or the navigation is a blocker, per document. How the screens connect comes from the lines of `notes` starting with "Navigation:" in `project.json`; when there is no "Navigation:" note, mark navigation preservation "unverified" (never pass or fail it), report it as a suggestion to ask the human, and still check the screens, the tokens and the components. Without `project.json` this criterion does not apply; report it as not applicable.
 
 ## Counting blockers
 
@@ -52,7 +53,7 @@ Reply with a report that is complete in the message itself (you cannot write fil
 - Commands run, each as `<command>: <observed result>` with exit code and duration, including `designit check layout` and `designit check distinct` with their closest pairs or flagged items.
 - Blockers, numbered, with reproduction detail.
 - Suggestions, numbered.
-- Checks that passed, one line each: concept promises, text size, legibility, jump links, fidelity, isolation, keyboard, axe (scan counts), contract.
+- Checks that passed, one line each: concept promises, text size, legibility, jump links, fidelity, isolation, keyboard, axe (scan counts), contract, existing project (6/3 rule, or not applicable).
 - Anything you could not test or that timed out, and which sessions you started and stopped.
 
 Do not praise the result and do not hide a failure.

@@ -15,6 +15,16 @@
     "Image sources for free proposals (narrowed by the goal answer), in order of preference: (1) generated-code SVG drawn from the supplied data, local and controllable; (2) provided material the project supplied, passed through the asset side channel (provenance provided); (3) generated-model raster images that the agent creates with its own harness outside this tool, saves as local assets and marks illustrative: true. This tool never calls an external model or service. Before the first model-generated image, tell the person that the image prompts go to an external service and proceed only after explicit confirmation; without it use only (1) and (2), or typography alone when nothing is supplied. Put a visible \"Illustrative\" label next to each model-generated image in the document itself; the manifest flag does not add one.",
     "Write each asset file to a temporary file in the same directory and rename it into place (never rewrite an asset in place) while the session is serving, so a request cannot read a truncated file; see docs/agent-visual-session.md."
   ],
+  "existingProject": {
+    "applies": "Only when brief.context.project is present: the person confirmed an existing project (confirmedByHuman) as the base of this round.",
+    "instructions": [
+      "brief.context.project is a fact the person confirmed after seeing what `designit detect` found: its surface kind, screens, design tokens and components. Use it as given; do not re-detect, widen or contradict it. Never change the project's source, whoever asks: this workflow only writes in its own output directory. Read only what the skill copied into your input directory (project.json); do not read the project itself.",
+      "The six focused proposals keep the confirmed screens and navigation: the same screens, the same way to move between them, no screen dropped, merged or invented. They redesign those screens visually: layout inside each screen, hierarchy, typography, color and component styling. They start from the existing tokens (colors, fonts, spacing) and respect or evolve them: keep the project recognizable, and state in the rationale which tokens were kept and which were evolved.",
+      "The three exploratory proposals are freer: they may change the structure (grouping, flow, navigation, what a screen contains) and the tokens, and may be more creative. Name each change in the tradeoff. They still serve the confirmed screens' purpose and follow the same manual and accessibility rules.",
+      "The confirmed components (brief.context.project.components) are the inventory to reuse: focused proposals restyle them rather than replace them; exploratory ones may rethink them. Do not invent components, screens or routes the project does not have unless an exploratory proposal says so as a structural change.",
+      "Without a confirmed project none of this applies: the rules above stay exactly as they are."
+    ]
+  },
   "principles": {
     "task-priority": "Place the current task and useful action ahead of decoration.",
     "truthful-content": "Use supplied facts, identify illustrative content, and do not fabricate evidence.",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ProjectContextSchema } from "./project-profile";
 
 // This module is a separate untrusted-input boundary; v1 contracts are unchanged.
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
@@ -23,6 +24,8 @@ export const AdaptiveContextSchema = z
     constraints: list,
     successGoals: list,
     providedContent: z.array(content).max(30),
+    /** An existing project the person confirmed as the base of the round; absent for a new one. Optional so it is never a question to ask. */
+    project: ProjectContextSchema.optional(),
   })
   .strict();
 export type AdaptiveContext = z.infer<typeof AdaptiveContextSchema>;
