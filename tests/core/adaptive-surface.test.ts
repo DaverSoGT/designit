@@ -178,6 +178,19 @@ describe("the views of a free proposal", () => {
     expect(issues).toContain("views.2.route: View routes must be unique");
   });
 
+  it("links the root route only as the whole fragment #/, not as the start of another route", () => {
+    const root = surfaceFree("spa", [view("home", "/"), view("reports")]);
+    const only = root.document.replace('href="#/"', 'href="#/reports"');
+    expect(freeIssues({ ...root, document: only })).toEqual([
+      'views.0.route: The route "/" is not linked as #/ in the document',
+    ]);
+    for (const tail of ['"', "'", " ", ")", ">", ""])
+      expect(
+        freeIssues({ ...root, document: `${only}<a href=#/reports>#/${tail}` }),
+        JSON.stringify(tail),
+      ).toEqual([]);
+  });
+
   it("bounds the views at twelve", () => {
     const many = (count: number) =>
       Array.from({ length: count }, (_, n) => view(`view-${n}`));

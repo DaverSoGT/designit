@@ -44,6 +44,17 @@ function bundleSchema(hasProject: boolean, hasSurface: boolean) {
   return schema;
 }
 
+/** With a surface the document limit follows each proposal's declared surface, not one number for all. */
+function sizeBySurface(text: string) {
+  const limit = ", at most 64 KiB)";
+  return text.includes(limit)
+    ? text.replace(
+        limit,
+        "; the size limit follows its declared surface, see guidance.surface)",
+      )
+    : text;
+}
+
 /** Prepare input for a conversation agent; this does not call a model. */
 export function createConversationRequest(context: unknown) {
   const { brief, issues } = buildAdaptiveBrief(context);
@@ -64,12 +75,21 @@ export function createConversationRequest(context: unknown) {
       guidance: surface
         ? {
             ...withProject,
+            instructions: withProject.instructions.map(sizeBySurface),
             surface: {
               applies: surfaces.applies,
               shape: surfaces.perSurface[surface].shape,
+              otherShapes: Object.fromEntries(
+                Object.entries(surfaces.perSurface)
+                  .filter(([name]) => name !== surface)
+                  .map(([name, entry]) => [name, entry.shape]),
+              ),
               instructions: [
                 ...surfaces.instructions,
-                surfaces.perSurface[surface].views,
+                "By declared surface: " +
+                  Object.entries(surfaces.perSurface)
+                    .map(([name, entry]) => `${name}: ${entry.views}`)
+                    .join(" "),
                 surfaces.focusedRule,
                 ...(project ? [surfaces.existingProject] : []),
                 ...(project?.components.length

@@ -340,10 +340,10 @@ const escapeRegExp = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whether the document contains `#<route>` as a whole route (not as a prefix of a longer one). */
 function linksRoute(document: string, route: string) {
-  if (route === "/") return document.includes("#/");
-  return new RegExp(
-    `#${escapeRegExp(route)}(?![A-Za-z0-9._~-]|/[A-Za-z0-9._~-])`,
-  ).test(document);
+  // The root is `#/` only as the whole fragment: a quote, space, `)`, `>` or the end follows.
+  const end =
+    route === "/" ? `(?=["'\\s)>]|$)` : `(?![A-Za-z0-9._~-]|/[A-Za-z0-9._~-])`;
+  return new RegExp(`#${escapeRegExp(route)}${end}`).test(document);
 }
 
 export const AdaptiveFreeSchema = z

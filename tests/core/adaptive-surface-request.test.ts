@@ -17,7 +17,13 @@ describe("the conversation request with a surface", () => {
     createConversationRequest({ ...context, ...extra }).request!;
   const guide = (request: ReturnType<typeof ask>) =>
     (request.guidance as Record<string, unknown>).surface as
-      { applies: string; instructions: string[]; shape: string } | undefined;
+      | {
+          applies: string;
+          instructions: string[];
+          shape: string;
+          otherShapes: Record<string, string>;
+        }
+      | undefined;
 
   it("stays byte-identical to today without a surface or a project", () => {
     expect(`${JSON.stringify(createConversationRequest(context))}\n`).toBe(
@@ -45,11 +51,12 @@ describe("the conversation request with a surface", () => {
       const section = guide(request)!;
       expect(section.shape, surface).toMatch(pattern);
       expect(section.shape.length, surface).toBeLessThan(500);
-      // Only the shape of this surface travels.
-      for (const other of Object.keys(shapes).filter((s) => s !== surface))
-        expect(JSON.stringify(section), `${surface} vs ${other}`).not.toContain(
-          JSON.stringify(guide(ask({ surface: other }))!.shape).slice(1, -1),
-        );
+      // The shapes of the others a proposal may declare travel apart.
+      expect(Object.keys(section.otherShapes).sort(), surface).toEqual(
+        Object.keys(shapes)
+          .filter((other) => other !== surface)
+          .sort(),
+      );
     }
   });
 
@@ -62,6 +69,25 @@ describe("the conversation request with a surface", () => {
     expect(text).toMatch(/at least two views/i);
     const landing = guide(ask({ surface: "landing" }))!.instructions.join("\n");
     expect(landing).toMatch(/64 KiB/);
+  });
+
+  it("gives the rules of each declared surface, not only the brief's", () => {
+    for (const surface of ["landing", "spa"]) {
+      const request = ask({ surface });
+      const text = guide(request)!.instructions.join("\n");
+      expect(text).toMatch(/own declared free\.surface/);
+      expect(text).toMatch(
+        /landing: [^]*64 KiB[^]*spa: [^]*at least two views[^]*128 KiB[^]*mobile: /,
+      );
+      // The generic base line no longer sets one limit for every document.
+      const base = (request.guidance as { instructions: string[] })
+        .instructions;
+      expect(base.join("\n"), surface).not.toMatch(/at most 64 KiB/);
+      expect(base.join("\n"), surface).toMatch(/follows its declared surface/);
+    }
+    expect(guide(ask({ surface: "landing" }))!.otherShapes.spa).toMatch(
+      /navigation shell/i,
+    );
   });
 
   it("puts surface and views in the bundle JSON Schema", () => {
