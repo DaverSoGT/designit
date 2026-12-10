@@ -388,3 +388,186 @@ describe("existing projects (the 6/3 rule)", () => {
     });
   });
 });
+
+describe("surfaces and views (new designs and existing projects)", () => {
+  const skill = () => read(SKILL_DIR, "SKILL.md");
+  const CONCEPTS = ["design-concepts", "design-concepts-fallback"];
+  const IMPLEMENTERS = ["design-implementer", "design-implementer-fallback"];
+  const agent = (name: string) => read("agents", `${name}.md`);
+
+  describe("the skill", () => {
+    it("asks the surface kind of a new design before the goal question", () => {
+      const text = skill();
+      expect(text).toMatch(/\*\*Ask the surface\*\*/);
+      expect(text.indexOf("**Ask the surface**")).toBeGreaterThan(
+        text.indexOf("`designit detect`"),
+      );
+      expect(text.indexOf("**Ask the surface**")).toBeLessThan(
+        text.indexOf("**Ask the prototype goal**"),
+      );
+      expect(text).toMatch(/no confirmed project/i);
+      expect(text).toMatch(/does not make[^.]*obvious/);
+      for (const kind of [
+        "landing",
+        "spa",
+        "dashboard",
+        "app with navigation",
+        "mobile",
+      ])
+        expect(text, kind).toContain(kind);
+    });
+
+    it("passes the answer as context.surface and uses the project kind with a confirmed project", () => {
+      const text = skill();
+      expect(text).toContain("`context.surface`");
+      expect(text).toMatch(/app-navigation/);
+      expect(text).toMatch(
+        /confirmed project[^.]*surface is the project's (kind|`kind`)/,
+      );
+    });
+
+    it("tells the human what they will see for that kind", () => {
+      const text = skill();
+      expect(text).toMatch(/what the human will see/i);
+      expect(text).toContain(
+        "nine proposals, each a navigable app with its own views",
+      );
+    });
+  });
+
+  describe("the concept agent", () => {
+    for (const name of CONCEPTS)
+      it(`${name} plans the surface, the views, the navigation shell and the component sheet`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/`surface`/);
+        expect(text).toMatch(/`views`/);
+        expect(text).toMatch(/ids, names and routes/);
+        expect(text).toMatch(/#\/<route>/);
+        for (const shell of [
+          "sidebar",
+          "top bar",
+          "tabs",
+          "bottom tab bar",
+          "stack",
+        ])
+          expect(text, shell).toContain(shell);
+        expect(text).toMatch(/initial view/);
+        expect(text).toMatch(/focused[^.]*(brief|project) surface/);
+        expect(text).toMatch(/exploratory[^.]*(may change|another) [^.]*surface/);
+        expect(text).toMatch(/landing[^.]*(none|one) view[^.]*optional `components` view/);
+        expect(text).toMatch(/follows? the rules of that surface/);
+        expect(text).toMatch(/component sheet/);
+        expect(text).toContain("`components`");
+      });
+
+    for (const name of CONCEPTS)
+      it(`${name} no longer assumes nine landings or one page`, () => {
+        const text = agent(name);
+        expect(text).not.toMatch(/inside the 64 KiB cap/);
+        expect(text).not.toMatch(/Plan around the 64 KiB document cap/);
+        expect(text).toMatch(/64 KiB[^.]*landing/);
+        expect(text).toMatch(/128 KiB/);
+        expect(text).not.toMatch(/nine landings?/i);
+      });
+  });
+
+  describe("the implementer", () => {
+    for (const name of IMPLEMENTERS)
+      it(`${name} builds the views with hash navigation and the per-surface shape`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/#\/<route>/);
+        expect(text).toMatch(/`hashchange`/);
+        expect(text).toMatch(/initial view/);
+        expect(text).toMatch(/every view[^.]*reachable[^.]*own navigation/);
+        expect(text).toMatch(/no network/i);
+        expect(text).toMatch(/prefers-reduced-motion/);
+        expect(text).toMatch(/spa/);
+        expect(text).toMatch(/dashboard/);
+        expect(text).toMatch(/390 px/);
+        expect(text).toMatch(/bottom tab bar/);
+        expect(text).toContain("`free.surface`");
+        expect(text).toContain("`free.views`");
+      });
+
+    for (const name of IMPLEMENTERS)
+      it(`${name} switches views in script so navigation works in the sandboxed srcdoc frame`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/sandboxed[^.]*(srcdoc|frame)/);
+        expect(text).toMatch(/embedding page/);
+        expect(text).toMatch(/`preventDefault`/);
+        expect(text).toMatch(/`location\.hash`[^.]*(when allowed|try)/);
+        expect(text).toMatch(/`hashchange`/);
+        expect(text).toMatch(/keep[^.]*`href="#\/<route>"`/);
+        expect(text).toMatch(/root view[^.]*exactly `#\/`/);
+      });
+
+    for (const name of IMPLEMENTERS)
+      it(`${name} follows the caps and views of each proposal's declared surface`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/follow[^.]*declared surface/);
+        expect(text).toMatch(/landing[^.]*one view[^.]*optional `components` view/);
+        expect(text).toMatch(/at least two views/);
+        expect(text).toMatch(/exploratory[^.]*another surface[^.]*that surface's rules/);
+      });
+
+    for (const name of IMPLEMENTERS)
+      it(`${name} builds the component sheet with states`, () => {
+        const text = agent(name);
+        expect(text).toContain("`components` view");
+        expect(text).toMatch(/default, hover\/focus, disabled/);
+        expect(text).toMatch(/error/);
+      });
+
+    for (const name of IMPLEMENTERS)
+      it(`${name} states the per-surface and bundle caps`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/64 KiB for a landing/);
+        expect(text).toMatch(/128 KiB for the other surfaces/);
+        expect(text).toMatch(/4 MiB/);
+        expect(text).not.toMatch(/at most 64 KiB UTF-8, `lang`/);
+        expect(text).not.toMatch(/share of 64 KiB/);
+        expect(text).not.toMatch(/1 MiB/);
+        expect(text).toMatch(/share of the per-surface cap/);
+        expect(text).toMatch(/share of 4 MiB/);
+      });
+  });
+
+  describe("the verifier", () => {
+    const text = () => agent("design-verifier");
+
+    it("checks that every declared view is reachable and renders, by hash and by click", () => {
+      expect(text()).toMatch(/every declared view/);
+      expect(text()).toMatch(/hash/);
+      expect(text()).toMatch(/clicking/);
+      expect(text()).toMatch(/initial view/);
+    });
+
+    it("checks the per-surface shape, the component sheet and the surface rule", () => {
+      expect(text()).toMatch(/per-surface shape/);
+      expect(text()).toMatch(/component sheet/);
+      expect(text()).toMatch(/focused[^.]*surface[^.]*exploratory/);
+    });
+
+    it("says the automated checks measure only the initial view and asks for a per-view pass by hand", () => {
+      expect(text()).toMatch(/measure only the initial view/);
+      expect(text()).toMatch(/per-view legibility pass[^.]*by hand/);
+      expect(text()).toMatch(/1280/);
+      expect(text()).toMatch(/390/);
+    });
+
+    it("checks navigation inside the sandboxed frame and the rules of the declared surface", () => {
+      expect(text()).toMatch(/sandboxed[^.]*(srcdoc|frame)/);
+      expect(text()).toMatch(/`href="#\/<route>"`/);
+      expect(text()).toMatch(/exactly `#\/`/);
+      expect(text()).toMatch(/declared surface/);
+      expect(text()).toMatch(/at least two views/);
+      expect(text()).toMatch(/optional `components` view/);
+    });
+
+    it("applies the per-surface cap", () => {
+      expect(text()).toMatch(/64 KiB for a landing/);
+      expect(text()).toMatch(/128 KiB for the other surfaces/);
+      expect(text()).not.toMatch(/each document is within 64 KiB\./);
+    });
+  });
+});

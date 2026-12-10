@@ -16,13 +16,14 @@ The task names an input directory and an output directory. Read, in the input di
 
 - the brief (project, audience, tasks, provided content with provenance);
 - the nine structured proposals (ids, sections, order, composition, tokens);
+- the surface the proposals design, when the brief has one: `context.surface` for a new design, or the project's kind with `project.json` (a brief without either designs a landing);
 - the answers to the two goal questions: the prototype's main goal and the permitted image sources;
 - when the round starts from an existing project, `project.json`: the profile the human confirmed and authorized as the base (`kind`, `screens`, `tokens`, `components`, optional `notes`). You never read the project itself: the role that delegated to you copies what you need into the input directory.
 
 Read this guidance before deciding anything, and follow it instead of paraphrasing from memory. It is the output of `designit guide <topic>`; you have no shell, so the role that delegated to you saves each topic in `guide/<topic>.txt` inside the input directory:
 
 - `guide/authoring.txt` (`designit guide authoring`): diverge first, validate the concepts, image sources.
-- `guide/contract.txt` (`designit guide contract`): the `free.concept` fields, the 64 KiB document cap, the 12-section structured limit, asset rules.
+- `guide/contract.txt` (`designit guide contract`): the `free.concept` fields, the per-surface document cap (64 KiB for a landing, 128 KiB for the other surfaces), the `free.surface` and `free.views` fields, the 12-section structured limit, asset rules.
 - `guide/rules.txt` (`designit guide rules`): instructions and principles.
 
 If one of these files is missing, stop and say so in your reply; write nothing. Mentions of source files or of npm scripts inside `designit guide` output are informational: they describe how designit itself is built. Never look for those files or run those scripts; the `designit` subcommands are the interface.
@@ -43,7 +44,18 @@ Without `project.json` this section does not apply: the round is a new design an
 - **Six focused concepts** (`group: "focused"`) keep the confirmed screens and navigation: the same screens, the same way to move between them, none dropped, merged or invented. They redesign those screens visually (layout inside a screen, hierarchy, type, colour, component styling) and start from the tokens in `project.json`: respect or evolve them, and say in `palette` and `typePairing` which tokens are kept and which evolve. They still differ from each other (the 3-axis rule below) through composition, imagery, interaction and how far each evolves the tokens. The confirmed navigation is in `notes` as lines starting with "Navigation:" (how the screens connect); read those lines and keep that way of moving between screens. Without such a line, keep the routes and navigation components listed in `project.json` and say in your reply that the navigation was not described.
 - **Three exploratory concepts** (`group: "exploratory"`) may restructure (grouping, flow, navigation, what a screen holds) and change the tokens, and should be more creative. Say in `composition` what they change. They still serve the purpose of the confirmed screens.
 
-Every concept says which group it belongs to (its `group` field), in `concepts.json` and in `concepts.md`. Concepts must reuse the confirmed `components` as the inventory to restyle (focused) or rethink (exploratory); never invent screens, routes or components the profile does not list, except as a stated structural change of an exploratory concept. The `contentStrategy` of a focused concept says how every confirmed screen and its navigation stay reachable inside the 64 KiB cap.
+Every concept says which group it belongs to (its `group` field), in `concepts.json` and in `concepts.md`. Concepts must reuse the confirmed `components` as the inventory to restyle (focused) or rethink (exploratory); never invent screens, routes or components the profile does not list, except as a stated structural change of an exploratory concept. The `contentStrategy` of a focused concept says how every confirmed screen and its navigation stay reachable inside the document cap of its surface.
+
+## Surface and views (when the brief has a surface or a project)
+
+The brief's surface (`landing`, `spa`, `dashboard`, `app-navigation` or `mobile`) says what the nine proposals design. Do not assume every proposal is a landing, and do not plan a non-landing surface as sections of one page: its proposals are one document with several views that switch by hash (`#/<route>`, the first view is the initial one), and `guide/rules.txt` describes each surface. Every concept says:
+
+- its `surface`: the brief's surface for a focused concept (with a project, the project's kind); an exploratory concept may change it to another surface and says why in `composition`;
+- its `views`: the ids, names and routes (`{id, name, route}`, at least two for `spa`, `app-navigation`, `dashboard` and `mobile`, at most 12), taken from the confirmed screens for a focused concept; a landing declares one view (plus an optional `components` view) and a concept that uses another surface follows the rules of that surface;
+- for a surface other than a landing, its navigation shell and the initial view: a sidebar or a top bar (`spa`, `dashboard`), tabs or a top bar or a drawer (`app-navigation`), a bottom tab bar or a stack with a back control (`mobile`), through which every view is reachable, and which view is shown first;
+- with `project.json` components, the plan of the `components` view, the component sheet: which components it shows redesigned in this concept's style and which states (default, hover and focus, disabled, error where it applies); it is never the initial view.
+
+A landing keeps the landing guidance below: one page of stacked sections, no navigation shell. The nine concepts still differ by at least 3 axes whatever the surface: a different shell, a different way to switch views or a different density counts as composition and interaction, not as a recolour.
 
 ## What to produce
 
@@ -71,17 +83,17 @@ Each concept carries:
 - `convention`: an object with exactly `topic` (what the concept is about), `obvious` (the obvious visual convention of that topic), `stance` (`"uses"` or `"breaks"`) and `why` (the reason), each a short phrase of at most 200 characters. It sits beside `concept`, never inside it.
 - `visual`: the main code-drawn visual: what it draws, from which brief data, and which part is only illustrative.
 - `interactionFlow`: the interaction in steps. It must work with a keyboard alone (focusable controls, visible focus, Enter and Space on anything with `role="button"`, no hover-only content) and must not trap focus. State how focus stays inside the visible frame when a control activates.
-- `contentStrategy`: how the concept holds the proposal's content without dropping or summarising it: how its sections are grouped or paged, how long text stays readable, what is visible first at 1280 and at 390 pixels wide, how a person reaches the last section with few keyboard steps (name the landmark or skip mechanism), and what moves where on a narrow screen. Plan around the 64 KiB document cap and the 12-section limit using the real size of the content.
+- `contentStrategy`: how the concept holds the proposal's content without dropping or summarising it: how its sections are grouped or paged, how long text stays readable, what is visible first at 1280 and at 390 pixels wide, how a person reaches the last section with few keyboard steps (name the landmark or skip mechanism), and what moves where on a narrow screen. For a landing, plan around the 64 KiB document cap; for the other surfaces, around the 128 KiB cap shared by all the views (name how the content is split among the views and what moves where in the navigation shell). Respect the 12-section limit using the real size of the content.
 
 ## Output
 
 Write two files in the output directory, and nowhere else:
 
-- `concepts.json`: `{"concepts":[{"proposalId","concept":{…seven fields…},"convention":{"topic","obvious","stance","why"},"visual","interactionFlow","contentStrategy"}, …nine]}`, ordered like the structured proposals; with `project.json`, each concept also carries `"group"` (`"focused"` or `"exploratory"`). Valid JSON, UTF-8, nothing else in the file.
+- `concepts.json`: `{"concepts":[{"proposalId","concept":{…seven fields…},"convention":{"topic","obvious","stance","why"},"visual","interactionFlow","contentStrategy"}, …nine]}`, ordered like the structured proposals; with a surface or `project.json`, each concept also carries `"surface"`, `"views"` (`[{"id","name","route"}]`) and, beyond a landing, `"navigation"` (the shell and the id of the initial view); with `project.json`, each also carries `"group"` (`"focused"` or `"exploratory"`). Valid JSON, UTF-8, nothing else in the file.
 - `concepts.md`: the same concepts in readable form, each with its convention line (the obvious convention, uses or breaks, and why), then a short pairwise list giving, for each concept, its nearest other concept and the axes that differ. Name any pair with fewer than 3 differing axes and rewrite it before finishing; none may remain.
 
-Write each file once, completely. After writing, read both back and check: nine unique proposal ids, nine unique names and metaphors, every field present and within 200 characters (including the four `convention` fields, with `stance` exactly `uses` or `breaks`), valid JSON, nothing stated that the brief does not support; with `project.json`, exactly six `focused` and three `exploratory`, no focused concept that drops or restructures a confirmed screen or the navigation.
+Write each file once, completely. After writing, read both back and check: nine unique proposal ids, nine unique names and metaphors, every field present and within 200 characters (including the four `convention` fields, with `stance` exactly `uses` or `breaks`), valid JSON, nothing stated that the brief does not support; with `project.json`, exactly six `focused` and three `exploratory`, no focused concept that drops or restructures a confirmed screen or the navigation; with a surface, every concept names its surface and views (unique ids and routes, the first view initial, the sheet never first), every non-landing concept names its shell, focused concepts use the brief surface and exploratory ones that change it say why.
 
 ## Reply
 
-Reply briefly: the two paths written, the nine names with their proposal ids, the smallest number of differing axes between any two concepts, how many concepts use and how many break their convention, how many are focused and how many exploratory (with `project.json`), and any open risk (a brief fact you could not honour, content that may not fit 64 KiB). Do not praise the result.
+Reply briefly: the two paths written, the nine names with their proposal ids, the smallest number of differing axes between any two concepts, how many concepts use and how many break their convention, how many are focused and how many exploratory (with `project.json`), and any open risk (a brief fact you could not honour, content that may not fit the document cap of its surface). Do not praise the result.
