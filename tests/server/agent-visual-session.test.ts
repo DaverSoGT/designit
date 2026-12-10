@@ -19,13 +19,19 @@ import {
   enforceEmbedderPolicy,
   startVisualSession,
 } from "../../server/agent-visual-session";
-import { readBounded } from "../../server/input";
+import { REQUEST_LIMIT, readBounded } from "../../server/input";
+import { MAX_BUNDLE_BYTES } from "../../src/studio/adaptive-import";
 import { exportAdaptiveTokens } from "../../src/core/adaptive-tokens";
 import {
   FREE_COMPOSED_MAX_BYTES,
   FREE_DOCUMENT_CSP,
 } from "../../server/free-document";
 import { freeArtifact } from "../fixtures/adaptive-cases";
+import {
+  multiViews,
+  surfaceBundle,
+  surfaceFree,
+} from "../fixtures/adaptive-surface";
 import { buildStudio } from "../e2e/global-setup";
 
 const bundleText = await readFile(
@@ -385,7 +391,7 @@ describe("agent visual session public protocol", () => {
       const oversized = await fetch(origin + "/__agent_visual/replace", {
         method: "POST",
         headers: { ...agent, "Content-Type": "application/json" },
-        body: " ".repeat(1024 * 1024 + 5000),
+        body: " ".repeat(REQUEST_LIMIT + 1),
       });
       expect(oversized.status).toBe(400);
       const streamed = await new Promise<number | undefined>(
@@ -402,8 +408,8 @@ describe("agent visual session public protocol", () => {
             },
           );
           req.on("error", reject);
-          req.write(" ".repeat(600_000));
-          req.end(" ".repeat(600_000));
+          req.write(" ".repeat(REQUEST_LIMIT / 2 + 1));
+          req.end(" ".repeat(REQUEST_LIMIT / 2 + 1));
         },
       );
       expect(streamed).toBe(400);
@@ -503,6 +509,58 @@ describe("agent visual session free-mode documents", () => {
       );
     return { session, browser, agent, document };
   }
+
+  it("starts on nine documents at the 128 KiB cap and takes a replacement as large", async () => {
+    const full = () =>
+      surfaceBundle({
+        surface: "spa",
+        free: () => surfaceFree("spa", multiViews, 128 * 1024, '"'),
+      });
+    const session = await startVisualSession(JSON.stringify(full()));
+    sessions.push(session);
+    const post = (path: string, token: string, body: unknown) =>
+      fetch(session.origin + path, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Origin: session.origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    const bundle = full();
+    const id = bundle.proposals[0].id;
+    const chosen = await post("/__agent_visual/choose", session.browserToken, {
+      id,
+      version: 0,
+    });
+    expect(chosen.status).toBe(200);
+    const { version } = await chosen.json();
+    const replaced = await post("/__agent_visual/replace", session.agentToken, {
+      id,
+      version,
+      bundle,
+    });
+    expect(replaced.status).toBe(200);
+    expect(await replaced.json()).toEqual({
+      selectedId: id,
+      version: version + 1,
+    });
+    const snapshot = await (
+      await fetch(session.origin + "/__agent_visual/snapshot", {
+        headers: { Authorization: `Bearer ${session.browserToken}` },
+      })
+    ).json();
+    expect(snapshot.bundle.proposals).toHaveLength(9);
+  });
+
+  it("refuses a bundle one byte over the cap before it starts", async () => {
+    await expect(
+      startVisualSession(" ".repeat(MAX_BUNDLE_BYTES + 1)),
+    ).rejects.toThrow(
+      `Bundle exceeds the ${MAX_BUNDLE_BYTES / (1024 * 1024)} MiB UTF-8 size limit.`,
+    );
+  });
 
   it("serves the composed document with data URIs and the CSP meta first in head", async () => {
     const dir = await assetsDir(await goodFiles());
@@ -1871,8 +1929,29 @@ describe("session input is decoded strictly and never echoed", () => {
     ])
       await expect(readBounded(chunks(bytes))).rejects.toThrow(NOT_UTF8);
     await expect(readBounded(chunks(Buffer.from("abcdef")), 3)).rejects.toThrow(
-      "Input exceeds size limit.",
+      "Input exceeds the 3 bytes size limit.",
     );
+  });
+
+  it("readBounded names the limit it was given", async () => {
+    const MIB = 1024 * 1024;
+    const over = (size: number, max?: number) =>
+      readBounded(chunks(Buffer.alloc(size, 0x20)), max);
+    // A bundle reader passes the bundle cap and prints the 4 MiB message.
+    await expect(over(MAX_BUNDLE_BYTES + 1, MAX_BUNDLE_BYTES)).rejects.toThrow(
+      new Error("Input exceeds the 4 MiB size limit."),
+    );
+    await expect(over(MIB + 1, MIB)).rejects.toThrow(
+      new Error("Input exceeds the 1 MiB size limit."),
+    );
+    await expect(over(2049, 2048)).rejects.toThrow(
+      new Error("Input exceeds the 2 KiB size limit."),
+    );
+    await expect(over(1537, 1536)).rejects.toThrow(
+      new Error("Input exceeds the 1536 bytes size limit."),
+    );
+    // Exactly at the limit is accepted.
+    expect(await over(2048, 2048)).toBe(" ".repeat(2048));
   });
 
   it("check-distinct reports invalid UTF-8 as «could not run» (exit 2) before doing anything", async () => {

@@ -18,6 +18,13 @@ import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runCli } from "../../src/cli/designit";
+import { MAX_BUNDLE_BYTES } from "../../src/studio/adaptive-import";
+import {
+  multiViews,
+  projectOf,
+  surfaceBundle,
+  surfaceFree,
+} from "../fixtures/adaptive-surface";
 
 const root = process.cwd();
 const built = join(root, "dist-cli/designit.js");
@@ -95,6 +102,8 @@ function designit(
     env: { ...process.env, ...options.env },
     stdio: "pipe",
   });
+  // The command may stop reading (an oversize input) before it is all written.
+  child.stdin.on("error", () => undefined);
   child.stdin.end(input);
   let stdout = "";
   let stderr = "";
@@ -376,6 +385,98 @@ describe("designit validate", () => {
     expect(mixed.stdout).toBe("");
   });
 
+  it("accepts a multi-view bundle of a surface and counts its free documents", async () => {
+    const bundle = surfaceBundle({
+      surface: "dashboard",
+      free: () => surfaceFree("dashboard", multiViews, 90 * 1024),
+    });
+    const result = await run(["validate"], JSON.stringify(bundle));
+    expect(result).toEqual({
+      code: 0,
+      stdout: "Valid bundle: 9 proposals, 9 free documents, 0 concepts.\n",
+      stderr: "",
+    });
+  });
+
+  it("accepts nine proposals at the 128 KiB document cap, even when JSON escapes every character", async () => {
+    for (const filler of ["x", '"']) {
+      const bundle = surfaceBundle({
+        surface: "spa",
+        free: () => surfaceFree("spa", multiViews, 128 * 1024, filler),
+      });
+      const result = await run(["validate"], JSON.stringify(bundle));
+      expect(result.stderr, filler).toBe("");
+      expect(result.code, filler).toBe(0);
+      expect(result.stdout).toBe(
+        "Valid bundle: 9 proposals, 9 free documents, 0 concepts.\n",
+      );
+    }
+  });
+
+  it("rejects an input one byte over the bundle cap with a message that names it", async () => {
+    const over = await run(["validate"], " ".repeat(MAX_BUNDLE_BYTES + 1));
+    expect(over.code).toBe(1);
+    expect(over.stdout).toBe("");
+    expect(errorOf(over)).toBe("Input exceeds the 4 MiB size limit.");
+    for (const args of [
+      ["check", "layout"],
+      ["check", "distinct"],
+      ["serve"],
+    ]) {
+      const other = await run(args, " ".repeat(MAX_BUNDLE_BYTES + 1));
+      expect(other.code, args.join(" ")).not.toBe(0);
+      expect(other.stdout, args.join(" ")).toBe("");
+      expect(errorOf(other), args.join(" ")).toBe(
+        "Input exceeds the 4 MiB size limit.",
+      );
+    }
+    const at = await run(["validate"], " ".repeat(MAX_BUNDLE_BYTES));
+    expect(errorOf(at)).toBe("Bundle is not valid JSON.");
+  });
+
+  it("reports a surface that is not the project kind as an issue, never a stack trace", async () => {
+    const bundle = surfaceBundle();
+    bundle.brief.context.surface = "spa";
+    bundle.brief.context.project = projectOf("landing");
+    const result = await run(["validate"], JSON.stringify(bundle));
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(errorOf(result)).toMatch(
+      /^Invalid bundle: .*brief\.context\.surface: The surface must equal the project kind \("landing"\) when a project is present/,
+    );
+    expect(result.stderr.trim().split("\n")).toHaveLength(1);
+  });
+
+  it("rejects a single-view dashboard and an oversize document with exit 1 and the issue", async () => {
+    const single = surfaceBundle({
+      surface: "dashboard",
+      free: () => surfaceFree("dashboard", multiViews.slice(0, 1)),
+    });
+    const one = await run(["validate"], JSON.stringify(single));
+    expect(one.code).toBe(1);
+    expect(one.stdout).toBe("");
+    expect(errorOf(one)).toMatch(
+      /proposals\.0\.free\.views: A dashboard document needs at least two views/,
+    );
+    const big = surfaceBundle({
+      surface: "dashboard",
+      free: () => surfaceFree("dashboard", multiViews, 128 * 1024 + 1),
+    });
+    const over = await run(["validate"], JSON.stringify(big));
+    expect(over.code).toBe(1);
+    expect(errorOf(over)).toMatch(
+      /Document exceeds the 128 KiB UTF-8 limit for dashboard/,
+    );
+    const landing = surfaceBundle({
+      surface: "landing",
+      free: (n) =>
+        n === 0 ? surfaceFree("landing", undefined, 64 * 1024 + 1) : undefined,
+    });
+    expect(errorOf(await run(["validate"], JSON.stringify(landing)))).toMatch(
+      /Document exceeds the 64 KiB UTF-8 limit for landing/,
+    );
+  });
+
   it("does not echo the input when it is not UTF-8", async () => {
     const result = await designit(["validate"], Buffer.from([0xff, 0xfe, 0xfd]))
       .exit;
@@ -434,6 +535,43 @@ describe("designit request", () => {
     );
     expect(plain.request.guidance.existingProject).toBeUndefined();
     expect(plain.request.brief.context.project).toBeUndefined();
+  });
+
+  it("prints the same request as before without a surface or a project", async () => {
+    const context = JSON.parse(sample).brief.context;
+    const plain = await run(["request"], JSON.stringify(context));
+    expect(plain.code).toBe(0);
+    expect(plain.stderr).toBe("");
+    expect(plain.stdout).toBe(
+      await readFile("tests/fixtures/adaptive-request-no-surface.json", "utf8"),
+    );
+  });
+
+  it("carries a surface into the request with its shape and the view contract", async () => {
+    const context = JSON.parse(sample).brief.context;
+    const ready = await run(
+      ["request"],
+      JSON.stringify({ ...context, surface: "mobile" }),
+    );
+    expect(ready.code).toBe(0);
+    expect(ready.stderr).toBe("");
+    const { request } = JSON.parse(ready.stdout);
+    expect(request.brief.context.surface).toBe("mobile");
+    expect(request.guidance.surface.shape).toMatch(/bottom tab bar/);
+    expect(request.guidance.surface.instructions.join(" ")).toContain(
+      "#/<route>",
+    );
+    const mismatch = await run(
+      ["request"],
+      JSON.stringify({
+        ...context,
+        surface: "landing",
+        project: projectOf("spa"),
+      }),
+    );
+    expect(mismatch.code).toBe(1);
+    expect(mismatch.stdout).toBe("");
+    expect(errorOf(mismatch)).toBe("Input is not a valid adaptive context.");
   });
 
   it("rejects a project that was not confirmed with the fixed message", async () => {

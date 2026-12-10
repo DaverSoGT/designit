@@ -191,6 +191,22 @@ function renderRules(): string {
     ...guidance.existingProject.instructions.map(
       (text, n) => `${n + 1}. ${text}`,
     ),
+    "",
+    "## Surfaces and views",
+    "",
+    guidance.surfaces.applies,
+    "",
+    ...guidance.surfaces.instructions.map((text, n) => `${n + 1}. ${text}`),
+    "",
+    ...Object.entries(guidance.surfaces.perSurface).map(
+      ([name, entry]) => `- **${name}**: ${entry.shape} ${entry.views}`,
+    ),
+    "",
+    guidance.surfaces.focusedRule,
+    "",
+    guidance.surfaces.existingProject,
+    "",
+    guidance.surfaces.componentSheet,
   ];
   return `${portable(lines.join("\n"))}\n`;
 }

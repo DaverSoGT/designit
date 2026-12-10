@@ -129,6 +129,37 @@ describe("designit guide", () => {
     );
   });
 
+  it("shows the surface and view rules in rules, after the existing-project rules", async () => {
+    const rules = (await cli(["guide", "rules"])).stdout;
+    const surfaces = guidance.surfaces;
+    expect(rules).toContain("## Surfaces and views");
+    expect(rules).toContain(surfaces.applies);
+    for (const text of [
+      ...surfaces.instructions,
+      surfaces.focusedRule,
+      surfaces.existingProject,
+      surfaces.componentSheet,
+    ])
+      expect(rules).toContain(text);
+    for (const [name, entry] of Object.entries(surfaces.perSurface)) {
+      expect(rules).toContain(`**${name}**`);
+      expect(rules).toContain(entry.shape);
+      expect(rules).toContain(entry.views);
+    }
+    expect(rules.indexOf("## Surfaces and views")).toBeGreaterThan(
+      rules.indexOf("## Existing projects"),
+    );
+    // The earlier headings keep their order.
+    const headings = rules.match(/^## .*$/gm);
+    expect(headings).toEqual([
+      "## Instructions",
+      "## Principles",
+      "## Supported primitives",
+      "## Existing projects",
+      "## Surfaces and views",
+    ]);
+  });
+
   it("tells callers to project detected entries onto the context fields", async () => {
     const contract = (await cli(["guide", "contract"])).stdout;
     expect(contract).toMatch(/project[^.]*onto the (listed|context) fields/);

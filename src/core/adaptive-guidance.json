@@ -25,6 +25,40 @@
       "Without a confirmed project none of this applies: the rules above stay exactly as they are."
     ]
   },
+  "surfaces": {
+    "applies": "Only when brief.context.surface is present or brief.context.project is present (its kind is the surface): the proposals design for that surface, not for a landing page.",
+    "appliesLanding": "Only when brief.context.surface is present or brief.context.project is present (its kind is the surface): here the surface is landing, so the proposals design a landing page; the other surfaces are listed below for an exploratory proposal that declares one.",
+    "instructions": [
+      "brief.context.surface, or the kind of brief.context.project, says what the proposals design. Declare it on every free proposal as free.surface (landing, spa, dashboard, app-navigation or mobile); the structured spec stays required and is still the source of truth for copy.",
+      "A free document with several views switches them by hash inside the one document. Declare each view in free.views as { id (slug), name, route }: the route starts with \"/\", ids and routes are unique and there are at most 12 views. A view is shown at #/<route> (route /reports is #/reports; route / is #/) and the first view is the initial one, shown when the address has no hash. Every view must be reachable from the document's own navigation (links, tabs, a sidebar or a bottom bar), and every declared route must appear in the document as #/<route>: validation checks only that the text is there, not that the navigation works, so test it.",
+      "These rules follow each proposal's own declared free.surface, not only the brief's: an exploratory proposal that declares another surface follows that surface's view count, document limit and shape (listed by surface below)."
+    ],
+    "perSurface": {
+      "landing": {
+        "shape": "One page of stacked sections with a single view and no navigation shell.",
+        "views": "Omit free.views or declare a single view."
+      },
+      "spa": {
+        "shape": "A single-page app: a navigation shell (header, sidebar or tabs) that stays in place while the views switch inside it, each view a screen of the product.",
+        "views": "Declare at least two views in free.views."
+      },
+      "app-navigation": {
+        "shape": "An app with navigation: a navigation shell (top bar, drawer or tab bar) that stays in place and the views it leads to, each one a screen with its own content.",
+        "views": "Declare at least two views in free.views."
+      },
+      "dashboard": {
+        "shape": "A dashboard: a shell with a sidebar or top bar and the data views (summary, tables, charts, filters) that switch inside it; dense, scannable content.",
+        "views": "Declare at least two views in free.views."
+      },
+      "mobile": {
+        "shape": "A phone-width layout (about 390 px wide) with a bottom tab bar or a stack of screens with a back control; the views are its tabs or screens.",
+        "views": "Declare at least two views in free.views."
+      }
+    },
+    "focusedRule": "The six focused proposals use this surface as their free.surface; the three exploratory ones may use another surface (declare it in free.surface and name the change in the tradeoff).",
+    "existingProject": "With a project the surface is the project kind: the focused proposals keep the confirmed screens as their views.",
+    "componentSheet": "The project has components (brief.context.project.components): every free proposal declares a view with id `components` (the component sheet, for example route /components; never the first view) that shows each of those components redesigned in this proposal's style, with its states (default, hover, focus, disabled and every listed variant). Focused proposals restyle the components; exploratory ones may rethink them. A landing holds its one page plus this sheet."
+  },
   "principles": {
     "task-priority": "Place the current task and useful action ahead of decoration.",
     "truthful-content": "Use supplied facts, identify illustrative content, and do not fabricate evidence.",
