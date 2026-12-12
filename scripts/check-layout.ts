@@ -13,19 +13,24 @@ import {
   type ViewName,
 } from "../src/core/layout-quality";
 import {
+  CSP_PROBE_SCRIPT,
   DOCUMENT_TIMEOUT_DEFAULT_MS,
+  FREEZE_MOTION_SCRIPT,
   RunBudget,
   closeWithin,
   declaredViews,
   documentBudgetMs,
+  hostPage,
   launchWithin,
   parseCheckArguments,
   requireFreeProposal,
+  revealScript,
   runBounded,
+  switchViewScript,
   timeoutMessage,
-  viewHash,
   type Closable,
   type DeclaredView,
+  type SettleWait,
 } from "../src/core/check-views";
 import { composeFreeDocument, resolveAssetsDir } from "../server/free-document";
 import { launchChromium } from "../src/cli/chromium";
@@ -76,45 +81,18 @@ export interface CheckOutput extends LayoutReport {
 }
 
 const host = (view: ViewName) =>
-  `<!doctype html><meta http-equiv="Content-Security-Policy" content="frame-src about:"><style>html,body{margin:0;overflow:hidden}iframe{border:0;display:block;width:${VIEWS[view].width}px;height:${VIEWS[view].height}px}</style><iframe sandbox="allow-scripts"></iframe>`;
-const CSP_PROBE = `document.addEventListener("securitypolicyviolation", (e) => { (window.__csp = window.__csp || []).push(e.blockedURI + " (" + e.violatedDirective + ")"); });`;
-// Finite animations jump to their end state; reveal-on-scroll scripts get one pass over the page.
-const INIT = `(() => {
-  const s = document.createElement("style");
-  s.textContent = "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;scroll-behavior:auto!important}";
-  document.head.appendChild(s);
-})()`;
-// Resolves when nothing in the document has changed for \`quiet\` ms (any DOM mutation or size change of the page), or after \`max\` ms.
-// The value says how long it waited and whether it gave up (\`capped\`: the view was still changing).
-const SETTLE = `const settle = (quiet, max) => new Promise((done) => {
-  let last = Date.now();
-  const start = last, touch = () => { last = Date.now(); };
-  const mo = new MutationObserver(touch), ro = new ResizeObserver(touch);
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); ro.observe(document.documentElement);
-  const tick = () => Date.now() - last < quiet && Date.now() - start < max ? setTimeout(tick, 50) : (mo.disconnect(), ro.disconnect(), done({ capped: Date.now() - last < quiet, waited: Date.now() - start }));
-  tick();
-});`;
-const REVEAL = (waitMs: string) => `(async () => {
-  ${SETTLE}
-  const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-  const step = Math.max(200, innerHeight * 0.8);
-  for (let y = 0, n = 0; y < h && n < 80; y += step, n++) { scrollTo(0, y); await new Promise((r) => setTimeout(r, ${SCROLL_STEP_MS})); }
-  scrollTo(0, 0);
-  ${waitMs}
-})()`;
+  hostPage(VIEWS[view].width, VIEWS[view].height);
 /** The initial view: one scroll pass, then a fixed wait. */
-const PREPARE_INITIAL = REVEAL(
+const PREPARE_INITIAL = revealScript(
   `await new Promise((r) => setTimeout(r, ${SETTLE_MS}));`,
+  SCROLL_STEP_MS,
 );
 /** Another view: switch by hash, wait for it to settle, one scroll pass, wait for it to settle again (each wait returns `{ capped, waited }`). */
-const SWITCH = (route: string) => `(async () => {
-  ${SETTLE}
-  scrollTo(0, 0);
-  location.hash = ${JSON.stringify(viewHash(route))};
-  return settle(${VIEW_QUIET_MS}, ${VIEW_SETTLE_MAX_MS});
-})()`;
-const PREPARE_VIEW = REVEAL(
+const SWITCH = (route: string) =>
+  switchViewScript(route, VIEW_QUIET_MS, VIEW_SETTLE_MAX_MS);
+const PREPARE_VIEW = revealScript(
   `return settle(${VIEW_QUIET_MS}, ${VIEW_SETTLE_MAX_MS});`,
+  SCROLL_STEP_MS,
 );
 
 const MAX_TEXTS = 4000;
@@ -231,7 +209,7 @@ async function measureWidth(
     attempts.add(route.request().url());
     return route.abort();
   });
-  await context.addInitScript(CSP_PROBE);
+  await context.addInitScript(CSP_PROBE_SCRIPT);
   const page = await context.newPage();
   page.setDefaultTimeout(RENDER_TIMEOUT_MS);
   await page.setContent(host(view));
@@ -242,11 +220,11 @@ async function measureWidth(
     .locator("iframe")
     .elementHandle())!.contentFrame();
   if (!frame) throw new Error("the document frame did not load");
-  await frame.evaluate(INIT);
+  await frame.evaluate(FREEZE_MOTION_SCRIPT);
   const measurements: LayoutMeasurement[] = [];
   for (const [index, target] of targets.entries()) {
     if (index === 0) await frame.evaluate(PREPARE_INITIAL);
-    let waits: { capped: boolean; waited: number }[] = [];
+    let waits: SettleWait[] = [];
     if (index > 0)
       waits = [
         (await frame.evaluate(SWITCH(target!.route))) as (typeof waits)[0],

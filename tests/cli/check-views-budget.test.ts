@@ -3,6 +3,11 @@ import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { expect, it } from "vitest";
 import * as layout from "../../scripts/check-layout";
+import {
+  DOCUMENT_TIMEOUT_DEFAULT_MS,
+  PER_VIEW_ALLOWANCE_MS,
+  documentBudgetMs,
+} from "../../src/core/check-views";
 
 /**
  * A document with many views whose layout never stops moving takes the longest
@@ -26,9 +31,25 @@ const bundle = () => {
   return JSON.stringify(data);
 };
 const hasChromium = existsSync(chromium.executablePath());
+// The real run takes over a minute (that is what it proves), so it only runs on request:
+// DESIGNIT_SLOW_TESTS=1 npx vitest run tests/cli/check-views-budget.test.ts
+const slow = process.env["DESIGNIT_SLOW_TESTS"] === "1";
 
-it.skipIf(!hasChromium)(
-  "measures a 12-view document that never settles under the default budget, with an unsettled warning per later view and width",
+it("a 12-view document's default budget outlasts the flat default by more than its worst case needs (fast proof of what the slow run below shows)", () => {
+  // Worst case per view after the first: two settle waits, each at its cap.
+  const worstCasePerView = 2 * layout.VIEW_SETTLE_MAX_MS;
+  expect(PER_VIEW_ALLOWANCE_MS).toBeGreaterThan(worstCasePerView);
+  const worstCaseOfTwelve = 11 * worstCasePerView;
+  // The flat default could not hold it...
+  expect(worstCaseOfTwelve).toBeGreaterThan(DOCUMENT_TIMEOUT_DEFAULT_MS);
+  // ...and the scaled budget does, with room.
+  expect(documentBudgetMs(12)).toBeGreaterThan(
+    DOCUMENT_TIMEOUT_DEFAULT_MS + worstCaseOfTwelve,
+  );
+});
+
+it.skipIf(!hasChromium || !slow)(
+  "measures a 12-view document that never settles under the default budget, with an unsettled warning per later view and width (slow: DESIGNIT_SLOW_TESTS=1)",
   async () => {
     const output = await layout.checkBundle(bundle());
     const [doc] = output.documents;
@@ -51,11 +72,11 @@ it.skipIf(!hasChromium)(
 it.skipIf(!hasChromium)(
   "an explicit --timeout-ms still replaces the scaled default",
   async () => {
-    const output = await layout.checkBundle(bundle(), { timeoutMs: 5_000 });
+    const output = await layout.checkBundle(bundle(), { timeoutMs: 2_000 });
     expect(output.ok).toBe(false);
     expect(output.documents[0]!.errors[0]).toMatchObject({ rule: "timeout" });
     expect(output.documents[0]!.errors[0]!.message).toContain(
-      "did not finish within 5 s (per-document budget",
+      "did not finish within 2 s (per-document budget",
     );
   },
   60_000,

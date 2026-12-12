@@ -283,6 +283,21 @@ describe("launchWithin", () => {
     );
   });
 
+  it("rejects an exhausted budget before invoking the launch at all", async () => {
+    let launches = 0;
+    const launch = async () => {
+      launches++;
+      return { close: async () => undefined };
+    };
+    for (const ms of [0, -250])
+      await expect(launchWithin(ms, launch)).rejects.toThrow(
+        "The browser did not start within the run bound (0 s): no run time was left",
+      );
+    expect(launches).toBe(0);
+    await expect(launchWithin(1, launch)).resolves.toBeDefined();
+    expect(launches).toBe(1);
+  });
+
   it("fails within the bound when the launch never resolves, and closes one that arrives late", async () => {
     const closed: string[] = [];
     let arrive!: (b: { close(): Promise<void> }) => void;

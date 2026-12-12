@@ -260,11 +260,19 @@ export const closeWithin = (item: Closable, ms: number) =>
     ),
   ]);
 
-/** Launches a browser, failing when it is not up within `ms` (the run bound that is left); one that arrives later is closed. */
+/**
+ * Launches a browser, failing when it is not up within `ms` (the run bound that
+ * is left); one that arrives later is closed. With no time left (`ms` of 0 or
+ * less) it fails at once and the launch is never invoked.
+ */
 export async function launchWithin<T extends Closable>(
   ms: number,
   launch: () => Promise<T>,
 ): Promise<T> {
+  if (ms <= 0)
+    throw new Error(
+      `The browser did not start within the run bound (${seconds(0)}): no run time was left`,
+    );
   const pending = launch();
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -286,3 +294,52 @@ export async function launchWithin<T extends Closable>(
     clearTimeout(timer);
   }
 }
+
+// --- Page-side scripts -------------------------------------------------------
+// Plain strings, not functions: tsx's keepNames helpers do not exist in the page.
+
+/** The host page of a check: one sandboxed iframe (allow-scripts, opaque origin) of this size that may only embed about:. */
+export const hostPage = (width: number, height: number) =>
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="frame-src about:"><style>html,body{margin:0;overflow:hidden}iframe{border:0;display:block;width:${width}px;height:${height}px}</style><iframe sandbox="allow-scripts"></iframe>`;
+/** Records CSP violations of the document (reported as blocked requests). */
+export const CSP_PROBE_SCRIPT = `document.addEventListener("securitypolicyviolation", (e) => { (window.__csp = window.__csp || []).push(e.blockedURI + " (" + e.violatedDirective + ")"); });`;
+/** Finite animations jump to their end state. */
+export const FREEZE_MOTION_SCRIPT = `(() => {
+  const s = document.createElement("style");
+  s.textContent = "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;scroll-behavior:auto!important}";
+  document.head.appendChild(s);
+})()`;
+/** What a settle wait returns: how long it waited and whether it gave up (the view was still changing). */
+export interface SettleWait {
+  capped: boolean;
+  waited: number;
+}
+/** Defines `settle(quiet, max)`: resolves when nothing in the document changed for `quiet` ms (any DOM mutation or size change), or after `max` ms. */
+export const SETTLE_SCRIPT = `const settle = (quiet, max) => new Promise((done) => {
+  let last = Date.now();
+  const start = last, touch = () => { last = Date.now(); };
+  const mo = new MutationObserver(touch), ro = new ResizeObserver(touch);
+  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); ro.observe(document.documentElement);
+  const tick = () => Date.now() - last < quiet && Date.now() - start < max ? setTimeout(tick, 50) : (mo.disconnect(), ro.disconnect(), done({ capped: Date.now() - last < quiet, waited: Date.now() - start }));
+  tick();
+});`;
+/** Switches the document to the view with this route (hash `#/<route>`) and waits for it to settle; returns a `SettleWait`. */
+export const switchViewScript = (
+  route: string,
+  quietMs: number,
+  maxMs: number,
+) => `(async () => {
+  ${SETTLE_SCRIPT}
+  scrollTo(0, 0);
+  location.hash = ${JSON.stringify(viewHash(route))};
+  return settle(${quietMs}, ${maxMs});
+})()`;
+/** One scroll pass over the page so reveal-on-scroll content appears, back to the top, then `tail` (script text that may use `settle`). */
+export const revealScript = (tail: string, stepMs: number) => `(async () => {
+  ${SETTLE_SCRIPT}
+  const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+  const step = Math.max(200, innerHeight * 0.8);
+  for (let y = 0, n = 0; y < h && n < 80; y += step, n++) { scrollTo(0, y); await new Promise((r) => setTimeout(r, ${stepMs})); }
+  scrollTo(0, 0);
+  ${tail}
+})()`;

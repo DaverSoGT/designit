@@ -158,6 +158,22 @@ describe.each([
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
+  it("does not invoke the browser launch when no run time is left", async () => {
+    let launches = 0;
+    await expect(
+      mod.checkBundle(bundle, {
+        runTimeoutMs: 0,
+        launch: async () => {
+          launches++;
+          throw new Error("the browser must not start");
+        },
+      }),
+    ).rejects.toThrow(
+      /^The browser did not start within the run bound \(0 s\): no run time was left/,
+    );
+    expect(launches).toBe(0);
+  });
+
   it("exits 2 with the allowed range for a --timeout-ms out of bounds, reading no input", async () => {
     const result = await refuses(["--timeout-ms", "10"]);
     expect(result).toMatchObject({ code: 2, stdout: "", launches: 0 });
