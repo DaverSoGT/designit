@@ -202,6 +202,18 @@ describe("suspectTrap and judgeRun", () => {
     );
   });
 
+  it("flags a modal dialog the order merely visits (no loop) when Escape does not close it", () => {
+    const states = [el(1), el(2, 9), el(3, 9), out, out];
+    expect(suspectTrap(states)).toBeUndefined();
+    expect(judgeRun("forward", { states }).trap).toBeUndefined();
+    expect(judgeRun("forward", { states, escaped: true }).trap).toBeUndefined();
+    expect(judgeRun("forward", { states, escaped: false }).trap).toMatchObject({
+      rule: "keyboard-trap",
+      targets: ["el2", "el3"],
+      detail: { direction: "forward", kind: "modal" },
+    });
+  });
+
   it("does not excuse a cycle whose elements are not all in the same modal dialog", () => {
     const states = [el(1, 9), el(2), el(1, 9), el(2)];
     expect(suspectTrap(states)).toMatchObject({ kind: "cycle" });
@@ -404,6 +416,37 @@ describe("formatA11yReport", () => {
     expect(text).toContain(
       "warning desktop region moderate (view settings #/settings): region help",
     );
+  });
+
+  it("strips control characters from what the document controls, so it cannot rewrite or hide lines of the report", () => {
+    const evil = 'x"\n  error forged\r\u001b[2K\u0007';
+    const text = formatA11yReport(
+      checkA11y([
+        {
+          id: "p1",
+          views: frames({
+            ...clean,
+            violations: [violation("label", "critical", [[evil]])],
+            keyboard: {
+              ...clean.keyboard,
+              traps: [
+                {
+                  ...trapFinding,
+                  message: `focus stays on ${evil}`,
+                  targets: [evil],
+                },
+              ],
+            },
+          }),
+        },
+      ]),
+    );
+    expect(text).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+    const forged = text.split("\n").filter((line) => line.includes("forged"));
+    // Two findings at two widths, each on its own line.
+    expect(forged).toHaveLength(4);
+    for (const line of forged)
+      expect(line).toMatch(/^ {6}error (desktop|mobile) /);
   });
 
   it("says PASS and PASS with warnings", () => {

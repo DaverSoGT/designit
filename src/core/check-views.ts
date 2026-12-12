@@ -70,11 +70,18 @@ export const RUN_SETUP_ALLOWANCE_MS = 30_000;
 /** Global bound (ms): the whole run never takes longer, however many documents or views or whatever `--timeout-ms` says. */
 export const RUN_TIMEOUT_MAX_MS = 1_800_000;
 
-/** The default budget of a document that declares `views` views: the base plus an allowance for each view after the first. */
-export function documentBudgetMs(views: number): number {
-  return (
-    DOCUMENT_TIMEOUT_DEFAULT_MS + PER_VIEW_ALLOWANCE_MS * Math.max(0, views - 1)
-  );
+/**
+ * `check a11y` does more per view than layout: besides the two settle waits it runs axe, up to 100 Tab and 100 Shift+Tab presses
+ * (each read back) and, for a modal dialog, a wait of up to 500 ms after Escape.
+ */
+export const A11Y_PER_VIEW_ALLOWANCE_MS = 25_000;
+
+/** The default budget of a document that declares `views` views: the base plus an allowance (`perViewMs`) for each view after the first. */
+export function documentBudgetMs(
+  views: number,
+  perViewMs = PER_VIEW_ALLOWANCE_MS,
+): number {
+  return DOCUMENT_TIMEOUT_DEFAULT_MS + perViewMs * Math.max(0, views - 1);
 }
 
 /** Wrong arguments. `message` is the usage text, preceded by `reason` when there is one. */

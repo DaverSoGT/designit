@@ -192,6 +192,13 @@ export interface TabRun {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+const modalTrap = (direction: Direction, labels: string[]): A11yFinding => ({
+  rule: "keyboard-trap",
+  message: `focus is held inside a modal dialog (${labels.join(", ")}) and Escape does not close it`,
+  targets: labels,
+  detail: { direction, kind: "modal" },
+});
+
 /**
  * Tab stops of a run and, when focus is held, the trap. Not a trap: a cycle
  * through everything that can be focused, and a modal dialog that Escape
@@ -206,17 +213,29 @@ export function judgeRun(
     run.states.flatMap((state) => (state.at === "element" ? [state.id] : [])),
   ).size;
   const suspect = suspectTrap(run.states);
-  if (!suspect) return { stops };
+  if (!suspect) {
+    // No loop, but the order visited a modal dialog that Escape did not close.
+    const held = [
+      ...new Set(
+        run.states.flatMap((state) =>
+          state.at === "element" && state.modal !== undefined
+            ? [state.label]
+            : [],
+        ),
+      ),
+    ].slice(0, MAX_TARGETS_PER_FINDING);
+    return run.escaped === false && held.length
+      ? { stops, trap: modalTrap(direction, held) }
+      : { stops };
+  }
   const key = direction === "forward" ? "Tab" : "Shift+Tab";
   const unreached = run.unreached ?? 0;
   const labels = suspect.labels.slice(0, MAX_TARGETS_PER_FINDING);
   const held = labels.join(", ");
   let message: string;
-  let kind: "stuck" | "cycle" | "modal" = suspect.kind;
   if (suspect.modal !== undefined) {
     if (run.escaped === true) return { stops };
-    kind = "modal";
-    message = `focus is held inside a modal dialog (${held}) and Escape does not close it`;
+    return { stops, trap: modalTrap(direction, labels) };
   } else if (suspect.onDocument) {
     if (unreached < 1) return { stops };
     message = `${key} never moves focus onto the page although it has ${plural(unreached, "focusable element")}`;
@@ -234,8 +253,8 @@ export function judgeRun(
       targets: labels,
       detail: {
         direction,
-        kind,
-        ...(kind !== "modal" && run.unreached !== undefined && { unreached }),
+        kind: suspect.kind,
+        ...(run.unreached !== undefined && { unreached }),
       },
     },
   };
@@ -400,6 +419,11 @@ export function checkA11y(items: DocumentA11yMeasurements[]): A11yReport {
   };
 }
 
+/** The document controls labels, ids and selectors: a control character (a newline, an escape sequence) must not rewrite or hide lines of the report. */
+// eslint-disable-next-line no-control-regex
+const printable = (text: string) =>
+  text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+
 export function formatA11yReport(report: A11yReport): string {
   const failing = report.documents.filter((d) => !d.ok).length;
   const count = plural(report.documents.length, "document");
@@ -419,13 +443,15 @@ export function formatA11yReport(report: A11yReport): string {
       f.nodes !== undefined && f.targets && f.nodes > f.targets.length
         ? ` (${f.nodes} elements)`
         : "";
-    return `      ${kind} ${v.view} ${f.rule}${f.impact ? ` ${f.impact}` : ""}${v.documentView ? ` (view ${v.documentView.id} #${v.documentView.route})` : ""}: ${f.message}${listed}${more}${f.helpUrl ? ` ${f.helpUrl}` : ""}`;
+    return printable(
+      `      ${kind} ${v.view} ${f.rule}${f.impact ? ` ${f.impact}` : ""}${v.documentView ? ` (view ${v.documentView.id} #${v.documentView.route})` : ""}: ${f.message}${listed}${more}${f.helpUrl ? ` ${f.helpUrl}` : ""}`,
+    );
   };
   return [
     summary,
     ...report.documents.flatMap((d) => [
-      `  ${d.id}: ${d.ok ? (d.warningCount ? "PASS with warnings" : "PASS") : "FAIL"}`,
-      ...d.errors.map((f) => `      error ${f.rule}: ${f.message}`),
+      `  ${printable(d.id)}: ${d.ok ? (d.warningCount ? "PASS with warnings" : "PASS") : "FAIL"}`,
+      ...d.errors.map((f) => printable(`      error ${f.rule}: ${f.message}`)),
       ...d.views.flatMap((v) => {
         const lines = [
           ...v.errors.map((f) => line(v, "error", f)),

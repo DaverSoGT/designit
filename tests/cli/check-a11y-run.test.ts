@@ -448,6 +448,97 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
     ).toEqual([6, 6]);
   }, 60_000);
 
+  describe("a modal dialog whose buttons are in an open shadow root", () => {
+    const shadowModal = async (escape: string) => {
+      const open = await spa("views-modal-shadow");
+      const document = open.document.replace(
+        "dialog.hidden = true; /* ESCAPE */",
+        escape,
+      );
+      return runCheck(["--json"], bundleOf([{ ...open, document }]));
+    };
+
+    it("still gets the modal trap finding when Escape does not close it", async () => {
+      const result = await shadowModal("");
+      expect(result.code).toBe(1);
+      expect(errorsOf(result)).toContainEqual(
+        expect.objectContaining({
+          rule: "keyboard-trap",
+          viewId: "settings",
+          detail: expect.objectContaining({ kind: "modal" }),
+        }),
+      );
+    }, 60_000);
+
+    it("is offered Escape and passes when Escape closes it (not failed as a cycle)", async () => {
+      const result = await shadowModal("dialog.hidden = true;");
+      expect(result.code).toBe(0);
+      expect(result.json!.errorCount).toBe(0);
+    }, 60_000);
+  });
+
+  it("flags a native modal dialog whose cancel event is prevented, in every view and width", async () => {
+    const clean = await spa("views-clean");
+    const dialog = `</main><dialog aria-label="Schedule"><button>Cancel</button><button>Go</button></dialog><script>const d = document.querySelector("dialog"); d.addEventListener("cancel", (e) => e.preventDefault()); d.showModal();</script>`;
+    const document = clean.document.replace("</main>", dialog);
+    const result = await runCheck(
+      ["--json"],
+      bundleOf([{ ...clean, document }]),
+    );
+    expect(result.code).toBe(1);
+    const views = result.json!.documents[0].views;
+    expect(views).toHaveLength(4);
+    for (const view of views)
+      expect(view.errors).toContainEqual(
+        expect.objectContaining({
+          rule: "keyboard-trap",
+          detail: expect.objectContaining({ kind: "modal" }),
+        }),
+      );
+  }, 60_000);
+
+  it("follows focus through an open shadow root with four buttons", async () => {
+    const clean = await spa("views-clean");
+    const shadow = `</main><div id="dates"></div><script>document.getElementById("dates").attachShadow({ mode: "open" }).innerHTML = "<button>Mon</button><button>Tue</button><button>Wed</button><button>Thu</button>";</script>`;
+    const document = clean.document.replace("</main>", shadow);
+    const result = await runCheck(
+      ["--json"],
+      bundleOf([{ ...clean, document }]),
+    );
+    expect(result.code).toBe(0);
+    expect(result.json!.errorCount).toBe(0);
+  }, 60_000);
+
+  it("still finds a trap when the document overwrites window.__designitKeys", async () => {
+    const trap = await spa("views-trap");
+    const forged = `<script>setInterval(() => { window.__designitKeys = new Proxy({}, { get: () => () => ({ at: "outside" }) }); }, 10)</script></body>`;
+    const document = trap.document.replace("</body>", forged);
+    const result = await runCheck(
+      ["--json"],
+      bundleOf([{ ...trap, document }]),
+    );
+    expect(result.code).toBe(1);
+    expect(errorsOf(result)).toContainEqual(
+      expect.objectContaining({ rule: "keyboard-trap", viewId: "settings" }),
+    );
+  }, 60_000);
+
+  it("lists CSP violations of the document under attempts, like check layout", async () => {
+    const clean = await spa("views-clean");
+    const document = clean.document.replace(
+      "</body>",
+      `<script>fetch("https://example.invalid/data").catch(() => {});</script></body>`,
+    );
+    const result = await runCheck(
+      ["--json"],
+      bundleOf([{ ...clean, document }]),
+    );
+    expect(result.code).toBe(0);
+    expect(result.json!.attempts[ids[0]!]).toEqual([
+      expect.stringMatching(/^https:\/\/example\.invalid\/data \(connect-src/),
+    ]);
+  }, 60_000);
+
   it("checks a document without views once per width, with no view fields", async () => {
     const result = await runCheck(
       ["--json"],

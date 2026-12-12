@@ -17,6 +17,7 @@ import {
 } from "../src/core/a11y-quality";
 import { VIEWS, type ViewName } from "../src/core/layout-quality";
 import {
+  A11Y_PER_VIEW_ALLOWANCE_MS,
   CSP_PROBE_SCRIPT,
   DOCUMENT_TIMEOUT_DEFAULT_MS,
   FREEZE_MOTION_SCRIPT,
@@ -121,11 +122,13 @@ const KEYS = `window.__designitKeys = (() => {
   const partsOf = (el) => (el.tagName === "INPUT" && /^(time|date|datetime-local|month|week)$/.test(el.type)) || ((el.tagName === "AUDIO" || el.tagName === "VIDEO") && el.controls) ? PARTS : 1;
   // The focused element, resolved through open shadow roots (the outer document reports the host).
   const deepActive = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
+  // The nearest ancestor matching the selector, climbing out of shadow roots (closest stops at their boundary).
+  const up = (node, selector) => { for (; node; node = node.getRootNode().host) { const m = node.closest(selector); if (m) return m; } return null; };
   const within = (root) => [...root.querySelectorAll(FOCUSABLE), ...[...root.querySelectorAll("*")].flatMap((h) => h.shadowRoot ? within(h.shadowRoot) : [])];
   const candidates = () => {
     const seenGroups = new Set();
     return within(document).filter((el) => {
-      if (el.tabIndex < 0 || el.disabled || el.closest("[inert]") || !el.checkVisibility({ checkVisibilityCSS: true })) return false;
+      if (el.tabIndex < 0 || el.disabled || up(el, "[inert]") || !el.checkVisibility({ checkVisibilityCSS: true })) return false;
       if (el.tagName === "INPUT" && el.type === "radio" && el.name) { const g = (el.form ? "f" : "d") + el.name; if (seenGroups.has(g)) return false; seenGroups.add(g); }
       return true;
     });
@@ -147,7 +150,7 @@ const KEYS = `window.__designitKeys = (() => {
       if (!document.hasFocus()) return { at: "outside" };
       const a = deepActive();
       if (!a || a === document.body || a === document.documentElement) return { at: "document" };
-      const m = a.closest(MODAL);
+      const m = up(a, MODAL);
       if (m) roots.set(idOf(m), m);
       return { at: "element", id: idOf(a), label: label(a), ...(m && { modal: idOf(m) }), ...(partsOf(a) > 1 && { parts: partsOf(a) }) };
     },
@@ -161,7 +164,7 @@ const KEYS = `window.__designitKeys = (() => {
       }
       return n;
     },
-    focusModal: (id) => { const m = roots.get(id), first = m && m.querySelector(FOCUSABLE); if (first) first.focus({ preventScroll: true }); },
+    focusModal: (id) => { const m = roots.get(id), first = m && within(m)[0]; if (first) first.focus({ preventScroll: true }); },
     // Escape counts only when the dialog is gone; its handler may take a moment, so wait up to 500 ms.
     escaped: (id) => new Promise((done) => {
       const t0 = Date.now(), tick = () => {
@@ -178,69 +181,82 @@ const KEY_NAMES: Record<Direction, string> = {
   backward: "Shift+Tab",
 };
 
-/** One Tab (or Shift+Tab) pass over the page: where focus was after each press, and the verdict of `judgeRun`. */
+/** Evaluates an expression in the isolated world of the frame (where axe and the keyboard helpers live). */
+type Evaluate = (expression: string) => Promise<unknown>;
+
+/**
+ * One Tab (or Shift+Tab) pass over the page: where focus was after each press, and the verdict of `judgeRun`.
+ * `escapes` remembers, per modal dialog, whether Escape closed it: Escape is pressed once per dialog (a second one
+ * without a user activation in between is not cancelable in Chromium and would close a dialog that refuses the
+ * first), and the verdict holds for every later view and for the backward pass.
+ */
 async function tabPass(
   page: Page,
-  frame: Frame,
+  run: Evaluate,
   direction: Direction,
   steps: number,
+  escapes: Map<number, boolean>,
 ) {
   // Focus goes to the frame so that the key presses reach the document; the marker sets where the order starts.
   await page.evaluate(`document.querySelector("iframe").focus()`);
-  await frame.evaluate(
-    `window.__designitKeys.start(${direction === "backward"})`,
-  );
+  await run(`window.__designitKeys.start(${direction === "backward"})`);
   const states: TabState[] = [];
   for (let i = 0; i < steps; i++) {
     await page.keyboard.press(KEY_NAMES[direction]);
-    states.push(
-      (await frame.evaluate(`window.__designitKeys.state()`)) as TabState,
-    );
+    states.push((await run(`window.__designitKeys.state()`)) as TabState);
   }
-  await frame.evaluate(`window.__designitKeys.finish()`);
+  await run(`window.__designitKeys.finish()`);
   const suspect = suspectTrap(states);
+  // A modal dialog the order visits holds focus on purpose: it is a trap only when Escape does not close it.
+  const modal = suspect
+    ? suspect.modal
+    : states.flatMap((state) =>
+        state.at === "element" && state.modal !== undefined
+          ? [state.modal]
+          : [],
+      )[0];
   let unreached: number | undefined;
   let escaped: boolean | undefined;
-  if (suspect?.modal !== undefined) {
-    // A modal dialog holds focus on purpose: it is a trap only when Escape does not close it.
-    await frame.evaluate(`window.__designitKeys.focusModal(${suspect.modal})`);
-    await page.keyboard.press("Escape");
-    escaped = (await frame.evaluate(
-      `window.__designitKeys.escaped(${suspect.modal})`,
-    )) as boolean;
-    if (escaped) {
-      // A dialog that is gone must also let Tab reach what is outside it.
-      await page.keyboard.press("Tab");
-      const next = (await frame.evaluate(
-        `window.__designitKeys.state()`,
-      )) as TabState;
-      escaped = !(next.at === "element" && next.modal === suspect.modal);
+  if (modal !== undefined) {
+    escaped = escapes.get(modal);
+    if (escaped === undefined) {
+      await run(`window.__designitKeys.focusModal(${modal})`);
+      await page.keyboard.press("Escape");
+      escaped = (await run(
+        `window.__designitKeys.escaped(${modal})`,
+      )) as boolean;
+      if (escaped) {
+        // A dialog that is gone must also let Tab reach what is outside it.
+        await page.keyboard.press("Tab");
+        const next = (await run(`window.__designitKeys.state()`)) as TabState;
+        escaped = !(next.at === "element" && next.modal === modal);
+      }
+      escapes.set(modal, escaped);
     }
   } else if (suspect && (suspect.kind === "cycle" || suspect.onDocument)) {
     // Whether the focus held is a trap depends on what it keeps from reaching.
-    unreached = await countUnreached(frame, states);
+    unreached = (await run(
+      `window.__designitKeys.unreached(${JSON.stringify(
+        states.flatMap((state) => (state.at === "element" ? [state.id] : [])),
+      )})`,
+    )) as number;
   }
   return judgeRun(direction, { states, unreached, escaped });
 }
 
-const countUnreached = async (frame: Frame, states: TabState[]) =>
-  (await frame.evaluate(
-    `window.__designitKeys.unreached(${JSON.stringify(
-      states.flatMap((state) => (state.at === "element" ? [state.id] : [])),
-    )})`,
-  )) as number;
-
 /** Tab forward, then Shift+Tab backward, over the document in its current view. */
 async function probeKeyboard(
   page: Page,
-  frame: Frame,
+  run: Evaluate,
+  escapes: Map<number, boolean>,
 ): Promise<ViewA11yMeasurement["keyboard"]> {
-  const { presses } = (await frame.evaluate(
-    `window.__designitKeys.count()`,
-  )) as { focusable: number; presses: number };
+  const { presses } = (await run(`window.__designitKeys.count()`)) as {
+    focusable: number;
+    presses: number;
+  };
   const steps = Math.min(MAX_TAB_STEPS, presses + TAB_STEP_MARGIN);
-  const forward = await tabPass(page, frame, "forward", steps);
-  const backward = await tabPass(page, frame, "backward", steps);
+  const forward = await tabPass(page, run, "forward", steps, escapes);
+  const backward = await tabPass(page, run, "backward", steps, escapes);
   return {
     tabStops: forward.stops,
     tabStopsBackward: backward.stops,
@@ -302,14 +318,20 @@ async function checkWidth(
     .elementHandle())!.contentFrame();
   if (!frame) throw new Error("the document frame did not load");
   await frame.evaluate(FREEZE_MOTION_SCRIPT);
-  // axe runs in an isolated world of the frame: it sees the DOM but the document's own scripts cannot reach (or replace) the engine.
+  // axe and the keyboard helpers run in an isolated world of the frame: they see the DOM but the document's own scripts cannot reach (or replace) them.
   const cdp = await context.newCDPSession(page);
-  const { frameTree } = await cdp.send("Page.getFrameTree");
+  // The frame is the one the iframe element owns, not whichever frame comes first.
+  const { result: iframe } = await cdp.send("Runtime.evaluate", {
+    expression: `document.querySelector("iframe")`,
+  });
+  const { node } = await cdp.send("DOM.describeNode", {
+    objectId: iframe.objectId!,
+  });
   const { executionContextId: contextId } = await cdp.send(
     "Page.createIsolatedWorld",
-    { frameId: frameTree.childFrames![0]!.frame.id, worldName: "designit-axe" },
+    { frameId: node.frameId!, worldName: "designit-checks" },
   );
-  const inAxeWorld = async (expression: string) => {
+  const inWorld: Evaluate = async (expression) => {
     const result = await cdp.send("Runtime.evaluate", {
       expression,
       contextId,
@@ -323,9 +345,10 @@ async function checkWidth(
       );
     return result.result.value;
   };
-  await inAxeWorld(axeSource);
-  await frame.evaluate(KEYS);
+  await inWorld(axeSource);
+  await inWorld(KEYS);
   const measurements: ViewA11yMeasurement[] = [];
+  const escapes = new Map<number, boolean>();
   for (const [index, target] of targets.entries()) {
     let waits: SettleWait[] = [];
     if (index === 0) await frame.evaluate(PREPARE_INITIAL);
@@ -334,8 +357,12 @@ async function checkWidth(
         (await frame.evaluate(switchView(target!.route))) as SettleWait,
         (await frame.evaluate(PREPARE_VIEW)) as SettleWait,
       ];
-    const violations = (await inAxeWorld(AXE_RUN)) as AxeViolation[];
-    const keyboard = await probeKeyboard(page, frame);
+    const violations = (await inWorld(AXE_RUN)) as AxeViolation[];
+    for (const entry of (await frame.evaluate(
+      `window.__csp || []`,
+    )) as string[])
+      attempts.add(entry);
+    const keyboard = await probeKeyboard(page, inWorld, escapes);
     // A view still changing when a settle wait gave up is checked as it stood, and flagged.
     measurements.push({
       violations,
@@ -400,7 +427,7 @@ export async function checkBundle(
     assetsDir?: string | undefined;
     /** Check only this proposal. */
     proposalId?: string | undefined;
-    /** Time budget of every document in ms (default: DOCUMENT_TIMEOUT_DEFAULT_MS plus PER_VIEW_ALLOWANCE_MS for each view after the first). */
+    /** Time budget of every document in ms (default: DOCUMENT_TIMEOUT_DEFAULT_MS plus A11Y_PER_VIEW_ALLOWANCE_MS for each view after the first). */
     timeoutMs?: number | undefined;
     /** Bound of the whole run in ms (default: the budgets plus RUN_SETUP_ALLOWANCE_MS, at most RUN_TIMEOUT_MAX_MS). */
     runTimeoutMs?: number | undefined;
@@ -448,7 +475,9 @@ export async function checkBundle(
   const axeSource = options.axeSource ?? installedAxeSource();
   // Each document's default budget grows with its views; --timeout-ms replaces it for every document.
   const budgets = composed.map(
-    ({ views }) => options.timeoutMs ?? documentBudgetMs(views.length),
+    ({ views }) =>
+      options.timeoutMs ??
+      documentBudgetMs(views.length, A11Y_PER_VIEW_ALLOWANCE_MS),
   );
   const budget = new RunBudget({
     documentMs: DOCUMENT_TIMEOUT_DEFAULT_MS,

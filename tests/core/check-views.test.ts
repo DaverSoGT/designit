@@ -11,6 +11,7 @@ import {
   RunBudget,
   ProposalSelectionError,
   declaredViews,
+  A11Y_PER_VIEW_ALLOWANCE_MS,
   documentBudgetMs,
   launchWithin,
   parseCheckArguments,
@@ -193,6 +194,21 @@ describe("timeouts", () => {
     );
     // Covers a view that never settles: two settle waits at the 3 s cap, with the scroll pass.
     expect(PER_VIEW_ALLOWANCE_MS).toBeGreaterThanOrEqual(2 * 3_000 + 3_000);
+  });
+
+  it("gives check a11y its own, larger allowance per view and keeps the layout default as it was", () => {
+    expect(documentBudgetMs(9, A11Y_PER_VIEW_ALLOWANCE_MS)).toBe(
+      DOCUMENT_TIMEOUT_DEFAULT_MS + 8 * A11Y_PER_VIEW_ALLOWANCE_MS,
+    );
+    expect(documentBudgetMs(9)).toBe(
+      DOCUMENT_TIMEOUT_DEFAULT_MS + 8 * PER_VIEW_ALLOWANCE_MS,
+    );
+    // Worst case of one view: two settle waits at the 3 s cap, the Tab and Shift+Tab presses (100 each, 50 ms a press with its read-back),
+    // one Escape wait of 500 ms and 5 s for axe.
+    expect(A11Y_PER_VIEW_ALLOWANCE_MS).toBeGreaterThanOrEqual(
+      2 * 3_000 + 2 * 100 * 50 + 500 + 5_000,
+    );
+    expect(A11Y_PER_VIEW_ALLOWANCE_MS).toBeGreaterThan(PER_VIEW_ALLOWANCE_MS);
   });
 
   it("explains which limit was hit", () => {
