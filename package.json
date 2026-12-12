@@ -25,7 +25,7 @@
     "typecheck": "tsc --noEmit",
     "check:distinct": "tsx scripts/check-distinct.ts",
     "check:layout": "tsx scripts/check-layout.ts",
-    "check:a11y": "tsx scripts/check-a11y.ts",
+    "check:a11y": "tsx scripts/check-a11y-cli.ts",
     "test": "vitest",
     "build": "tsc --noEmit && vite build",
     "build:cli": "node scripts/build-cli.mjs",

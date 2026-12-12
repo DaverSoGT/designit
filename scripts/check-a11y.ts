@@ -1,8 +1,7 @@
 import type { Browser, Frame, Page } from "playwright-core";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
 import {
   checkA11y,
   formatA11yReport,
@@ -551,7 +550,7 @@ export function formatOutput(output: CheckOutput): string {
 }
 
 const usage =
-  "Usage: tsx scripts/check-a11y.ts [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json";
+  "Usage: tsx scripts/check-a11y-cli.ts [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json";
 /** Parses the arguments after the script name; throws a `CheckUsageError` (the usage text, with the reason when there is one) on anything else. */
 export function parseArguments(args: string[]) {
   const parsed = parseCheckArguments(args, usage);
@@ -603,24 +602,4 @@ export async function run(
     );
     return 2;
   }
-}
-
-// Only `tsx scripts/check-a11y.ts` runs this file directly.
-// The file name is checked too: a bundle whose entry file is the executed one
-// must not read stdin and run the check; it imports `run` instead.
-const entry = process.argv[1];
-if (
-  entry &&
-  import.meta.url === pathToFileURL(entry).href &&
-  /^check-a11y\.[cm]?[jt]s$/.test(basename(entry))
-) {
-  // Like console, ignore write errors (a reader that closed the pipe early
-  // must not change the check's own exit code).
-  for (const stream of [process.stdout, process.stderr])
-    stream.on("error", () => undefined);
-  void run(process.argv.slice(2), process).then((code) => {
-    process.exitCode = code;
-    const leave = () => process.exit(code);
-    process.stderr.write("", () => process.stdout.write("", leave));
-  });
 }

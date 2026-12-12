@@ -138,7 +138,7 @@ describe("check a11y selection and arguments", () => {
       timeoutMs: 5000,
     });
     expect(() => a11y.parseArguments(["--bogus"])).toThrow(
-      /^Usage: tsx scripts\/check-a11y\.ts /,
+      /^Usage: tsx scripts\/check-a11y-cli\.ts /,
     );
   });
 
@@ -162,7 +162,7 @@ describe("check a11y selection and arguments", () => {
     const result = await refuses(["--timeout-ms", "10"]);
     expect(result).toMatchObject({ code: 2, stdout: "", launches: 0 });
     expect(JSON.parse(result.stderr).error).toMatch(
-      /^--timeout-ms must be a whole number of milliseconds from 1000 to 300000\. Usage: tsx scripts\/check-a11y\.ts/,
+      /^--timeout-ms must be a whole number of milliseconds from 1000 to 300000\. Usage: tsx scripts\/check-a11y-cli\.ts/,
     );
   });
 
