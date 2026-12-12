@@ -160,7 +160,7 @@ test("a document that never finishes loading is reported as a timeout, not a han
   expect(output.documents[0]!.errors).toEqual([
     expect.objectContaining({
       rule: "timeout",
-      message: expect.stringMatching(/did not finish within 2 s/),
+      message: expect.stringMatching(/did not finish/),
     }),
   ]);
   expect(Date.now() - started).toBeLessThan(30_000);

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { chromium, type Browser } from "playwright-core";
@@ -76,6 +77,11 @@ async function runCheck(
       return browser;
     },
   });
+  await Promise.all(
+    launched.map(
+      (b) => b.isConnected() && new Promise((r) => b.once("disconnected", r)),
+    ),
+  );
   return {
     code,
     ...out,
@@ -243,6 +249,18 @@ describe.skipIf(!hasChromium)(
       expect(result.json!.documents[0].views).toHaveLength(4);
       expect(result.elapsedMs).toBeLessThan(30_000);
     }, 60_000);
+
+    it("waits for a late change inside a fixed-height panel after more than 600 elements, then reports its hard finding", async () => {
+      const panel = `<h1>Settings</h1><div style="height:60px;overflow:auto"><p id="t" style="margin:0">Hours</p></div>
+<script>addEventListener("hashchange",()=>{let n=0;const t=document.getElementById("t"),id=setInterval(()=>{t.style.fontSize=(++n<20?14+n%3:6)+"px";n>19&&clearInterval(id)},50)})</script>`;
+      const document = (await read("layout-bundle", "views-clean"))
+        .replace("<main>", `<main><div hidden>${"<i></i>".repeat(700)}</div>`)
+        .replace("<h1>Settings</h1>", panel);
+      const input = bundleOf([{ document, views: [home, settings] }]);
+      const result = await runCheck(layout, ["--json"], input);
+      expect(result.code).toBe(1);
+      expect(result.stdout).toMatch(/"rule":"font-size".*"viewId":"settings"/);
+    }, 60_000);
   },
 );
 
@@ -341,9 +359,7 @@ describe.skipIf(!hasChromium)("check layout time bounds", () => {
       bundleOf([await spa("views-hang")]),
     );
     expect(text.code).toBe(1);
-    expect(text.stdout).toContain(
-      `error timeout: ${ids[0]} did not finish within 3 s`,
-    );
+    expect(text.stdout).toMatch(/error timeout: \S+ did not finish/);
   }, 120_000);
 
   it("reports a document that blocks while loading, within the bound", async () => {
@@ -357,6 +373,41 @@ describe.skipIf(!hasChromium)("check layout time bounds", () => {
     expect(result.elapsedMs).toBeLessThan(20_000);
     expect(closed(result.launched)).toBe(true);
   }, 60_000);
+
+  it("makes the result observable within the run bound even when no close ever resolves", async () => {
+    const real = await chromium.launch();
+    const stuck = Object.assign(Object.create(real), {
+      close: () => new Promise(() => undefined),
+    });
+    const started = Date.now();
+    await layout.checkBundle(bundleOf([{ document: hangsOnLoad }]), {
+      runTimeoutMs: 1_500,
+      launch: async () => stuck,
+    });
+    expect(Date.now() - started).toBeLessThan(3_500);
+    await real.close();
+  }, 60_000);
+
+  const heavy = `<!doctype html><title>x</title>${Array.from({ length: 400 }, (_, i) => `<img src="https://a.invalid/${"p".repeat(90)}/${i}" alt="">`).join("")}`;
+
+  it.each(["layout", "distinct"])(
+    "check %s waits for a reader that comes late",
+    async (name) => {
+      const script = `scripts/check-${name}.ts`;
+      const child = spawn("./node_modules/.bin/tsx", [script, "--json"]);
+      child.stdin.end(bundleOf(Array(6).fill({ document: heavy })));
+      child.stdout.pause();
+      await Promise.race([
+        new Promise((done) => child.on("exit", done)),
+        new Promise((done) => setTimeout(done, 10_000)),
+      ]);
+      let text = "";
+      for await (const chunk of child.stdout) text += chunk;
+      expect(text.length).toBeGreaterThan(128 * 1024);
+      JSON.parse(text);
+    },
+    120_000,
+  );
 
   it("stops the whole run at the global bound: documents after it are timeouts that name the run bound", async () => {
     const started = Date.now();

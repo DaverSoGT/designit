@@ -144,9 +144,10 @@ export class RunBudget {
     documentMs: number;
     runMs: number;
     now?: () => number;
+    startedAt?: number;
   }) {
     this.now = options.now ?? Date.now;
-    this.started = this.now();
+    this.started = options.startedAt ?? this.now();
     this.documentMs = options.documentMs;
     this.runMs = options.runMs;
   }
@@ -161,8 +162,12 @@ export class RunBudget {
   }
 
   /** Milliseconds the next document may use (0 when the run bound is spent) and the bound that applies. */
+  leftMs(): number {
+    return Math.max(0, this.runMs - (this.now() - this.started));
+  }
+
   next(): { ms: number; limit: TimeoutLimit } {
-    const left = Math.max(0, this.runMs - (this.now() - this.started));
+    const left = this.leftMs();
     return left < this.documentMs
       ? { ms: left, limit: "run" }
       : { ms: this.documentMs, limit: "document" };
@@ -191,6 +196,7 @@ export async function runBounded<T>(
 ): Promise<{ timedOut: false; value: T } | { timedOut: true }> {
   const tracked: Closable[] = [];
   let over = false;
+  let expired = false;
   const track = <C extends Closable>(item: C): C => {
     if (over) void item.close().catch(() => undefined);
     else tracked.push(item);
@@ -207,7 +213,7 @@ export async function runBounded<T>(
       job.then((value) => ({ timedOut: false as const, value })),
       limit,
     ]);
-    over = result.timedOut;
+    over = expired = result.timedOut;
     return result;
   } finally {
     clearTimeout(timer);
@@ -217,10 +223,21 @@ export async function runBounded<T>(
         let grace: NodeJS.Timeout | undefined;
         await Promise.race([
           item.close().catch(() => undefined),
-          new Promise((done) => (grace = setTimeout(done, graceMs))),
+          new Promise(
+            (done) => (grace = setTimeout(done, expired ? 0 : graceMs)),
+          ),
         ]);
         clearTimeout(grace);
       }),
     );
   }
 }
+
+/** Closes `item`, waiting at most `ms` and never more than CLOSE_GRACE_MS (the close goes on after that). */
+export const closeWithin = (item: Closable, ms: number) =>
+  Promise.race([
+    item.close().catch(() => undefined),
+    new Promise((done) =>
+      setTimeout(done, Math.max(0, Math.min(CLOSE_GRACE_MS, ms))).unref(),
+    ),
+  ]);

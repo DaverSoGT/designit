@@ -157,6 +157,16 @@ describe("timeouts", () => {
     expect(budget.next()).toEqual({ ms: 0, limit: "run" });
   });
 
+  it("counts from the start of the command, so composition and launch use the bound", () => {
+    const budget = new RunBudget({
+      documentMs: 60_000,
+      runMs: 100_000,
+      now: () => 70_000,
+      startedAt: 20_000,
+    });
+    expect(budget.next()).toEqual({ ms: 50_000, limit: "run" });
+  });
+
   it("bounds the run by documents x budget but never above the run maximum", () => {
     expect(RunBudget.runBound(9, 60_000)).toBe(540_000);
     expect(RunBudget.runBound(9, 300_000)).toBe(RUN_TIMEOUT_MAX_MS);
@@ -212,7 +222,7 @@ describe("runBounded", () => {
         track({ close: () => new Promise(() => undefined) });
         await new Promise(() => undefined);
       },
-      40,
+      60_000,
     );
     expect(result).toEqual({ timedOut: true });
     expect(Date.now() - started).toBeLessThan(1_000);

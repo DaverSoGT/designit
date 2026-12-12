@@ -15,6 +15,7 @@ import {
 import {
   DOCUMENT_TIMEOUT_DEFAULT_MS,
   RunBudget,
+  closeWithin,
   declaredViews,
   parseCheckArguments,
   requireFreeProposal,
@@ -81,25 +82,15 @@ const INIT = `(() => {
   s.textContent = "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;scroll-behavior:auto!important}";
   document.head.appendChild(s);
 })()`;
-// Resolves when the page's geometry has not changed for \`quiet\` ms, or after \`max\` ms.
-const SETTLE = `const settle = async (quiet, max) => {
-  const sig = () => {
-    const els = document.body.querySelectorAll("*");
-    let s = els.length + "|" + document.documentElement.scrollHeight + "|" + document.documentElement.scrollWidth;
-    for (let i = 0; i < els.length && i < 600; i++) {
-      const r = els[i].getBoundingClientRect();
-      s += "," + Math.round(r.left) + ":" + Math.round(r.top) + ":" + Math.round(r.width) + ":" + Math.round(r.height);
-    }
-    return s;
-  };
-  const start = Date.now();
-  let last = sig(), changed = start;
-  while (Date.now() - changed < quiet && Date.now() - start < max) {
-    await new Promise((r) => setTimeout(r, 50));
-    const now = sig();
-    if (now !== last) { last = now; changed = Date.now(); }
-  }
-};`;
+// Resolves when nothing in the document has changed for \`quiet\` ms (any DOM mutation or size change of the page), or after \`max\` ms.
+const SETTLE = `const settle = (quiet, max) => new Promise((done) => {
+  let last = Date.now();
+  const start = last, touch = () => { last = Date.now(); };
+  const mo = new MutationObserver(touch), ro = new ResizeObserver(touch);
+  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); ro.observe(document.documentElement);
+  const tick = () => Date.now() - last < quiet && Date.now() - start < max ? setTimeout(tick, 50) : (mo.disconnect(), ro.disconnect(), done());
+  tick();
+});`;
 const REVEAL = (waitMs: string) => `(async () => {
   ${SETTLE}
   const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
@@ -325,6 +316,7 @@ export async function checkBundle(
     launch?: () => Promise<Browser>;
   } = {},
 ): Promise<CheckOutput> {
+  const startedAt = Date.now();
   const bundle = importAdaptiveBundle(input);
   if (options.proposalId !== undefined)
     requireFreeProposal(bundle.proposals, options.proposalId);
@@ -359,11 +351,13 @@ export async function checkBundle(
     }
   if (problems.length)
     throw new Error(`Cannot compose: ${problems.join(" | ")}`);
+  let budget: RunBudget | undefined;
   const browser = await (options.launch ?? launchChromium)();
   try {
     const documentMs = options.timeoutMs ?? DOCUMENT_TIMEOUT_DEFAULT_MS;
-    const budget = new RunBudget({
+    budget = new RunBudget({
       documentMs,
+      startedAt,
       runMs:
         options.runTimeoutMs ?? RunBudget.runBound(composed.length, documentMs),
     });
@@ -406,11 +400,7 @@ export async function checkBundle(
       attempts,
     };
   } finally {
-    // A hung page can keep the browser from closing; do not wait for it forever.
-    await Promise.race([
-      browser.close().catch(() => undefined),
-      new Promise((done) => setTimeout(done, 5_000).unref()),
-    ]);
+    await closeWithin(browser, budget?.leftMs() ?? 0);
   }
 }
 
@@ -496,7 +486,7 @@ if (
     stream.on("error", () => undefined);
   void run(process.argv.slice(2), process).then((code) => {
     process.exitCode = code;
-    // A hung page must not keep the process alive after the result is known.
-    setTimeout(() => process.exit(process.exitCode), 100).unref();
+    const leave = () => process.exit(code);
+    process.stderr.write("", () => process.stdout.write("", leave));
   });
 }

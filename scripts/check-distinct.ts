@@ -13,6 +13,7 @@ import {
 import {
   DOCUMENT_TIMEOUT_DEFAULT_MS,
   RunBudget,
+  closeWithin,
   parseCheckArguments,
   requireFreeProposal,
   runBounded,
@@ -166,6 +167,7 @@ export async function checkBundle(
     launch?: () => Promise<Browser>;
   } = {},
 ): Promise<CheckOutput> {
+  const startedAt = Date.now();
   const bundle = importAdaptiveBundle(input);
   if (options.proposalId !== undefined)
     requireFreeProposal(bundle.proposals, options.proposalId);
@@ -194,11 +196,13 @@ export async function checkBundle(
     }
   if (problems.length)
     throw new Error(`Cannot compose: ${problems.join(" | ")}`);
+  let budget: RunBudget | undefined;
   const browser = await (options.launch ?? launchChromium)();
   try {
     const documentMs = options.timeoutMs ?? DOCUMENT_TIMEOUT_DEFAULT_MS;
-    const budget = new RunBudget({
+    budget = new RunBudget({
       documentMs,
+      startedAt,
       runMs:
         options.runTimeoutMs ?? RunBudget.runBound(composed.length, documentMs),
     });
@@ -241,11 +245,7 @@ export async function checkBundle(
       attempts,
     };
   } finally {
-    // A hung page can keep the browser from closing; do not wait for it forever.
-    await Promise.race([
-      browser.close().catch(() => undefined),
-      new Promise((done) => setTimeout(done, 5_000).unref()),
-    ]);
+    await closeWithin(browser, budget?.leftMs() ?? 0);
   }
 }
 
@@ -326,7 +326,7 @@ if (
     stream.on("error", () => undefined);
   void run(process.argv.slice(2), process).then((code) => {
     process.exitCode = code;
-    // A hung page must not keep the process alive after the result is known.
-    setTimeout(() => process.exit(process.exitCode), 100).unref();
+    const leave = () => process.exit(code);
+    process.stderr.write("", () => process.stdout.write("", leave));
   });
 }
