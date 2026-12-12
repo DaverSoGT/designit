@@ -63,6 +63,8 @@ await build({
   format: "esm",
   target: "node24",
   external: ["playwright-core"],
+  // Marks the bundle: a script module that also runs when executed directly (check-a11y.ts) must not start inside it, whatever the output file is named.
+  define: { __DESIGNIT_BUNDLED__: "true" },
   plugins: [raw],
   banner: { js: "#!/usr/bin/env node" },
   legalComments: "none",
@@ -70,4 +72,6 @@ await build({
 });
 // npm marks the bin executable on install; this is for running it in the repo.
 await chmod(outfile, 0o755);
-console.log(`Built ${outfile.startsWith(root) ? outfile.slice(root.length) : outfile}`);
+console.log(
+  `Built ${outfile.startsWith(root) ? outfile.slice(root.length) : outfile}`,
+);

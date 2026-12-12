@@ -2,6 +2,7 @@ import type { Browser, Frame, Page } from "playwright-core";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   checkA11y,
   formatA11yReport,
@@ -185,9 +186,9 @@ type Evaluate = (expression: string) => Promise<unknown>;
 
 /**
  * One Tab (or Shift+Tab) pass over the page: where focus was after each press, and the verdict of `judgeRun`.
- * `escapes` remembers, per modal dialog, whether Escape closed it: Escape is pressed once per dialog (a second one
- * without a user activation in between is not cancelable in Chromium and would close a dialog that refuses the
- * first), and the verdict holds for every later view and for the backward pass.
+ * `escapes` remembers, per modal dialog, whether Escape closed it in this view: Escape is pressed once per dialog (a
+ * second one without a user activation in between is not cancelable in Chromium and would close a dialog that
+ * refuses the first), and the verdict holds for the backward pass; the next view starts from a fresh document.
  */
 async function tabPass(
   page: Page,
@@ -309,9 +310,11 @@ async function checkWidth(
   const page = await context.newPage();
   page.setDefaultTimeout(RENDER_TIMEOUT_MS);
   await page.setContent(hostPage(VIEWS[width].width, VIEWS[width].height));
-  await page.evaluate(
-    `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = () => done(); f.srcdoc = ${JSON.stringify(document)}; })`,
-  );
+  const navigate = () =>
+    page.evaluate(
+      `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = () => done(); f.srcdoc = ${JSON.stringify(document)}; })`,
+    );
+  await navigate();
   const frame = await (await page
     .locator("iframe")
     .elementHandle())!.contentFrame();
@@ -326,10 +329,12 @@ async function checkWidth(
   const { node } = await cdp.send("DOM.describeNode", {
     objectId: iframe.objectId!,
   });
-  const { executionContextId: contextId } = await cdp.send(
-    "Page.createIsolatedWorld",
-    { frameId: node.frameId!, worldName: "designit-checks" },
-  );
+  const world = () =>
+    cdp.send("Page.createIsolatedWorld", {
+      frameId: node.frameId!,
+      worldName: "designit-checks",
+    });
+  let { executionContextId: contextId } = await world();
   const inWorld: Evaluate = async (expression) => {
     const result = await cdp.send("Runtime.evaluate", {
       expression,
@@ -347,9 +352,18 @@ async function checkWidth(
   await inWorld(axeSource);
   await inWorld(KEYS);
   const measurements: ViewA11yMeasurement[] = [];
-  const escapes = new Map<number, boolean>();
+  let probed = false;
   for (const [index, target] of targets.entries()) {
     let waits: SettleWait[] = [];
+    if (probed) {
+      // A second Escape would not be cancelable in Chromium: probe each view on a fresh document.
+      await navigate();
+      await frame.evaluate(FREEZE_MOTION_SCRIPT);
+      ({ executionContextId: contextId } = await world());
+      await inWorld(axeSource);
+      await inWorld(KEYS);
+      await frame.evaluate(PREPARE_INITIAL);
+    }
     if (index === 0) await frame.evaluate(PREPARE_INITIAL);
     else
       waits = [
@@ -361,7 +375,9 @@ async function checkWidth(
       `window.__csp || []`,
     )) as string[])
       attempts.add(entry);
+    const escapes = new Map<number, boolean>();
     const keyboard = await probeKeyboard(page, inWorld, escapes);
+    probed = escapes.size > 0;
     // A view still changing when a settle wait gave up is checked as it stood, and flagged.
     measurements.push({
       violations,
@@ -602,4 +618,24 @@ export async function run(
     );
     return 2;
   }
+}
+
+// `tsx scripts/check-a11y.ts` still runs the check. The built command marks its
+// bundle (build-cli.mjs defines this), so under any file name it never starts here.
+declare const __DESIGNIT_BUNDLED__: boolean | undefined;
+const entry = process.argv[1];
+if (
+  typeof __DESIGNIT_BUNDLED__ === "undefined" &&
+  entry &&
+  import.meta.url === pathToFileURL(entry).href
+) {
+  // Like console, ignore write errors (a reader that closed the pipe early
+  // must not change the check's own exit code).
+  for (const stream of [process.stdout, process.stderr])
+    stream.on("error", () => undefined);
+  void run(process.argv.slice(2), process).then((code) => {
+    process.exitCode = code;
+    const leave = () => process.exit(code);
+    process.stderr.write("", () => process.stdout.write("", leave));
+  });
 }

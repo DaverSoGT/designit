@@ -1,7 +1,9 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rm,
   symlink,
@@ -72,11 +74,30 @@ describe("the standalone check entry points", () => {
     );
   }, 60_000);
 
-  it("scripts/check-a11y.ts does nothing when it is run directly: it only exports the check", async () => {
+  it("scripts/check-a11y.ts, run directly as before, does not pass silently on bad arguments", async () => {
     const result = await finish("./node_modules/.bin/tsx", [
       "scripts/check-a11y.ts",
       "--bogus",
     ]);
-    expect(result).toEqual({ code: 0, stdout: "", stderr: "" });
+    expect(result.code).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(JSON.parse(result.stderr).error).toMatch(/^Usage: tsx scripts\//);
+  }, 60_000);
+
+  it("scripts/check-a11y.ts, run directly as before, reads the bundle on stdin and honours --json", async () => {
+    const child = spawn("./node_modules/.bin/tsx", [
+      "scripts/check-a11y.ts",
+      "--json",
+    ]);
+    let stderr = "";
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    child.stdin.end(
+      await readFile("design/generated/shared-workshop/bundle.json"),
+    );
+    const [code] = (await once(child, "close")) as [number];
+    expect(code).toBe(2);
+    expect(JSON.parse(stderr).error).toBe(
+      "The bundle needs at least one free proposal to check.",
+    );
   }, 60_000);
 });

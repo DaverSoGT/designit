@@ -477,6 +477,42 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
     }, 60_000);
   });
 
+  it("judges Escape in each view: a reusable dialog that closes on Escape in the first view but refuses it in the second is a trap there", async () => {
+    const open = await spa("views-modal");
+    const dialog = /<div role="dialog"[\s\S]*?<\/div>\s*(?=<\/section>)/.exec(
+      open.document,
+    )![0];
+    const document = open.document
+      .replace(dialog, "")
+      .replace("</main>", `${dialog}</main>`)
+      .replace('location.hash === "#/settings"', "true")
+      .replace(
+        'if (e.key === "Escape") dialog.hidden = true; /* ESCAPE */',
+        'if (e.key === "Escape" && location.hash !== "#/settings") dialog.hidden = true;',
+      )
+      .replace(
+        'dialog.addEventListener("keydown"',
+        'dialog.hidden = false; inside[0].focus(); dialog.addEventListener("keydown"',
+      );
+    const result = await runCheck(
+      ["--json"],
+      bundleOf([{ ...open, document }]),
+    );
+    expect(result.code).toBe(1);
+    const views = result.json!.documents[0].views;
+    expect(views).toHaveLength(4);
+    for (const view of views) {
+      const traps = view.errors.filter((e: any) => e.rule === "keyboard-trap");
+      if (view.documentView.id === "settings")
+        expect(traps).toContainEqual(
+          expect.objectContaining({
+            detail: expect.objectContaining({ kind: "modal" }),
+          }),
+        );
+      else expect(traps).toEqual([]);
+    }
+  }, 60_000);
+
   it("flags a native modal dialog whose cancel event is prevented, in every view and width", async () => {
     const clean = await spa("views-clean");
     const dialog = `</main><dialog aria-label="Schedule"><button>Cancel</button><button>Go</button></dialog><script>const d = document.querySelector("dialog"); d.addEventListener("cancel", (e) => e.preventDefault()); d.showModal();</script>`;

@@ -202,8 +202,8 @@ describe("suspectTrap and judgeRun", () => {
     );
   });
 
-  it("flags a modal dialog the order merely visits (no loop) when Escape does not close it", () => {
-    const states = [el(1), el(2, 9), el(3, 9), out, out];
+  it("flags a modal dialog the order merely visits (no loop) when it holds focus and Escape does not close it", () => {
+    const states = [el(2, 9), el(3, 9), out, el(2, 9)];
     expect(suspectTrap(states)).toBeUndefined();
     expect(judgeRun("forward", { states }).trap).toBeUndefined();
     expect(judgeRun("forward", { states, escaped: true }).trap).toBeUndefined();
@@ -212,6 +212,14 @@ describe("suspectTrap and judgeRun", () => {
       targets: ["el2", "el3"],
       detail: { direction: "forward", kind: "modal" },
     });
+  });
+
+  it("does not flag an aria-modal dialog that is tabbed through while focus also reaches page elements outside it", () => {
+    const states = [el(1), el(2, 9), el(3, 9), el(4), out];
+    expect(suspectTrap(states)).toBeUndefined();
+    expect(
+      judgeRun("forward", { states, escaped: false }).trap,
+    ).toBeUndefined();
   });
 
   it("does not excuse a cycle whose elements are not all in the same modal dialog", () => {

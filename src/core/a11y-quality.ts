@@ -224,7 +224,11 @@ export function judgeRun(
         ),
       ),
     ].slice(0, MAX_TARGETS_PER_FINDING);
-    return run.escaped === false && held.length
+    // Held only when no element outside a dialog was reached (a dialog with an ordinary tab order is left behind).
+    const left = run.states.some(
+      (state) => state.at === "element" && state.modal === undefined,
+    );
+    return run.escaped === false && held.length && !left
       ? { stops, trap: modalTrap(direction, held) }
       : { stops };
   }

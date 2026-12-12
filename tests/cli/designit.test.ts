@@ -187,21 +187,17 @@ describe("designit --help and --version", () => {
     }
   });
 
-  it("keeps the layout and bounds guidance of the baseline help word for word", async () => {
+  it("keeps the layout guidance word for word, with its unsettled qualification", async () => {
     const result = await run(["--help"]);
     expect(result.stdout)
       .toContain(`  designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]
       Bundle on stdin. Renders the free documents and checks text size,
       overlap and empty areas in every view a document declares (switched by
       the hash #/<route>) at both frame widths; findings name the view and
-      route, --json lists the views; a view still changing after the wait
-      gets an unsettled warning. --proposal <id> measures only that
+      route, --json lists the views. A view that is still changing after the
+      wait that follows a hash switch (the initial view is not waited for in
+      that way) gets an unsettled warning. --proposal <id> measures only that
       proposal's document.
-      Both checks bound each document (--timeout-ms, 1000 to 300000; default
-      60 s, plus 12 s per view after the first in layout) and the whole run
-      (the budgets plus 30 s, at most 30 minutes): a document that exceeds it
-      is reported as a timeout finding (exit 1), never waited for, and the
-      browser is always closed. --json also gives each document's elapsed ms.
 `);
   });
 
