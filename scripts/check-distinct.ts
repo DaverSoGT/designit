@@ -13,7 +13,9 @@ import {
 import {
   DOCUMENT_TIMEOUT_DEFAULT_MS,
   RunBudget,
+  SIBLING_TIMEOUT_MS,
   closeWithin,
+  launchWithin,
   parseCheckArguments,
   requireFreeProposal,
   runBounded,
@@ -159,9 +161,9 @@ export async function checkBundle(
     assetsDir?: string | undefined;
     /** Report only this proposal (the others are still rendered and compared with it). */
     proposalId?: string | undefined;
-    /** Time budget of one document in ms (default DOCUMENT_TIMEOUT_DEFAULT_MS). */
+    /** Time budget of one document in ms (default DOCUMENT_TIMEOUT_DEFAULT_MS; under `proposalId` the others get at most SIBLING_TIMEOUT_MS). */
     timeoutMs?: number | undefined;
-    /** Bound of the whole run in ms (default: documents x budget, at most RUN_TIMEOUT_MAX_MS). */
+    /** Bound of the whole run in ms (default: the budgets plus RUN_SETUP_ALLOWANCE_MS, at most RUN_TIMEOUT_MAX_MS). */
     runTimeoutMs?: number | undefined;
     /** Replaces the default Chromium launch (the CLI passes one that offers to install it). */
     launch?: () => Promise<Browser>;
@@ -196,21 +198,28 @@ export async function checkBundle(
     }
   if (problems.length)
     throw new Error(`Cannot compose: ${problems.join(" | ")}`);
-  let budget: RunBudget | undefined;
-  const browser = await (options.launch ?? launchChromium)();
+  // Under --proposal the others are only compared with the selected one, by their initial view: they get a short budget.
+  const budgets = composed.map(({ id }) => {
+    const own = options.timeoutMs ?? DOCUMENT_TIMEOUT_DEFAULT_MS;
+    return options.proposalId === undefined || id === options.proposalId
+      ? own
+      : Math.min(own, SIBLING_TIMEOUT_MS);
+  });
+  const budget = new RunBudget({
+    documentMs: DOCUMENT_TIMEOUT_DEFAULT_MS,
+    startedAt,
+    runMs: options.runTimeoutMs ?? RunBudget.runBound(budgets),
+  });
+  const browser = await launchWithin(
+    budget.leftMs(),
+    options.launch ?? launchChromium,
+  );
   try {
-    const documentMs = options.timeoutMs ?? DOCUMENT_TIMEOUT_DEFAULT_MS;
-    budget = new RunBudget({
-      documentMs,
-      startedAt,
-      runMs:
-        options.runTimeoutMs ?? RunBudget.runBound(composed.length, documentMs),
-    });
     const rendered: RenderedProposal[] = [];
     const timeouts: ProposalTimeout[] = [];
     const attempts: Record<string, string[]> = {};
-    for (const { id, document } of composed) {
-      const { ms, limit } = budget.next();
+    for (const [index, { id, document }] of composed.entries()) {
+      const { ms, limit } = budget.next(budgets[index]);
       const started = Date.now();
       const outcome =
         ms > 0
@@ -226,7 +235,7 @@ export async function checkBundle(
           message: timeoutMessage(
             id,
             limit,
-            limit === "document" ? documentMs : budget.runBoundMs,
+            limit === "document" ? budgets[index]! : budget.runBoundMs,
           ),
         });
         continue;
@@ -245,7 +254,7 @@ export async function checkBundle(
       attempts,
     };
   } finally {
-    await closeWithin(browser, budget?.leftMs() ?? 0);
+    await closeWithin(browser, budget.leftMs());
   }
 }
 

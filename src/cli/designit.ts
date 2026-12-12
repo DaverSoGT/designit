@@ -101,16 +101,19 @@ Usage:
       proposals look different from each other. It compares the initial view
       of each document (the first declared view) and nothing else.
       --proposal <id> reports only that proposal against the initial views of
-      the others (they must still be in the bundle).
+      the others (they must still be in the bundle); an other that times out
+      only drops its pair.
   ${COMMANDS.layout}
       Bundle on stdin. Renders the free documents and checks text size,
       overlap and empty areas in every view a document declares (switched by
       the hash #/<route>) at both frame widths; findings name the view and
-      route, --json lists the views. --proposal <id> measures only that
+      route, --json lists the views; a view still changing after the wait
+      gets an unsettled warning. --proposal <id> measures only that
       proposal's document.
-      Both checks bound each document (--timeout-ms, 1000 to 300000, default
-      60000) and the whole run (at most 600 s): a document that exceeds it is
-      reported as a timeout finding (exit 1), never waited for, and the
+      Both checks bound each document (--timeout-ms, 1000 to 300000; default
+      60 s, plus 12 s per view after the first in layout) and the whole run
+      (the budgets plus 30 s, at most 30 minutes): a document that exceeds it
+      is reported as a timeout finding (exit 1), never waited for, and the
       browser is always closed. --json also gives each document's elapsed ms.
   ${COMMANDS.toDesign}
       Hands the proposal chosen in a round saved by serve --out to
@@ -381,11 +384,11 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     onServing: stopOnSignals,
   });
   process.exitCode = code;
-  // A hung page must not keep the process alive after the result is known.
-  // Exit once stdout has drained; the timer is the fallback for a reader that never reads.
+  // A hung page must not keep the process alive after the result is known, but
+  // the output may be larger than the pipe and read slowly: leave only once
+  // stderr and stdout are written (or failed), never on a timer that cuts them.
   if (forceExit && !session) {
     const leave = () => process.exit(code);
-    setTimeout(leave, 2_000).unref();
     process.stderr.write("", () => process.stdout.write("", leave));
   }
 }

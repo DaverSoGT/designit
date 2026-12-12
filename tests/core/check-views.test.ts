@@ -4,10 +4,15 @@ import {
   DOCUMENT_TIMEOUT_DEFAULT_MS,
   DOCUMENT_TIMEOUT_MAX_MS,
   DOCUMENT_TIMEOUT_MIN_MS,
+  PER_VIEW_ALLOWANCE_MS,
+  RUN_SETUP_ALLOWANCE_MS,
   RUN_TIMEOUT_MAX_MS,
+  SIBLING_TIMEOUT_MS,
   RunBudget,
   ProposalSelectionError,
   declaredViews,
+  documentBudgetMs,
+  launchWithin,
   parseCheckArguments,
   requireFreeProposal,
   runBounded,
@@ -64,7 +69,7 @@ describe("requireFreeProposal", () => {
 
   it("rejects a proposal without a free document", () => {
     expect(() => requireFreeProposal(proposals, "b")).toThrow(
-      'Proposal "b" has no free document to check.',
+      'Proposal "b" has no free document to check. Proposals with a free document: a, c.',
     );
   });
 });
@@ -133,11 +138,17 @@ describe("timeouts", () => {
       DOCUMENT_TIMEOUT_MIN_MS,
       DOCUMENT_TIMEOUT_MAX_MS,
       RUN_TIMEOUT_MAX_MS,
+      PER_VIEW_ALLOWANCE_MS,
+      SIBLING_TIMEOUT_MS,
+      RUN_SETUP_ALLOWANCE_MS,
     }).toEqual({
       DOCUMENT_TIMEOUT_DEFAULT_MS: 60_000,
       DOCUMENT_TIMEOUT_MIN_MS: 1_000,
       DOCUMENT_TIMEOUT_MAX_MS: 300_000,
-      RUN_TIMEOUT_MAX_MS: 600_000,
+      RUN_TIMEOUT_MAX_MS: 1_800_000,
+      PER_VIEW_ALLOWANCE_MS: 12_000,
+      SIBLING_TIMEOUT_MS: 10_000,
+      RUN_SETUP_ALLOWANCE_MS: 30_000,
     });
   });
 
@@ -167,10 +178,21 @@ describe("timeouts", () => {
     expect(budget.next()).toEqual({ ms: 50_000, limit: "run" });
   });
 
-  it("bounds the run by documents x budget but never above the run maximum", () => {
-    expect(RunBudget.runBound(9, 60_000)).toBe(540_000);
-    expect(RunBudget.runBound(9, 300_000)).toBe(RUN_TIMEOUT_MAX_MS);
-    expect(RunBudget.runBound(1, 2_000)).toBe(2_000);
+  it("bounds the run by the budgets plus the setup allowance, never above the run maximum", () => {
+    expect(RunBudget.runBound(Array(9).fill(60_000))).toBe(570_000);
+    expect(RunBudget.runBound(Array(9).fill(300_000))).toBe(RUN_TIMEOUT_MAX_MS);
+    expect(RunBudget.runBound([2_000])).toBe(2_000 + RUN_SETUP_ALLOWANCE_MS);
+    expect(RunBudget.runBound([60_000, 120_000, 10_000])).toBe(220_000);
+  });
+
+  it("grows the default budget of a document with the views it declares", () => {
+    expect(documentBudgetMs(0)).toBe(DOCUMENT_TIMEOUT_DEFAULT_MS);
+    expect(documentBudgetMs(1)).toBe(DOCUMENT_TIMEOUT_DEFAULT_MS);
+    expect(documentBudgetMs(9)).toBe(
+      DOCUMENT_TIMEOUT_DEFAULT_MS + 8 * PER_VIEW_ALLOWANCE_MS,
+    );
+    // Covers a view that never settles: two settle waits at the 3 s cap, with the scroll pass.
+    expect(PER_VIEW_ALLOWANCE_MS).toBeGreaterThanOrEqual(2 * 3_000 + 3_000);
   });
 
   it("explains which limit was hit", () => {
@@ -250,5 +272,33 @@ describe("runBounded", () => {
       }),
     ).rejects.toThrow("boom");
     expect(closed).toEqual(["x"]);
+  });
+});
+
+describe("launchWithin", () => {
+  it("returns the browser when it starts in time", async () => {
+    const browser = { close: async () => undefined };
+    await expect(launchWithin(1_000, async () => browser)).resolves.toBe(
+      browser,
+    );
+  });
+
+  it("fails within the bound when the launch never resolves, and closes one that arrives late", async () => {
+    const closed: string[] = [];
+    let arrive!: (b: { close(): Promise<void> }) => void;
+    const started = Date.now();
+    await expect(
+      launchWithin(
+        50,
+        () =>
+          new Promise<{ close(): Promise<void> }>(
+            (resolve) => (arrive = resolve),
+          ),
+      ),
+    ).rejects.toThrow("The browser did not start within the run bound (0.1 s)");
+    expect(Date.now() - started).toBeLessThan(1_000);
+    arrive({ close: async () => void closed.push("late") });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(closed).toEqual(["late"]);
   });
 });

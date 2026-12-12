@@ -285,7 +285,12 @@ describe("large empty areas", () => {
 describe("classification", () => {
   it("pins which rules are hard (fail the check) and which only warn", () => {
     expect(HARD_RULES).toEqual(["font-size", "crossing", "overlap"]);
-    expect(WARNING_RULES).toEqual(["margin", "empty-area", "page-height"]);
+    expect(WARNING_RULES).toEqual([
+      "margin",
+      "empty-area",
+      "page-height",
+      "unsettled",
+    ]);
   });
 
   const tiny = (m: LayoutMeasurement) =>
@@ -549,5 +554,52 @@ describe("a document that exceeded its budget", () => {
     expect(() => checkLayout([{ id: "empty" }])).toThrow(
       "empty: nothing was measured",
     );
+  });
+});
+
+describe("a view that was still changing after the settle wait", () => {
+  const settings = { id: "settings", route: "/settings" };
+  const still = { ...clean(), unsettledMs: 6_100 };
+  const doc = (m: LayoutMeasurement) => ({
+    id: "spa",
+    declared: [
+      {
+        view: { id: "home", route: "/" },
+        frames: { desktop: clean(), mobile: clean(322, 680) },
+      },
+      { view: settings, frames: { desktop: m, mobile: clean(322, 680) } },
+    ],
+  });
+
+  it("is a non-blocking warning with the view, the route and the waited ms", () => {
+    const report = checkLayout([doc(still)]);
+    expect(report).toMatchObject({ ok: true, errorCount: 0, warningCount: 1 });
+    const warning = report.documents[0]!.views.flatMap((v) => v.warnings)[0]!;
+    expect(warning).toMatchObject({
+      rule: "unsettled",
+      viewId: "settings",
+      route: "/settings",
+      detail: { waitedMs: 6_100 },
+    });
+    expect(warning.message).toBe(
+      "still changing after waiting 6100 ms; measured as it stood",
+    );
+    expect(report.documents[0]!.viewResults![1]).toMatchObject({
+      ok: true,
+      warningCount: 1,
+    });
+  });
+
+  it("is named in the plain report and never fails the check", () => {
+    const text = formatLayoutReport(checkLayout([doc(still)]));
+    expect(text).toContain("Layout: PASS with 1 warning (1 document)");
+    expect(text).toContain(
+      "warning desktop unsettled (view settings #/settings): still changing after waiting 6100 ms",
+    );
+  });
+
+  it("is absent when the view settled", () => {
+    expect(rules(clean())).toEqual([]);
+    expect(checkLayout([doc(clean())]).warningCount).toBe(0);
   });
 });

@@ -160,7 +160,7 @@ test("a document that never finishes loading is reported as a timeout, not a han
   expect(output.documents[0]!.errors).toEqual([
     expect.objectContaining({
       rule: "timeout",
-      message: expect.stringMatching(/did not finish/),
+      message: expect.stringMatching(/did not finish within 2 s/),
     }),
   ]);
   expect(Date.now() - started).toBeLessThan(30_000);
@@ -201,4 +201,33 @@ test("every declared view is measured: a defect only the second view has fails t
   const unknown = await runBundle(json, ids, ["--proposal", "nope"]);
   expect(unknown.code).toBe(2);
   expect(JSON.parse(unknown.stderr).error).toMatch(/^Unknown proposal "nope"/);
+});
+
+test("page-height belongs only to the tall hash view and affected width", async () => {
+  const document = (await fixture("views-clean")).replace(
+    'data-route="/reports"',
+    'style="height:7900px" data-route="/reports"',
+  );
+  const { json, ids } = await bundleWith([
+    {
+      document,
+      views: [
+        home,
+        { id: "second", name: "Reports", route: "/reports" },
+        settings,
+      ],
+    },
+  ]);
+  const result = await runBundle(json, ids, ["--json"]);
+  expect(result.code).toBe(0);
+  const doc = parse(result.stdout).documents[0]!;
+  expect(doc.views).toHaveLength(6);
+  expect(
+    doc.views.flatMap((v) =>
+      v.warnings
+        .filter((w) => w.rule === "page-height")
+        .map((w) => [v.viewport.width, w.viewId, w.route]),
+    ),
+  ).toEqual([[1118, "second", "/reports"]]);
+  expect(doc.viewResults?.map((v) => v.ok)).toEqual([true, true, true]);
 });

@@ -36,32 +36,46 @@ export class ProposalSelectionError extends Error {
   }
 }
 
-/** Throws unless the bundle has a proposal with this id and that proposal has a free document. */
+const listIds = (ids: string[]) =>
+  `${ids.slice(0, MAX_LISTED_IDS).join(", ")}${ids.length > MAX_LISTED_IDS ? ", ..." : ""}`;
+
+/** Throws unless the bundle has a proposal with this id and that proposal has a free document; the message names the ids to choose from. */
 export function requireFreeProposal(
   proposals: readonly { id: string; free?: unknown }[],
   id: string,
 ): void {
   const found = proposals.find((proposal) => proposal.id === id);
-  if (!found) {
-    const ids = proposals.map((proposal) => proposal.id);
+  if (!found)
     throw new ProposalSelectionError(
-      `Unknown proposal "${id}". The bundle has: ${ids.slice(0, MAX_LISTED_IDS).join(", ")}${ids.length > MAX_LISTED_IDS ? ", ..." : ""}.`,
+      `Unknown proposal "${id}". The bundle has: ${listIds(proposals.map((proposal) => proposal.id))}.`,
     );
-  }
   if (!found.free)
     throw new ProposalSelectionError(
-      `Proposal "${id}" has no free document to check.`,
+      `Proposal "${id}" has no free document to check. Proposals with a free document: ${listIds(proposals.filter((proposal) => proposal.free).map((proposal) => proposal.id))}.`,
     );
 }
 
 // --- Arguments ---------------------------------------------------------------
 
-/** Per-document budget (ms): default and the range `--timeout-ms` may use. */
+/** Per-document budget (ms): the default for a document without views, and the range `--timeout-ms` may use (it replaces the default for every document). */
 export const DOCUMENT_TIMEOUT_DEFAULT_MS = 60_000;
+/** Added to the default budget for each view after the first: two settle waits at their 3 s cap and the scroll pass, with margin. */
+export const PER_VIEW_ALLOWANCE_MS = 12_000;
+/** Under `--proposal`, what a sibling (a document only compared with the selected one, by its initial view) may take at most. */
+export const SIBLING_TIMEOUT_MS = 10_000;
 export const DOCUMENT_TIMEOUT_MIN_MS = 1_000;
 export const DOCUMENT_TIMEOUT_MAX_MS = 300_000;
-/** Global bound (ms): the whole run never takes longer, however many documents or whatever `--timeout-ms` says. */
-export const RUN_TIMEOUT_MAX_MS = 600_000;
+/** Added to the sum of the budgets for the work around the documents (composition, browser launch, cleanup), so a document keeps its whole budget. */
+export const RUN_SETUP_ALLOWANCE_MS = 30_000;
+/** Global bound (ms): the whole run never takes longer, however many documents or views or whatever `--timeout-ms` says. */
+export const RUN_TIMEOUT_MAX_MS = 1_800_000;
+
+/** The default budget of a document that declares `views` views: the base plus an allowance for each view after the first. */
+export function documentBudgetMs(views: number): number {
+  return (
+    DOCUMENT_TIMEOUT_DEFAULT_MS + PER_VIEW_ALLOWANCE_MS * Math.max(0, views - 1)
+  );
+}
 
 /** Wrong arguments. `message` is the usage text, preceded by `reason` when there is one. */
 export class CheckUsageError extends Error {
@@ -152,9 +166,12 @@ export class RunBudget {
     this.runMs = options.runMs;
   }
 
-  /** The run bound for `documents` documents: documents x budget, never above RUN_TIMEOUT_MAX_MS. */
-  static runBound(documents: number, documentMs: number): number {
-    return Math.min(RUN_TIMEOUT_MAX_MS, documents * documentMs);
+  /** The run bound for documents with these budgets: their sum plus RUN_SETUP_ALLOWANCE_MS, never above RUN_TIMEOUT_MAX_MS. */
+  static runBound(budgets: number[]): number {
+    return Math.min(
+      RUN_TIMEOUT_MAX_MS,
+      RUN_SETUP_ALLOWANCE_MS + budgets.reduce((a, b) => a + b, 0),
+    );
   }
 
   get runBoundMs(): number {
@@ -166,11 +183,12 @@ export class RunBudget {
     return Math.max(0, this.runMs - (this.now() - this.started));
   }
 
-  next(): { ms: number; limit: TimeoutLimit } {
+  /** `documentMs` is this document's own budget (default: the one the budget was made with). */
+  next(documentMs = this.documentMs): { ms: number; limit: TimeoutLimit } {
     const left = this.leftMs();
-    return left < this.documentMs
+    return left < documentMs
       ? { ms: left, limit: "run" }
-      : { ms: this.documentMs, limit: "document" };
+      : { ms: documentMs, limit: "document" };
   }
 }
 
@@ -241,3 +259,30 @@ export const closeWithin = (item: Closable, ms: number) =>
       setTimeout(done, Math.max(0, Math.min(CLOSE_GRACE_MS, ms))).unref(),
     ),
   ]);
+
+/** Launches a browser, failing when it is not up within `ms` (the run bound that is left); one that arrives later is closed. */
+export async function launchWithin<T extends Closable>(
+  ms: number,
+  launch: () => Promise<T>,
+): Promise<T> {
+  const pending = launch();
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => {
+        void pending.then((item) => item.close()).catch(() => undefined);
+        reject(
+          new Error(
+            `The browser did not start within the run bound (${seconds(ms)})`,
+          ),
+        );
+      },
+      Math.max(0, ms),
+    );
+  });
+  try {
+    return await Promise.race([pending, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

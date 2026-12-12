@@ -1,8 +1,21 @@
-import { spawn } from "node:child_process";
+import {
+  execFileSync,
+  spawn,
+  type ChildProcessWithoutNullStreams,
+} from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { chromium, type Browser } from "playwright-core";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as distinct from "../../scripts/check-distinct";
 import * as layout from "../../scripts/check-layout";
 import { launchChromium } from "../../src/cli/chromium";
@@ -128,8 +141,21 @@ describe.each([
     const result = await refuses(["--proposal", ids[free]!]);
     expect(result).toMatchObject({ code: 2, stdout: "", launches: 0 });
     expect(JSON.parse(result.stderr)).toEqual({
-      error: `Proposal "${ids[free]}" has no free document to check.`,
+      error: `Proposal "${ids[free]}" has no free document to check. Proposals with a free document: ${ids.slice(0, free).join(", ")}.`,
     });
+  });
+
+  it("turns a browser launch that never resolves into a run error within the bound", async () => {
+    const started = Date.now();
+    await expect(
+      mod.checkBundle(bundle, {
+        runTimeoutMs: 1_000,
+        launch: () => new Promise(() => undefined),
+      }),
+    ).rejects.toThrow(
+      /^The browser did not start within the run bound \(1 s\)/,
+    );
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it("exits 2 with the allowed range for a --timeout-ms out of bounds, reading no input", async () => {
@@ -248,6 +274,24 @@ describe.skipIf(!hasChromium)(
       expect(result.code).toBe(0);
       expect(result.json!.documents[0].views).toHaveLength(4);
       expect(result.elapsedMs).toBeLessThan(30_000);
+      // Measured as it stood, and said so: a warning on the view that kept changing, none on the initial one.
+      const unsettled = result.json!.documents[0].views.flatMap((v: any) =>
+        v.warnings.filter((w: any) => w.rule === "unsettled"),
+      );
+      expect(unsettled).toHaveLength(2);
+      for (const w of unsettled) {
+        expect(w).toMatchObject({ viewId: "settings", route: "/settings" });
+        expect(w.detail.waitedMs).toBeGreaterThanOrEqual(3_000);
+      }
+      const plain = await runCheck(
+        layout,
+        [],
+        bundleOf([await spa("views-never-settles")]),
+      );
+      expect(plain.code).toBe(0);
+      expect(plain.stdout).toMatch(
+        /warning (desktop|mobile) unsettled \(view settings #\/settings\): still changing after waiting \d+ ms/,
+      );
     }, 60_000);
 
     it("waits for a late change inside a fixed-height panel after more than 600 elements, then reports its hard finding", async () => {
@@ -359,7 +403,9 @@ describe.skipIf(!hasChromium)("check layout time bounds", () => {
       bundleOf([await spa("views-hang")]),
     );
     expect(text.code).toBe(1);
-    expect(text.stdout).toMatch(/error timeout: \S+ did not finish/);
+    expect(text.stdout).toContain(
+      `error timeout: ${ids[0]} did not finish within 3 s (per-document budget`,
+    );
   }, 120_000);
 
   it("reports a document that blocks while loading, within the bound", async () => {
@@ -390,11 +436,44 @@ describe.skipIf(!hasChromium)("check layout time bounds", () => {
 
   const heavy = `<!doctype html><title>x</title>${Array.from({ length: 400 }, (_, i) => `<img src="https://a.invalid/${"p".repeat(90)}/${i}" alt="">`).join("")}`;
 
-  it.each(["layout", "distinct"])(
-    "check %s waits for a reader that comes late",
+  // The bundled command (what `designit` runs), built into a scratch directory next to the dependencies.
+  let scratch = "";
+  beforeAll(async () => {
+    scratch = await mkdtemp(join(tmpdir(), "designit-slow-reader-"));
+    await mkdir(join(scratch, "dist-cli"));
+    await symlink(resolve("node_modules"), join(scratch, "node_modules"));
+    await writeFile(join(scratch, "package.json"), '{"type":"module"}');
+    execFileSync(process.execPath, [
+      "scripts/build-cli.mjs",
+      join(scratch, "dist-cli/designit.js"),
+    ]);
+  }, 60_000);
+  afterAll(() => rm(scratch, { recursive: true, force: true }));
+
+  const tsx = (...args: string[]) =>
+    spawn("./node_modules/.bin/tsx", [...args, "--json"]);
+  const commands: Record<string, () => ChildProcessWithoutNullStreams> = {
+    "check-layout script": () => tsx("scripts/check-layout.ts"),
+    "check-distinct script": () => tsx("scripts/check-distinct.ts"),
+    "designit check layout": () =>
+      spawn(process.execPath, [
+        join(scratch, "dist-cli/designit.js"),
+        "check",
+        "layout",
+        "--json",
+      ]),
+    "designit check distinct": () =>
+      spawn(process.execPath, [
+        join(scratch, "dist-cli/designit.js"),
+        "check",
+        "distinct",
+        "--json",
+      ]),
+  };
+  it.each(Object.keys(commands))(
+    "%s waits for a reader that comes late",
     async (name) => {
-      const script = `scripts/check-${name}.ts`;
-      const child = spawn("./node_modules/.bin/tsx", [script, "--json"]);
+      const child = commands[name]!();
       child.stdin.end(bundleOf(Array(6).fill({ document: heavy })));
       child.stdout.pause();
       await Promise.race([
@@ -472,6 +551,68 @@ describe.skipIf(!hasChromium)(
       );
       expect(closed(grid.launched)).toBe(true);
     }, 120_000);
+
+    const hang = {
+      document: "<!doctype html><title>x</title><script>for(;;){}</script>",
+    };
+
+    it("a hung sibling only drops its pairs under --proposal (exit 0, skipped), and waits only a short sibling budget", async () => {
+      const result = await runCheck(
+        distinct,
+        ["--json", "--proposal", ids[2]!],
+        bundleOf([
+          await plain("distinct-bundle", "poster-a"),
+          hang,
+          await plain("distinct-bundle", "grid"),
+        ]),
+      );
+      expect(result.code).toBe(0);
+      expect(result.json!.ok).toBe(true);
+      expect(result.json!.timeouts).toEqual([]);
+      expect(result.json!.skippedPairs).toEqual([
+        {
+          a: ids[2],
+          b: ids[1],
+          message: expect.stringContaining(
+            `${ids[1]} did not finish within 10 s`,
+          ),
+        },
+      ]);
+      expect(result.json!.pairs.map((p: any) => [p.a, p.b])).toEqual([
+        [ids[0], ids[2]],
+      ]);
+      expect(result.elapsedMs).toBeLessThan(30_000);
+      expect(closed(result.launched)).toBe(true);
+      const text = await runCheck(
+        distinct,
+        ["--proposal", ids[2]!, "--timeout-ms", "2000"],
+        bundleOf([
+          await plain("distinct-bundle", "poster-a"),
+          hang,
+          await plain("distinct-bundle", "grid"),
+        ]),
+      );
+      expect(text.code).toBe(0);
+      expect(text.stdout).toContain(
+        `Skipped pairs (not a failure):\n  ${ids[2]} ~ ${ids[1]}: ${ids[1]} did not finish within 2 s`,
+      );
+    }, 120_000);
+
+    it("the selected proposal's own timeout still fails under --proposal", async () => {
+      const result = await runCheck(
+        distinct,
+        ["--json", "--proposal", ids[1]!, "--timeout-ms", "2000"],
+        bundleOf([
+          await plain("distinct-bundle", "poster-a"),
+          hang,
+          await plain("distinct-bundle", "grid"),
+        ]),
+      );
+      expect(result.code).toBe(1);
+      expect(result.json!.ok).toBe(false);
+      expect(result.json!.timeouts.map((t: any) => t.id)).toEqual([ids[1]]);
+      expect(result.json!.skippedPairs).toEqual([]);
+    }, 60_000);
 
     it("reports a document that never finishes as a timeout (exit 1), still compares the rest and closes the browser", async () => {
       const result = await runCheck(

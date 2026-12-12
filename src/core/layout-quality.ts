@@ -16,7 +16,9 @@
  * A document that declares `views` (src/core/check-views.ts) is measured in
  * every one of them at both widths, and each finding carries the view id and
  * route; the page-height limit applies to each view on its own. A document
- * that exceeded its time budget is one more hard finding, `timeout`.
+ * that exceeded its time budget is one more hard finding, `timeout`; a view
+ * still changing when the wait for it to settle ran out is a warning,
+ * `unsettled` (it was measured as it stood).
  */
 import type { DeclaredView } from "./check-views";
 
@@ -87,6 +89,8 @@ export interface LayoutMeasurement {
   pageHeight: number;
   texts: TextBox[];
   blocks: Block[];
+  /** Set when the view was still changing when the wait for it to settle hit its cap: the ms waited. */
+  unsettledMs?: number;
 }
 
 export type LayoutRule =
@@ -96,6 +100,7 @@ export type LayoutRule =
   | "margin"
   | "page-height"
   | "empty-area"
+  | "unsettled"
   | "timeout";
 /**
  * Outcome classification (the human's choice: hard on text, warning on space).
@@ -105,7 +110,12 @@ export type LayoutRule =
  * are reported in `warnings` and never change the exit code.
  */
 export const HARD_RULES = ["font-size", "crossing", "overlap"] as const;
-export const WARNING_RULES = ["margin", "empty-area", "page-height"] as const;
+export const WARNING_RULES = [
+  "margin",
+  "empty-area",
+  "page-height",
+  "unsettled",
+] as const;
 const isHard = (rule: LayoutRule) =>
   (HARD_RULES as readonly LayoutRule[]).includes(rule);
 export interface Finding {
@@ -381,6 +391,12 @@ export function evaluateView(
         viewports: round(pageViewports),
         max: PAGE_MAX_VIEWPORTS[view],
       },
+    });
+  if (m.unsettledMs !== undefined)
+    findings.push({
+      rule: "unsettled",
+      message: `still changing after waiting ${Math.round(m.unsettledMs)} ms; measured as it stood`,
+      detail: { waitedMs: Math.round(m.unsettledMs) },
     });
   const empty = emptyArea(m, extent);
   if (empty)

@@ -17,6 +17,8 @@ import {
   RunBudget,
   closeWithin,
   declaredViews,
+  documentBudgetMs,
+  launchWithin,
   parseCheckArguments,
   requireFreeProposal,
   runBounded,
@@ -83,12 +85,13 @@ const INIT = `(() => {
   document.head.appendChild(s);
 })()`;
 // Resolves when nothing in the document has changed for \`quiet\` ms (any DOM mutation or size change of the page), or after \`max\` ms.
+// The value says how long it waited and whether it gave up (\`capped\`: the view was still changing).
 const SETTLE = `const settle = (quiet, max) => new Promise((done) => {
   let last = Date.now();
   const start = last, touch = () => { last = Date.now(); };
   const mo = new MutationObserver(touch), ro = new ResizeObserver(touch);
   mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); ro.observe(document.documentElement);
-  const tick = () => Date.now() - last < quiet && Date.now() - start < max ? setTimeout(tick, 50) : (mo.disconnect(), ro.disconnect(), done());
+  const tick = () => Date.now() - last < quiet && Date.now() - start < max ? setTimeout(tick, 50) : (mo.disconnect(), ro.disconnect(), done({ capped: Date.now() - last < quiet, waited: Date.now() - start }));
   tick();
 });`;
 const REVEAL = (waitMs: string) => `(async () => {
@@ -103,15 +106,15 @@ const REVEAL = (waitMs: string) => `(async () => {
 const PREPARE_INITIAL = REVEAL(
   `await new Promise((r) => setTimeout(r, ${SETTLE_MS}));`,
 );
-/** Another view: switch by hash, wait for it to settle, one scroll pass, wait for it to settle again. */
+/** Another view: switch by hash, wait for it to settle, one scroll pass, wait for it to settle again (each wait returns `{ capped, waited }`). */
 const SWITCH = (route: string) => `(async () => {
   ${SETTLE}
   scrollTo(0, 0);
   location.hash = ${JSON.stringify(viewHash(route))};
-  await settle(${VIEW_QUIET_MS}, ${VIEW_SETTLE_MAX_MS});
+  return settle(${VIEW_QUIET_MS}, ${VIEW_SETTLE_MAX_MS});
 })()`;
 const PREPARE_VIEW = REVEAL(
-  `await settle(${VIEW_QUIET_MS}, ${VIEW_SETTLE_MAX_MS});`,
+  `return settle(${VIEW_QUIET_MS}, ${VIEW_SETTLE_MAX_MS});`,
 );
 
 const MAX_TEXTS = 4000;
@@ -243,16 +246,26 @@ async function measureWidth(
   const measurements: LayoutMeasurement[] = [];
   for (const [index, target] of targets.entries()) {
     if (index === 0) await frame.evaluate(PREPARE_INITIAL);
-    else {
-      await frame.evaluate(SWITCH(target!.route));
-      await frame.evaluate(PREPARE_VIEW);
-    }
+    let waits: { capped: boolean; waited: number }[] = [];
+    if (index > 0)
+      waits = [
+        (await frame.evaluate(SWITCH(target!.route))) as (typeof waits)[0],
+        (await frame.evaluate(PREPARE_VIEW)) as (typeof waits)[0],
+      ];
     const { measurement, csp } = (await frame.evaluate(EXTRACT)) as {
       measurement: LayoutMeasurement;
       csp: string[];
     };
     for (const entry of csp) attempts.add(entry);
-    measurements.push(measurement);
+    // A view still changing when a settle wait gave up is measured as it stood, and flagged.
+    measurements.push(
+      waits.some((wait) => wait.capped)
+        ? {
+            ...measurement,
+            unsettledMs: waits.reduce((sum, wait) => sum + wait.waited, 0),
+          }
+        : measurement,
+    );
   }
   return {
     measurements,
@@ -308,9 +321,9 @@ export async function checkBundle(
     assetsDir?: string | undefined;
     /** Check only this proposal. */
     proposalId?: string | undefined;
-    /** Time budget of one document in ms (default DOCUMENT_TIMEOUT_DEFAULT_MS). */
+    /** Time budget of every document in ms (default: DOCUMENT_TIMEOUT_DEFAULT_MS plus PER_VIEW_ALLOWANCE_MS for each view after the first). */
     timeoutMs?: number | undefined;
-    /** Bound of the whole run in ms (default: documents x budget, at most RUN_TIMEOUT_MAX_MS). */
+    /** Bound of the whole run in ms (default: the budgets plus RUN_SETUP_ALLOWANCE_MS, at most RUN_TIMEOUT_MAX_MS). */
     runTimeoutMs?: number | undefined;
     /** Replaces the default Chromium launch (the CLI passes one that offers to install it). */
     launch?: () => Promise<Browser>;
@@ -351,20 +364,24 @@ export async function checkBundle(
     }
   if (problems.length)
     throw new Error(`Cannot compose: ${problems.join(" | ")}`);
-  let budget: RunBudget | undefined;
-  const browser = await (options.launch ?? launchChromium)();
+  // Each document's default budget grows with its views; --timeout-ms replaces it for every document.
+  const budgets = composed.map(
+    ({ views }) => options.timeoutMs ?? documentBudgetMs(views.length),
+  );
+  const budget = new RunBudget({
+    documentMs: DOCUMENT_TIMEOUT_DEFAULT_MS,
+    startedAt,
+    runMs: options.runTimeoutMs ?? RunBudget.runBound(budgets),
+  });
+  const browser = await launchWithin(
+    budget.leftMs(),
+    options.launch ?? launchChromium,
+  );
   try {
-    const documentMs = options.timeoutMs ?? DOCUMENT_TIMEOUT_DEFAULT_MS;
-    budget = new RunBudget({
-      documentMs,
-      startedAt,
-      runMs:
-        options.runTimeoutMs ?? RunBudget.runBound(composed.length, documentMs),
-    });
     const attempts: Record<string, string[]> = {};
     const items: DocumentMeasurements[] = [];
-    for (const { id, document, views } of composed) {
-      const { ms, limit } = budget.next();
+    for (const [index, { id, document, views }] of composed.entries()) {
+      const { ms, limit } = budget.next(budgets[index]);
       const started = Date.now();
       const outcome =
         ms > 0
@@ -380,7 +397,7 @@ export async function checkBundle(
           timeout: timeoutMessage(
             id,
             limit,
-            limit === "document" ? documentMs : budget.runBoundMs,
+            limit === "document" ? budgets[index]! : budget.runBoundMs,
           ),
         });
         continue;
@@ -400,7 +417,7 @@ export async function checkBundle(
       attempts,
     };
   } finally {
-    await closeWithin(browser, budget?.leftMs() ?? 0);
+    await closeWithin(browser, budget.leftMs());
   }
 }
 

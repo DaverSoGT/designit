@@ -320,7 +320,15 @@ export interface DistinctReport {
   focus?: string;
   proposals: ProposalFinding[];
   pairs: PairFinding[];
+  /** Documents that exceeded their budget and make the check fail (with `focus`: only the focus's own). */
   timeouts: ProposalTimeout[];
+  /** With `focus`: pairs with a sibling that timed out. They are left out, not a failure. */
+  skippedPairs: SkippedPair[];
+}
+export interface SkippedPair {
+  a: string;
+  b: string;
+  message: string;
 }
 
 export function comparePair(a: Profile, b: Profile): PairFinding {
@@ -352,11 +360,16 @@ export function checkDistinctness(
   items: RenderedProposal[],
   options: { proposalId?: string; timeouts?: ProposalTimeout[] } = {},
 ): DistinctReport {
-  const { proposalId: focus, timeouts = [] } = options;
+  const { proposalId: focus, timeouts: allTimeouts = [] } = options;
+  // Under a focus only the focus's own timeout fails; a sibling's drops its pairs.
+  const siblings = allTimeouts.filter(
+    (t) => focus !== undefined && t.id !== focus,
+  );
+  const timeouts = allTimeouts.filter((t) => !siblings.includes(t));
   if (
     focus !== undefined &&
     !items.some((item) => item.id === focus) &&
-    !timeouts.some((item) => item.id === focus)
+    !allTimeouts.some((item) => item.id === focus)
   )
     throw new Error(`Unknown proposal "${focus}".`);
   const elapsed = new Map(items.map((item) => [item.id, item.elapsedMs]));
@@ -388,6 +401,11 @@ export function checkDistinctness(
     proposals,
     pairs,
     timeouts,
+    skippedPairs: siblings.map((t) => ({
+      a: focus!,
+      b: t.id,
+      message: t.message,
+    })),
   };
 }
 
@@ -428,6 +446,12 @@ export function formatReport(report: DistinctReport): string {
       : []),
     ...(generic.length
       ? ["Generic look:", ...generic.map((p) => `  ${p.id}: ${p.reason}`)]
+      : []),
+    ...(report.skippedPairs.length
+      ? [
+          "Skipped pairs (not a failure):",
+          ...report.skippedPairs.map((p) => `  ${p.a} ~ ${p.b}: ${p.message}`),
+        ]
       : []),
     ...(report.timeouts.length
       ? ["Timed out:", ...report.timeouts.map((t) => `  ${t.id}: ${t.message}`)]

@@ -384,3 +384,46 @@ describe("documents that exceeded their budget", () => {
     expect(report.proposals[1]).not.toHaveProperty("elapsedMs");
   });
 });
+
+describe("a sibling that timed out under --proposal", () => {
+  const sibling = {
+    id: "four",
+    message: "four did not finish within 10 s",
+    elapsedMs: 10_001,
+  };
+  const set = () => [poster("one"), poster("two"), garden("three")];
+
+  it("only drops the pairs with that sibling, reported as skipped, and does not fail the check", () => {
+    const report = checkDistinctness(set(), {
+      proposalId: "three",
+      timeouts: [sibling],
+    });
+    expect(report.ok).toBe(true);
+    expect(report.timeouts).toEqual([]);
+    expect(report.skippedPairs).toEqual([
+      { a: "three", b: "four", message: sibling.message },
+    ]);
+    expect(report.pairs).toHaveLength(2);
+    const text = formatReport(report);
+    expect(text).toContain("Distinctiveness of three");
+    expect(text).toContain("Skipped pairs (not a failure):");
+    expect(text).toContain("  three ~ four: four did not finish within 10 s");
+  });
+
+  it("still fails when the selected proposal itself timed out", () => {
+    const own = { ...sibling, id: "three" };
+    const report = checkDistinctness([poster("one"), poster("two")], {
+      proposalId: "three",
+      timeouts: [own],
+    });
+    expect(report.ok).toBe(false);
+    expect(report.timeouts).toEqual([own]);
+    expect(report.skippedPairs).toEqual([]);
+  });
+
+  it("fails on any timeout without a focus, as before", () => {
+    const report = checkDistinctness(set(), { timeouts: [sibling] });
+    expect(report.ok).toBe(false);
+    expect(report.skippedPairs).toEqual([]);
+  });
+});
