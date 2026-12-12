@@ -168,8 +168,8 @@ describe("designit --help and --version", () => {
       for (const text of [
         "designit request",
         "designit serve [--assets <dir>] [--out <dir>]",
-        "designit check distinct [--assets <dir>] [--json]",
-        "designit check layout [--assets <dir>] [--json]",
+        "designit check distinct [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
+        "designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
         "designit to-design --from <round dir> --slug <slug>",
         "[--root <dir>] [--feature <path>] [--height <px>]",
         "designit validate",
@@ -201,6 +201,18 @@ describe("designit usage errors", () => {
     ["an unknown check", ["check", "colour"]],
     ["an unknown check option", ["check", "distinct", "--bogus"]],
     ["--assets without a directory", ["check", "layout", "--assets"]],
+    [
+      "check layout --proposal without an id",
+      ["check", "layout", "--proposal"],
+    ],
+    [
+      "check distinct --timeout-ms without a value",
+      ["check", "distinct", "--timeout-ms"],
+    ],
+    [
+      "check layout --proposal twice",
+      ["check", "layout", "--proposal", "a", "--proposal", "b"],
+    ],
     ["a stray argument to validate", ["validate", "extra"]],
     ["--assets on request", ["request", "--assets", "x"]],
     ["a stray argument to install-browser", ["install-browser", "now"]],
@@ -687,6 +699,43 @@ describe("designit check", () => {
     },
   );
 
+  it.each(checks)(
+    "check %s exits 2 naming an unknown --proposal before it needs a browser",
+    async (name, free) => {
+      const empty = join(scratch, `no-browsers-proposal-${name}`);
+      await mkdir(empty);
+      const result = await run(
+        ["check", name, "--proposal", "no-such-proposal", "--json"],
+        freeBundle(free, false),
+        { PLAYWRIGHT_BROWSERS_PATH: empty },
+      );
+      const ids = (
+        JSON.parse(sample) as { proposals: { id: string }[] }
+      ).proposals.map((proposal) => proposal.id);
+      expect(result.code).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(errorOf(result)).toBe(
+        `Unknown proposal "no-such-proposal". The bundle has: ${ids.join(", ")}.`,
+      );
+    },
+    60_000,
+  );
+
+  it.each(checks)(
+    "check %s exits 2 with the allowed range for a --timeout-ms out of bounds",
+    async (name, free) => {
+      const result = await run(
+        ["check", name, "--timeout-ms", "5"],
+        freeBundle(free, false),
+      );
+      expect(result.code).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(errorOf(result)).toBe(
+        `--timeout-ms must be a whole number of milliseconds from 1000 to 300000. Usage: designit check ${name} [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json`,
+      );
+    },
+  );
+
   const hasChromium = existsSync(chromium.executablePath());
   const fixture = async (dir: string, names: string[]) => {
     const data = JSON.parse(sample);
@@ -713,6 +762,80 @@ describe("designit check", () => {
       );
       expect(layout.code).toBe(0);
       expect(JSON.parse(layout.stdout).ok).toBe(true);
+    },
+    120_000,
+  );
+
+  it.skipIf(!hasChromium)(
+    "check layout measures the second view, filters with --proposal and reports a blocked page as a timeout, through the bundle",
+    async () => {
+      const second = await readFile(
+        "tests/fixtures/layout-bundle/views-second-fails.html",
+        "utf8",
+      );
+      const hang = await readFile(
+        "tests/fixtures/layout-bundle/views-hang.html",
+        "utf8",
+      );
+      const views = [
+        { id: "home", name: "Home", route: "/" },
+        { id: "settings", name: "Settings", route: "/settings" },
+      ];
+      const data = JSON.parse(sample);
+      data.proposals[0].free = {
+        surface: "spa",
+        views,
+        document: second,
+        assets: [],
+      };
+      data.proposals[1].free = {
+        surface: "spa",
+        views,
+        document: hang,
+        assets: [],
+      };
+      const id = (n: number) => data.proposals[n].id as string;
+      const input = JSON.stringify(data);
+
+      const first = await run(
+        ["check", "layout", "--proposal", id(0), "--json"],
+        input,
+      );
+      expect(first.code).toBe(1);
+      const report = JSON.parse(first.stdout);
+      expect(report.documents.map((d: { id: string }) => d.id)).toEqual([
+        id(0),
+      ]);
+      expect(
+        report.documents[0].views.flatMap(
+          (v: { errors: unknown[] }) => v.errors,
+        ),
+      ).toContainEqual(
+        expect.objectContaining({
+          rule: "font-size",
+          viewId: "settings",
+          route: "/settings",
+        }),
+      );
+
+      const started = Date.now();
+      const slow = await run(
+        [
+          "check",
+          "layout",
+          "--proposal",
+          id(1),
+          "--timeout-ms",
+          "2000",
+          "--json",
+        ],
+        input,
+      );
+      expect(slow.code).toBe(1);
+      expect(JSON.parse(slow.stdout).documents[0].errors[0].rule).toBe(
+        "timeout",
+      );
+      expect(Date.now() - started).toBeLessThan(30_000);
     },
     120_000,
   );
@@ -755,7 +878,7 @@ describe("runCli with injected dependencies", () => {
     },
   );
 
-  it("only the layout check asks for a forced exit", async () => {
+  it("both checks ask for a forced exit (a stuck page may stay behind); other commands do not", async () => {
     const forced = async (args: string[]) =>
       (
         await runCli(args, io(freeBundle(2, false)).io, {
@@ -763,7 +886,7 @@ describe("runCli with injected dependencies", () => {
         })
       ).forceExit;
     expect(await forced(["check", "layout"])).toBe(true);
-    expect(await forced(["check", "distinct"])).toBeFalsy();
+    expect(await forced(["check", "distinct"])).toBe(true);
     expect(await forced(["validate"])).toBeFalsy();
   });
 

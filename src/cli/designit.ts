@@ -16,6 +16,7 @@ import {
   parseArguments as parseLayout,
   run as runLayout,
 } from "../../scripts/check-layout";
+import { CheckUsageError } from "../core/check-views";
 import {
   importAdaptiveBundle,
   MAX_BUNDLE_BYTES,
@@ -62,8 +63,10 @@ export const INSTALL_COMMAND = "designit install-browser";
 const COMMANDS = {
   request: "designit request",
   serve: "designit serve [--assets <dir>] [--out <dir>]",
-  distinct: "designit check distinct [--assets <dir>] [--json]",
-  layout: "designit check layout [--assets <dir>] [--json]",
+  distinct:
+    "designit check distinct [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
+  layout:
+    "designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
   toDesign: TO_DESIGN_USAGE,
   detect: DETECT_USAGE,
   validate: "designit validate",
@@ -95,10 +98,20 @@ Usage:
       written. Without --out nothing is written.
   ${COMMANDS.distinct}
       Bundle on stdin. Renders the free documents and checks that the
-      proposals look different from each other.
+      proposals look different from each other. It compares the initial view
+      of each document (the first declared view) and nothing else.
+      --proposal <id> reports only that proposal against the initial views of
+      the others (they must still be in the bundle).
   ${COMMANDS.layout}
       Bundle on stdin. Renders the free documents and checks text size,
-      overlap and empty areas.
+      overlap and empty areas in every view a document declares (switched by
+      the hash #/<route>) at both frame widths; findings name the view and
+      route, --json lists the views. --proposal <id> measures only that
+      proposal's document.
+      Both checks bound each document (--timeout-ms, 1000 to 300000, default
+      60000) and the whole run (at most 600 s): a document that exceeds it is
+      reported as a timeout finding (exit 1), never waited for, and the
+      browser is always closed. --json also gives each document's elapsed ms.
   ${COMMANDS.toDesign}
       Hands the proposal chosen in a round saved by serve --out to
       gentle-design. Writes <root>/design/<slug>/ (root defaults to the
@@ -154,9 +167,9 @@ Options:
   -h, --help       Show this help.
   -v, --version    Show the version.
 
-Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding; to-design: an unusable round or an existing slug;
+Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding, including a timeout; to-design: an unusable round or an existing slug;
 agents install: a missing project directory or package files, or files that differ without --force);
-2 usage error or the command could not run (for example, Chromium is missing, or detect's root is missing or unreadable).
+2 usage error or the command could not run (for example, Chromium is missing, a check's --proposal is unknown, or detect's root is missing or unreadable).
 Errors are printed to stderr as {"error": "..."}.
 `;
 
@@ -236,8 +249,13 @@ export async function runCli(
         );
       try {
         (which === "distinct" ? parseDistinct : parseLayout)(flags);
-      } catch {
-        return usage(`Usage: ${COMMANDS[which]} < bundle.json`);
+      } catch (error) {
+        // A bad --timeout-ms says why; everything else is the usage line.
+        const reason =
+          error instanceof CheckUsageError && error.reason
+            ? `${error.reason}. `
+            : "";
+        return usage(`${reason}Usage: ${COMMANDS[which]} < bundle.json`);
       }
       const launch = (): Promise<Browser> =>
         launchChromium({
@@ -249,7 +267,8 @@ export async function runCli(
         io,
         { launch },
       );
-      return which === "layout" ? { code, forceExit: true } : { code };
+      // Either check can leave a stuck page behind: leave once the result is out.
+      return { code, forceExit: true };
     }
     case "to-design": {
       let parsed;

@@ -60,8 +60,8 @@ Every command except `install-browser`, `to-design`, `guide`, `agents` and `dete
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `designit request < context.json`                                 | Prints the questions still to ask (`issues`) or, once the context is complete, the request for the conversation agent.                               |
 | `designit serve [--assets <dir>] [--out <dir>] < bundle.json`     | Serves the preview on loopback and prints `{previewUrl, agentEndpoint, agentToken}`. Keep it running; stop it with Ctrl-C or SIGTERM. `--out` saves the round (below). |
-| `designit check distinct [--assets <dir>] [--json] < bundle.json` | Renders the free documents and fails (exit 1) when two proposals look too alike or one is generic.                                                   |
-| `designit check layout [--assets <dir>] [--json] < bundle.json`   | Renders the free documents at the two Use-view widths and fails (exit 1) on hard findings: tiny text, text crossing its container, overlapping text. |
+| `designit check distinct [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json` | Renders the free documents and fails (exit 1) when two proposals look too alike, one is generic or a document timed out. Compares each document's initial view only. `--proposal` reports one proposal against the others' initial views. |
+| `designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json` | Renders the free documents at the two Use-view widths, in every view a document declares, and fails (exit 1) on hard findings: tiny text, text crossing its container, overlapping text, or a document that timed out. Findings name the view and route. `--proposal` measures one document. |
 | `designit to-design --from <round> --slug <slug> [--root <dir>] [--feature <path>] [--height <px>]` | Hands the chosen proposal of a saved round to gentle-design as `design/<slug>/` (below). Reads nothing from stdin. |
 | `designit detect [--root <dir>]` | Reads an existing project (default: the current directory) and prints a JSON profile: surface kind, framework, screens, design tokens and components, each with evidence (below). Read-only; reads nothing from stdin. |
 | `designit validate < bundle.json`                                 | Validates the bundle and prints a one-line summary; exit 1 with the issue when it is invalid.                                                        |
@@ -77,10 +77,13 @@ designit validate < bundle.json
 # Valid bundle: 9 proposals, 9 free documents, 9 concepts.
 designit check distinct --assets ./assets --json < bundle.json
 designit check layout --assets ./assets < bundle.json
+designit check layout --proposal <id> --timeout-ms 90000 < bundle.json   # one document, 90 s budget
 designit serve --assets ./assets --out ./rounds/first < bundle.json &
 ```
 
 `--assets <dir>` is resolved against the working directory; free documents reference its files as `asset:<id>`.
+
+**Checks per view and per proposal.** A free document that declares `views` is measured by `designit check layout` in each of them, at both widths: the check loads the document once, switches views by setting the hash `#/<route>`, waits until the layout stops changing (about 200 ms of quiet, at most 3 s) and measures; every finding carries the view `id` and `route`, `--json` lists each view's result (`documents[].views[].documentView`, `documents[].viewResults`) and the page-height limit applies to each view on its own. Documents without views are measured as before. `designit check distinct` keeps comparing initial views only. `--proposal <id>` limits either check to one proposal, so a per-proposal agent can check only its own document: layout measures only that document; distinct still renders the others (they must be in the bundle) but reports only that proposal and its pairs. An unknown or document-less id is exit 2 with a message. Each document has a time budget (`--timeout-ms`, 1000 to 300000, default 60000) and the run is bounded to nine budgets or 600 s, whichever is less: a document that exceeds it is a `timeout` hard finding (exit 1) and the browser is always closed. `--json` reports `elapsedMs` per document.
 
 ### Existing projects in the request
 
@@ -156,7 +159,7 @@ The authoring guidance ships inside the command, so an agent in any project can 
 | Topic       | What it covers                                                                                                            |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `authoring` | Free-mode steps: the goal question, diverge-first concepts, image sources, writing and serving assets.                    |
-| `checks`    | `designit check distinct` and `check layout`, their rules and limits, and how the Use view frames a document.             |
+| `checks`    | `designit check distinct` and `check layout`, their rules, per-view measurement, `--proposal`, time bounds and limits, and how the Use view frames a document. |
 | `contract`  | The bundle, proposal and free artifact contract: `free.concept`, the document and asset manifest, caps, rendering duties. |
 | `session`   | `serve`, `--out`, the agent protocol, `to-design`, tokens and links.                                                      |
 | `rules`     | The adaptive guidance rules, principles and supported primitives (`src/core/adaptive-guidance.json`).                     |
