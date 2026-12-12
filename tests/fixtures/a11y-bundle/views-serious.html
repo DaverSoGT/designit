@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Open Bench</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 Inter, sans-serif; background: #fff; color: #1b1b1f; }
+      nav { display: flex; gap: 24px; max-width: 880px; margin: 0 auto; padding: 16px 20px 0; font-size: 14px; }
+      nav a { color: #1b1b1f; }
+      main { max-width: 880px; margin: 0 auto; padding: 32px 20px 48px; }
+      h1 { font-size: 40px; line-height: 1.1; margin: 0 0 16px; }
+      p { margin: 0 0 16px; }
+      button, input { font: inherit; color: #1b1b1f; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Main"><a href="#/">Home</a><a href="#/settings">Settings</a></nav>
+    <main>
+        <section data-route="/">
+          <h1>Open Bench: book a bench.</h1>
+          <p>Tools are shared and the schedule is on the wall.</p>
+          <button type="button">Book a bench</button>
+        </section>
+        <section data-route="/settings" hidden>
+          <h1>Settings</h1>
+          <label>Opening hour <input type="time" value="09:00" /></label>
+          <button type="button" class="icon"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v12H2z" fill="#1b1b1f" /></svg></button>
+        </section>
+    </main>
+    <script>
+      const show = () => {
+        const route = location.hash.slice(1) || "/";
+        for (const s of document.querySelectorAll("section")) s.hidden = s.dataset.route !== route;
+      };
+      addEventListener("hashchange", show);
+      show();
+    </script>
+  </body>
+</html>

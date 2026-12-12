@@ -153,6 +153,8 @@ describe("the built bundle", () => {
     expect(text.startsWith("#!/usr/bin/env node\n")).toBe(true);
     expect(text).toMatch(/from ["']playwright-core["']/);
     expect(text).not.toMatch(/from ["']zod["']/);
+    // The accessibility engine is embedded (src/cli/axe-source.ts), not a dependency.
+    expect(text).not.toMatch(/from ["']axe-core/);
     expect(text).not.toMatch(/from ["']vite["']/);
     if (process.platform !== "win32")
       expect((await stat(built)).mode & 0o111).not.toBe(0);
@@ -170,6 +172,7 @@ describe("designit --help and --version", () => {
         "designit serve [--assets <dir>] [--out <dir>]",
         "designit check distinct [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
         "designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
+        "designit check a11y [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
         "designit to-design --from <round dir> --slug <slug>",
         "[--root <dir>] [--feature <path>] [--height <px>]",
         "designit validate",
@@ -204,6 +207,11 @@ describe("designit usage errors", () => {
     [
       "check layout --proposal without an id",
       ["check", "layout", "--proposal"],
+    ],
+    ["check a11y --assets without a directory", ["check", "a11y", "--assets"]],
+    [
+      "check a11y --proposal twice",
+      ["check", "a11y", "--proposal", "a", "--proposal", "b"],
     ],
     [
       "check distinct --timeout-ms without a value",
@@ -666,6 +674,7 @@ describe("designit check", () => {
   const checks = [
     ["distinct", 2],
     ["layout", 1],
+    ["a11y", 1],
   ] as const;
 
   it.each(checks)(

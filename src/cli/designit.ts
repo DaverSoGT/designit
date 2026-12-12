@@ -16,6 +16,11 @@ import {
   parseArguments as parseLayout,
   run as runLayout,
 } from "../../scripts/check-layout";
+import {
+  parseArguments as parseA11y,
+  run as runA11y,
+} from "../../scripts/check-a11y";
+import axeSource from "./axe-source";
 import { CheckUsageError } from "../core/check-views";
 import {
   importAdaptiveBundle,
@@ -67,6 +72,7 @@ const COMMANDS = {
     "designit check distinct [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
   layout:
     "designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
+  a11y: "designit check a11y [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
   toDesign: TO_DESIGN_USAGE,
   detect: DETECT_USAGE,
   validate: "designit validate",
@@ -107,14 +113,28 @@ Usage:
       Bundle on stdin. Renders the free documents and checks text size,
       overlap and empty areas in every view a document declares (switched by
       the hash #/<route>) at both frame widths; findings name the view and
-      route, --json lists the views; a view still changing after the wait
-      gets an unsettled warning. --proposal <id> measures only that
+      route, --json lists the views. A view that is still changing after the
+      wait that follows a hash switch (the initial view is not waited for in
+      that way) gets an unsettled warning. --proposal <id> measures only that
       proposal's document.
-      Both checks bound each document (--timeout-ms, 1000 to 300000; default
-      60 s, plus 12 s per view after the first in layout) and the whole run
-      (the budgets plus 30 s, at most 30 minutes): a document that exceeds it
-      is reported as a timeout finding (exit 1), never waited for, and the
-      browser is always closed. --json also gives each document's elapsed ms.
+  ${COMMANDS.a11y}
+      Bundle on stdin. Renders the free documents like check layout, in every
+      declared view at both frame widths, and runs axe-core on each (embedded
+      in this command: nothing is installed or fetched) and a keyboard probe
+      (Tab, then Shift+Tab, up to 100 presses each). Serious and critical axe
+      violations and keyboard traps (focus held in a region that is not a
+      modal dialog Escape closes) fail the check; moderate and minor
+      violations are warnings. Findings name the view, route, rule, impact, a
+      short selector and the help URL; the report gives the tab stops of each
+      view. The unsettled warning applies as in check layout. --proposal <id>
+      checks only that proposal's document.
+      The checks bound each document (--timeout-ms, 1000 to 300000; default
+      60 s, plus 12 s per view after the first in layout and a11y) and the
+      whole run (the budgets plus 30 s, at most 30 minutes): a document that
+      exceeds it is reported as a timeout finding (exit 1), never waited for,
+      and the browser is always closed. --json also gives each document's
+      elapsed ms. The report is written when the run ends and the command
+      leaves after it is written: read stdout to the end, or close the pipe.
   ${COMMANDS.toDesign}
       Hands the proposal chosen in a round saved by serve --out to
       gentle-design. Writes <root>/design/<slug>/ (root defaults to the
@@ -246,12 +266,14 @@ export async function runCli(
     }
     case "check": {
       const [which, ...flags] = rest;
-      if (which !== "distinct" && which !== "layout")
+      if (which !== "distinct" && which !== "layout" && which !== "a11y")
         return usage(
-          `Usage: ${COMMANDS.distinct} < bundle.json | ${COMMANDS.layout} < bundle.json`,
+          `Usage: ${COMMANDS.distinct} < bundle.json | ${COMMANDS.layout} < bundle.json | ${COMMANDS.a11y} < bundle.json`,
         );
       try {
-        (which === "distinct" ? parseDistinct : parseLayout)(flags);
+        ({ distinct: parseDistinct, layout: parseLayout, a11y: parseA11y })[
+          which
+        ](flags);
       } catch (error) {
         // A bad --timeout-ms says why; everything else is the usage line.
         const reason =
@@ -260,17 +282,18 @@ export async function runCli(
             : "";
         return usage(`${reason}Usage: ${COMMANDS[which]} < bundle.json`);
       }
+      // A missing browser is a prompt exit 2 that names INSTALL_COMMAND: nothing is ever downloaded inside a check, so no install can run under (or be cut by) a run's time bounds.
       const launch = (): Promise<Browser> =>
         launchChromium({
           launcher: options.launcher,
           installCommand: INSTALL_COMMAND,
         });
-      const code = await (which === "distinct" ? runDistinct : runLayout)(
-        flags,
-        io,
-        { launch },
-      );
-      // Either check can leave a stuck page behind: leave once the result is out.
+      const code = await (which === "a11y"
+        ? runA11y(flags, io, { launch, axeSource })
+        : (which === "distinct" ? runDistinct : runLayout)(flags, io, {
+            launch,
+          }));
+      // Every check can leave a stuck page behind: leave once the result is out.
       return { code, forceExit: true };
     }
     case "to-design": {
