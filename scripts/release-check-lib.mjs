@@ -11,6 +11,8 @@ export const REQUIRED_ENTRIES = [
   "agents/design-implementer-fallback.md",
   "agents/design-verifier.md",
   "skills/designit/SKILL.md",
+  // The license of the axe-core engine embedded in dist-cli/designit.js (MPL-2.0).
+  "THIRD_PARTY_NOTICES.md",
 ];
 
 const SUFFIX_NOTE = "digits only, no prerelease or build suffix";

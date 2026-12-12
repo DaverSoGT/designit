@@ -102,6 +102,7 @@ const ANCHOR_TOPICS: Record<string, string> = {
   "authoring-assets": "authoring",
   "checking-rendered-distinctiveness": "checks",
   "checking-layout-quality": "checks",
+  "checking-accessibility": "checks",
 };
 const command = (topic: string) => `\`designit guide ${topic}\``;
 
@@ -232,12 +233,13 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   {
     name: "checks",
     summary:
-      "Checks before showing a round: rendered distinctiveness, layout quality and the Use view frame.",
+      "Checks before showing a round: rendered distinctiveness, layout quality, accessibility (axe and keyboard) and the Use view frame.",
     render: () =>
       compose(
         "Rendered checks and the Use view",
         section(agentVisualSession, "Checking rendered distinctiveness"),
         section(agentVisualSession, "Checking layout quality"),
+        section(agentVisualSession, "Checking accessibility"),
         section(agentVisualSession, "Browser rendering (Use view)"),
       ),
   },

@@ -340,6 +340,18 @@ describe("checkTarballEntries", () => {
     });
   });
 
+  it("requires the third-party notice that ships the embedded axe-core license", () => {
+    expect(REQUIRED_ENTRIES).toContain("THIRD_PARTY_NOTICES.md");
+    const listing = FULL_LISTING.filter(
+      (e: string) => e !== "package/THIRD_PARTY_NOTICES.md",
+    ).join("\n");
+    expect(checkTarballEntries(listing)).toEqual({
+      ok: false,
+      message:
+        "The tarball is missing required entries: THIRD_PARTY_NOTICES.md",
+    });
+  });
+
   it("requires the built studio entry (dist/index.html)", () => {
     expect(REQUIRED_ENTRIES).toContain("dist/index.html");
     const listing = FULL_LISTING.filter(
