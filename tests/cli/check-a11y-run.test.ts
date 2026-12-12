@@ -385,6 +385,69 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
     );
   }, 60_000);
 
+  const modal = async (escape: string) => {
+    const open = await spa("views-modal");
+    const document = open.document.replace(
+      "dialog.hidden = true; /* ESCAPE */",
+      escape,
+    );
+    return runCheck(["--json"], bundleOf([{ ...open, document }]));
+  };
+  const errorsOf = (r: { json?: Record<string, any> }) =>
+    r.json!.documents[0].views.flatMap((v: any) => v.errors);
+
+  it("flags a modal that stays open when its Escape handler only blurs the focused button", async () => {
+    const result = await modal("document.activeElement.blur();");
+    expect(result.code).toBe(1);
+    expect(errorsOf(result)).toContainEqual(
+      expect.objectContaining({
+        rule: "keyboard-trap",
+        detail: expect.objectContaining({ kind: "modal" }),
+      }),
+    );
+  }, 60_000);
+
+  it("waits a moment for a dialog whose Escape handler closes it after 200 ms", async () => {
+    const result = await modal(
+      "setTimeout(() => (dialog.hidden = true), 200);",
+    );
+    expect(result.code).toBe(0);
+    expect(result.json!.errorCount).toBe(0);
+  }, 60_000);
+
+  it("still fails an unnamed button when the document replaces window.axe", async () => {
+    const serious = await spa("views-serious");
+    const forged = `<script>setInterval(() => { window.axe = { run: async () => ({ violations: [] }) }; }, 10)</script></body>`;
+    const document = serious.document.replace("</body>", forged);
+    const result = await runCheck(
+      ["--json"],
+      bundleOf([{ ...serious, document }]),
+    );
+    expect(result.code).toBe(1);
+    expect(errorsOf(result)).toContainEqual(
+      expect.objectContaining({ rule: "button-name", viewId: "settings" }),
+    );
+  }, 60_000);
+
+  it("follows focus through an open shadow root: three buttons are three tab stops and no trap", async () => {
+    const clean = await spa("views-clean");
+    const shadow = `</main><script>document.getElementById("wc").attachShadow({ mode: "open" }).innerHTML = "<button>One</button><button>Two</button><button>Three</button>";</script>`;
+    const document = clean.document
+      .replace('<button type="button">Save</button>', '<div id="wc"></div>')
+      .replace("</main>", shadow);
+    const result = await runCheck(
+      ["--json"],
+      bundleOf([{ ...clean, document }]),
+    );
+    expect(result.code).toBe(0);
+    // Two nav links and the time field, then the three buttons of the shadow root.
+    expect(
+      viewsOf(result.json!.documents[0], "settings").map(
+        (v: any) => v.tabStops,
+      ),
+    ).toEqual([6, 6]);
+  }, 60_000);
+
   it("checks a document without views once per width, with no view fields", async () => {
     const result = await runCheck(
       ["--json"],

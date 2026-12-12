@@ -63,7 +63,7 @@ import {
  *
  * In every view: (1) axe-core runs on the document. axe is not a run-time
  * dependency and is never fetched: its source is embedded in the command at
- * build time (`src/cli/axe-source.ts`) and injected into the page. (2) The
+ * build time (`src/cli/axe-source.ts`) and injected into an isolated world of the frame. (2) The
  * keyboard probe presses Tab and then Shift+Tab (real key presses) up to a
  * bound of steps and looks for a trap (src/core/a11y-quality.ts decides).
  * Serious and critical axe violations and keyboard traps are hard findings;
@@ -119,9 +119,12 @@ const KEYS = `window.__designitKeys = (() => {
   // Native controls with one Tab stop per part (a time field: hour, minute, AM/PM, picker); the most they take is capped.
   const PARTS = 8;
   const partsOf = (el) => (el.tagName === "INPUT" && /^(time|date|datetime-local|month|week)$/.test(el.type)) || ((el.tagName === "AUDIO" || el.tagName === "VIDEO") && el.controls) ? PARTS : 1;
+  // The focused element, resolved through open shadow roots (the outer document reports the host).
+  const deepActive = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
+  const within = (root) => [...root.querySelectorAll(FOCUSABLE), ...[...root.querySelectorAll("*")].flatMap((h) => h.shadowRoot ? within(h.shadowRoot) : [])];
   const candidates = () => {
     const seenGroups = new Set();
-    return [...document.querySelectorAll(FOCUSABLE)].filter((el) => {
+    return within(document).filter((el) => {
       if (el.tabIndex < 0 || el.disabled || el.closest("[inert]") || !el.checkVisibility({ checkVisibilityCSS: true })) return false;
       if (el.tagName === "INPUT" && el.type === "radio" && el.name) { const g = (el.form ? "f" : "d") + el.name; if (seenGroups.has(g)) return false; seenGroups.add(g); }
       return true;
@@ -142,7 +145,7 @@ const KEYS = `window.__designitKeys = (() => {
     finish: () => { const mark = document.getElementById("__designit_tab_start"); if (mark) mark.remove(); },
     state: () => {
       if (!document.hasFocus()) return { at: "outside" };
-      const a = document.activeElement;
+      const a = deepActive();
       if (!a || a === document.body || a === document.documentElement) return { at: "document" };
       const m = a.closest(MODAL);
       if (m) roots.set(idOf(m), m);
@@ -154,15 +157,19 @@ const KEYS = `window.__designitKeys = (() => {
       for (const el of candidates()) {
         if (seen.has(idOf(el))) continue;
         el.focus({ preventScroll: true });
-        if (document.activeElement === el) n++;
+        if (deepActive() === el) n++;
       }
       return n;
     },
     focusModal: (id) => { const m = roots.get(id), first = m && m.querySelector(FOCUSABLE); if (first) first.focus({ preventScroll: true }); },
-    escaped: (id) => {
-      const m = roots.get(id);
-      return !m || !m.isConnected || !m.checkVisibility({ checkVisibilityCSS: true }) || (m.matches("dialog") && !m.open) || !m.contains(document.activeElement);
-    },
+    // Escape counts only when the dialog is gone; its handler may take a moment, so wait up to 500 ms.
+    escaped: (id) => new Promise((done) => {
+      const t0 = Date.now(), tick = () => {
+        const m = roots.get(id), gone = !m || !m.isConnected || !m.checkVisibility({ checkVisibilityCSS: true }) || (m.matches("dialog") && !m.open);
+        gone || Date.now() - t0 > 500 ? done(gone) : setTimeout(tick, 50);
+      };
+      tick();
+    }),
   };
 })()`;
 
@@ -201,6 +208,14 @@ async function tabPass(
     escaped = (await frame.evaluate(
       `window.__designitKeys.escaped(${suspect.modal})`,
     )) as boolean;
+    if (escaped) {
+      // A dialog that is gone must also let Tab reach what is outside it.
+      await page.keyboard.press("Tab");
+      const next = (await frame.evaluate(
+        `window.__designitKeys.state()`,
+      )) as TabState;
+      escaped = !(next.at === "element" && next.modal === suspect.modal);
+    }
   } else if (suspect && (suspect.kind === "cycle" || suspect.onDocument)) {
     // Whether the focus held is a trap depends on what it keeps from reaching.
     unreached = await countUnreached(frame, states);
@@ -287,7 +302,28 @@ async function checkWidth(
     .elementHandle())!.contentFrame();
   if (!frame) throw new Error("the document frame did not load");
   await frame.evaluate(FREEZE_MOTION_SCRIPT);
-  await frame.evaluate(axeSource);
+  // axe runs in an isolated world of the frame: it sees the DOM but the document's own scripts cannot reach (or replace) the engine.
+  const cdp = await context.newCDPSession(page);
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const { executionContextId: contextId } = await cdp.send(
+    "Page.createIsolatedWorld",
+    { frameId: frameTree.childFrames![0]!.frame.id, worldName: "designit-axe" },
+  );
+  const inAxeWorld = async (expression: string) => {
+    const result = await cdp.send("Runtime.evaluate", {
+      expression,
+      contextId,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (result.exceptionDetails)
+      throw new Error(
+        result.exceptionDetails.exception?.description ??
+          result.exceptionDetails.text,
+      );
+    return result.result.value;
+  };
+  await inAxeWorld(axeSource);
   await frame.evaluate(KEYS);
   const measurements: ViewA11yMeasurement[] = [];
   for (const [index, target] of targets.entries()) {
@@ -298,7 +334,7 @@ async function checkWidth(
         (await frame.evaluate(switchView(target!.route))) as SettleWait,
         (await frame.evaluate(PREPARE_VIEW)) as SettleWait,
       ];
-    const violations = (await frame.evaluate(AXE_RUN)) as AxeViolation[];
+    const violations = (await inAxeWorld(AXE_RUN)) as AxeViolation[];
     const keyboard = await probeKeyboard(page, frame);
     // A view still changing when a settle wait gave up is checked as it stood, and flagged.
     measurements.push({
