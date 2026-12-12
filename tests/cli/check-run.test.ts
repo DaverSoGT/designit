@@ -57,6 +57,23 @@ describe.each(checks)("$name", ({ name, mod, free, dir }) => {
       });
     });
 
+    it("accepts --proposal and --timeout-ms with the other options", () => {
+      expect(
+        mod.parseArguments([
+          "--proposal",
+          "p1",
+          "--timeout-ms",
+          "5000",
+          "--json",
+        ]),
+      ).toEqual({
+        assetsDir: undefined,
+        json: true,
+        proposalId: "p1",
+        timeoutMs: 5000,
+      });
+    });
+
     it("accepts --json and --assets in either order", () => {
       const expected = { assetsDir: resolve("some/dir"), json: true };
       expect(mod.parseArguments(["--json", "--assets", "some/dir"])).toEqual(
@@ -72,11 +89,19 @@ describe.each(checks)("$name", ({ name, mod, free, dir }) => {
       [["--bogus"]],
       [["positional"]],
       [["--json", "--assets"]],
+      [["--proposal"]],
+      [["--timeout-ms"]],
     ])("rejects %j with the usage text", (args) => {
       expect(() => mod.parseArguments(args)).toThrow(
         new RegExp(
-          `^Usage: tsx scripts/${name}\\.ts \\[--assets <dir>\\] \\[--json\\] < bundle\\.json$`,
+          `^Usage: tsx scripts/${name}\\.ts \\[--assets <dir>\\] \\[--proposal <id>\\] \\[--timeout-ms <ms>\\] \\[--json\\] < bundle\\.json$`,
         ),
+      );
+    });
+
+    it("rejects a --timeout-ms out of bounds with the range and the usage text", () => {
+      expect(() => mod.parseArguments(["--timeout-ms", "50"])).toThrow(
+        /^--timeout-ms must be a whole number of milliseconds from 1000 to 300000\. Usage: tsx scripts\//,
       );
     });
   });

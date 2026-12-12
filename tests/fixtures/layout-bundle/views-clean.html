@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Open Bench</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 Inter, sans-serif; background: #fff; color: #1b1b1f; }
+      nav { display: flex; gap: 24px; max-width: 880px; margin: 0 auto; padding: 16px 20px 0; font-size: 14px; }
+      main { max-width: 880px; margin: 0 auto; padding: 32px 20px 48px; }
+      h1 { font-size: 40px; line-height: 1.1; margin: 0 0 16px; }
+      p { margin: 0 0 16px; }
+      .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+      .card { border: 2px solid #1b1b1f; border-radius: 8px; padding: 16px; background: #ffe9a8; }
+      .card b { display: block; font-size: 20px; }
+      small { font-size: 12px; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <nav><a href="#/">Home</a><a href="#/reports">Reports</a><a href="#/settings">Settings</a></nav>
+    <main>
+      <section data-route="/">
+        <h1>Open Bench: book a bench.</h1>
+        <p>Tools are shared and the schedule is on the wall. Pick a morning or an evening and leave the bench tidy.</p>
+        <div class="cards">
+          <div class="card"><b>Morning</b>Bench 1 to 4, from 9:00 to 13:00.</div>
+          <div class="card"><b>Evening</b>Bench 1 to 4, from 17:00 to 21:00.</div>
+        </div>
+      </section>
+      <section data-route="/reports" hidden>
+        <h1>Reports</h1>
+        <p>Bookings per week, by bench.</p>
+        <div class="cards"><div class="card"><b>This week</b>38 bookings.</div><div class="card"><b>Last week</b>41 bookings.</div></div>
+      </section>
+      <section data-route="/settings" hidden>
+        <h1>Settings</h1>
+        <p>Choose when the shop opens and who may book a bench.</p>
+        <div class="cards"><div class="card"><b>Opening hours</b>Every day, 9:00 to 21:00.</div></div>
+      </section>
+    </main>
+    <script>
+      const show = () => {
+        const route = location.hash.slice(1) || "/";
+        for (const s of document.querySelectorAll("section")) s.hidden = s.dataset.route !== route;
+      };
+      addEventListener("hashchange", show);
+      show();
+    </script>
+  </body>
+</html>

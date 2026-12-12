@@ -8,8 +8,9 @@ import { checkBundle, type CheckOutput } from "../../scripts/check-layout";
  * Runs the real CLI (scripts/check-layout.ts) on small fixtures in Chromium:
  * hard defects (small text, crossing, overlap) must fail with exit 1, spacing
  * defects (margin, empty area) must only warn with exit 0, the clean one must
- * pass, a document that never finishes must hit the render timeout, and
- * nothing may be needed from the network.
+ * pass, a document that never finishes must be reported as a timeout
+ * (not hang), every declared view must be measured, and nothing may be needed
+ * from the network.
  */
 test.use({ screenshot: "off", trace: "off", video: "off" });
 
@@ -18,18 +19,33 @@ const bundle = JSON.parse(
 );
 const fixture = (name: string) =>
   readFile(`tests/fixtures/layout-bundle/${name}.html`, "utf8");
-/** The shared-workshop bundle with its first proposals carrying the given documents. */
-async function bundleWith(documents: string[]) {
+interface Spa {
+  document: string;
+  views: { id: string; name: string; route: string }[];
+}
+/** The shared-workshop bundle with its first proposals carrying the given documents (a document with views is a spa). */
+async function bundleWith(documents: (string | Spa)[]) {
   const candidate = structuredClone(bundle);
   const ids: string[] = [];
-  for (const [index, document] of documents.entries()) {
+  for (const [index, entry] of documents.entries()) {
     ids.push(candidate.proposals[index].id);
-    candidate.proposals[index].free = { document, assets: [] };
+    candidate.proposals[index].free =
+      typeof entry === "string"
+        ? { document: entry, assets: [] }
+        : {
+            surface: "spa",
+            views: entry.views,
+            document: entry.document,
+            assets: [],
+          };
   }
   return { json: JSON.stringify(candidate), ids };
 }
 async function run(names: string[], args: string[] = ["--json"]) {
   const { json, ids } = await bundleWith(await Promise.all(names.map(fixture)));
+  return runBundle(json, ids, args);
+}
+async function runBundle(json: string, ids: string[], args: string[]) {
   const child = spawn(
     "./node_modules/.bin/tsx",
     ["scripts/check-layout.ts", ...args],
@@ -135,12 +151,54 @@ test("a bundle without free documents is a usage error (exit 2)", async () => {
   expect(JSON.parse(stderr).error).toMatch(/at least one free proposal/);
 });
 
-test("a document that never finishes loading hits the render timeout", async () => {
+test("a document that never finishes loading is reported as a timeout, not a hang", async () => {
   const hang = "<!doctype html><title>x</title><script>for(;;){}</script>";
   const { json } = await bundleWith([hang]);
   const started = Date.now();
-  await expect(checkBundle(json, { timeoutMs: 2_000 })).rejects.toThrow(
-    /did not finish within 2 s/,
-  );
+  const output = await checkBundle(json, { timeoutMs: 2_000 });
+  expect(output.ok).toBe(false);
+  expect(output.documents[0]!.errors).toEqual([
+    expect.objectContaining({
+      rule: "timeout",
+      message: expect.stringMatching(/did not finish within 2 s/),
+    }),
+  ]);
   expect(Date.now() - started).toBeLessThan(30_000);
+});
+
+const home = { id: "home", name: "Home", route: "/" };
+const settings = { id: "settings", name: "Settings", route: "/settings" };
+
+test("every declared view is measured: a defect only the second view has fails the check and names the view", async () => {
+  const document = await readFile(
+    "tests/fixtures/layout-bundle/views-second-fails.html",
+    "utf8",
+  );
+  const clean = await readFile(
+    "tests/fixtures/layout-bundle/views-clean.html",
+    "utf8",
+  );
+  const { json, ids } = await bundleWith([
+    { document: clean, views: [home, settings] },
+    { document, views: [home, settings] },
+  ]);
+  const all = await runBundle(json, ids, ["--json"]);
+  expect(all.code).toBe(1);
+  const report = parse(all.stdout);
+  expect(report.documents.map((d) => d.ok)).toEqual([true, false]);
+  const errors = report.documents[1]!.views.flatMap((v) => v.errors);
+  expect(errors.length).toBeGreaterThan(0);
+  for (const finding of errors)
+    expect(finding).toMatchObject({ viewId: "settings", route: "/settings" });
+  const text = await runBundle(json, ids, []);
+  expect(text.stdout).toMatch(
+    /error (desktop|mobile) font-size \(view settings #\/settings\)/,
+  );
+  // --proposal limits the check to one document.
+  const only = await runBundle(json, ids, ["--json", "--proposal", ids[0]!]);
+  expect(only.code).toBe(0);
+  expect(parse(only.stdout).documents.map((d) => d.id)).toEqual([ids[0]]);
+  const unknown = await runBundle(json, ids, ["--proposal", "nope"]);
+  expect(unknown.code).toBe(2);
+  expect(JSON.parse(unknown.stderr).error).toMatch(/^Unknown proposal "nope"/);
 });

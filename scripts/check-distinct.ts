@@ -6,9 +6,19 @@ import {
   formatReport,
   type DistinctReport,
   type PixelGrid,
+  type ProposalTimeout,
   type RenderedProposal,
   type TextSample,
 } from "../src/core/distinctiveness";
+import {
+  DOCUMENT_TIMEOUT_DEFAULT_MS,
+  RunBudget,
+  parseCheckArguments,
+  requireFreeProposal,
+  runBounded,
+  timeoutMessage,
+  type Closable,
+} from "../src/core/check-views";
 import { composeFreeDocument, resolveAssetsDir } from "../server/free-document";
 import { launchChromium } from "../src/cli/chromium";
 import { readBounded } from "../server/input";
@@ -25,12 +35,21 @@ import {
  * aborted, and screenshotted at a fixed viewport. Comparison lives in
  * src/core/distinctiveness.ts. Fully offline: nothing leaves the machine, and
  * any attempted request or CSP violation is reported in `attempts`.
+ *
+ * Only the initial view of each document is compared (the first declared view,
+ * or the document as it loads); the other views of a multi-view document are
+ * not looked at. With `--proposal` every proposal is still rendered (the
+ * others are what the proposal is compared with) but only that proposal and
+ * its pairs are reported. Each document has a time budget and the run a global
+ * bound (src/core/check-views.ts); a document that exceeds it is reported in
+ * `timeouts`, not waited for.
  */
 export const VIEWPORT = { width: 1280, height: 800 } as const;
 /** Screenshot pixels averaged into one analysed pixel (1280x800 -> 128x80). */
 export const BLOCK = 10;
 /** Time for scripts and transitions to settle before the screenshot. */
 export const SETTLE_MS = 400;
+/** Playwright's own wait for page operations (loading the frame), per call. */
 export const RENDER_TIMEOUT_MS = 30_000;
 
 export interface CheckOutput extends DistinctReport {
@@ -82,69 +101,74 @@ async function render(
   browser: Browser,
   id: string,
   document: string,
+  track: <C extends Closable>(item: C) => C,
 ): Promise<{ proposal: RenderedProposal; attempts: string[] }> {
-  const context = await browser.newContext({
-    viewport: VIEWPORT,
-    deviceScaleFactor: 1,
-    colorScheme: "light",
-    serviceWorkers: "block",
-  });
+  const context = track(
+    await browser.newContext({
+      viewport: VIEWPORT,
+      deviceScaleFactor: 1,
+      colorScheme: "light",
+      serviceWorkers: "block",
+    }),
+  );
   const attempts = new Set<string>();
-  try {
-    await context.route("**/*", (route) => {
-      attempts.add(route.request().url());
-      return route.abort();
-    });
-    await context.addInitScript(CSP_PROBE);
-    const page = await context.newPage();
-    page.setDefaultTimeout(RENDER_TIMEOUT_MS);
-    await page.setContent(HOST);
-    await page.evaluate(
-      `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = () => done(); f.srcdoc = ${JSON.stringify(document)}; })`,
-    );
-    const frame = await (await page
-      .locator("iframe")
-      .elementHandle())!.contentFrame();
-    if (!frame) throw new Error("the document frame did not load");
-    await page.waitForTimeout(SETTLE_MS);
-    const { text, visuals, csp } = (await frame.evaluate(EXTRACT)) as {
-      text: TextSample[];
-      visuals: number;
-      csp: string[];
-    };
-    const png = await page.screenshot({
-      animations: "disabled",
-      caret: "hide",
-    });
-    for (const entry of csp) attempts.add(entry);
-    // Decode in a separate, unrestricted page: data: only, no network involved.
-    const analysis = await browser.newPage();
-    try {
-      const grid = (await analysis.evaluate(downscale(png))) as PixelGrid;
-      return {
-        proposal: { id, grid, text, visuals },
-        attempts: [...attempts]
-          .filter((url) => !/^(data|about):/.test(url))
-          .map((url) => url.slice(0, 120)),
-      };
-    } finally {
-      await analysis.close();
-    }
-  } finally {
-    await context.close();
-  }
+  await context.route("**/*", (route) => {
+    attempts.add(route.request().url());
+    return route.abort();
+  });
+  await context.addInitScript(CSP_PROBE);
+  const page = await context.newPage();
+  page.setDefaultTimeout(RENDER_TIMEOUT_MS);
+  await page.setContent(HOST);
+  await page.evaluate(
+    `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = () => done(); f.srcdoc = ${JSON.stringify(document)}; })`,
+  );
+  const frame = await (await page
+    .locator("iframe")
+    .elementHandle())!.contentFrame();
+  if (!frame) throw new Error("the document frame did not load");
+  await page.waitForTimeout(SETTLE_MS);
+  const { text, visuals, csp } = (await frame.evaluate(EXTRACT)) as {
+    text: TextSample[];
+    visuals: number;
+    csp: string[];
+  };
+  const png = await page.screenshot({ animations: "disabled", caret: "hide" });
+  for (const entry of csp) attempts.add(entry);
+  // Decode in a separate, unrestricted page: data: only, no network involved.
+  const analysis = track(await browser.newPage());
+  const grid = (await analysis.evaluate(downscale(png))) as PixelGrid;
+  return {
+    proposal: { id, grid, text, visuals },
+    attempts: [...attempts]
+      .filter((url) => !/^(data|about):/.test(url))
+      .map((url) => url.slice(0, 120)),
+  };
 }
 
-/** Composes, renders and compares the free proposals of a bundle. Throws on invalid input or unrenderable documents. */
+/**
+ * Composes, renders and compares the free proposals of a bundle (reporting
+ * only `proposalId` and its pairs when given). Throws on invalid input, an
+ * unknown proposal or an unrenderable document; a document that exceeds its
+ * time budget is reported in `timeouts`, not thrown.
+ */
 export async function checkBundle(
   input: string,
   options: {
     assetsDir?: string | undefined;
+    /** Report only this proposal (the others are still rendered and compared with it). */
+    proposalId?: string | undefined;
+    /** Time budget of one document in ms (default DOCUMENT_TIMEOUT_DEFAULT_MS). */
+    timeoutMs?: number | undefined;
+    /** Bound of the whole run in ms (default: documents x budget, at most RUN_TIMEOUT_MAX_MS). */
+    runTimeoutMs?: number | undefined;
     /** Replaces the default Chromium launch (the CLI passes one that offers to install it). */
     launch?: () => Promise<Browser>;
   } = {},
 ): Promise<CheckOutput> {
   const bundle = importAdaptiveBundle(input);
+  if (options.proposalId !== undefined)
+    requireFreeProposal(bundle.proposals, options.proposalId);
   const assetsRoot = options.assetsDir
     ? await resolveAssetsDir(options.assetsDir, [])
     : undefined;
@@ -172,22 +196,56 @@ export async function checkBundle(
     throw new Error(`Cannot compose: ${problems.join(" | ")}`);
   const browser = await (options.launch ?? launchChromium)();
   try {
+    const documentMs = options.timeoutMs ?? DOCUMENT_TIMEOUT_DEFAULT_MS;
+    const budget = new RunBudget({
+      documentMs,
+      runMs:
+        options.runTimeoutMs ?? RunBudget.runBound(composed.length, documentMs),
+    });
     const rendered: RenderedProposal[] = [];
+    const timeouts: ProposalTimeout[] = [];
     const attempts: Record<string, string[]> = {};
     for (const { id, document } of composed) {
-      const result = await render(browser, id, document);
-      rendered.push(result.proposal);
-      if (result.attempts.length) attempts[id] = result.attempts;
+      const { ms, limit } = budget.next();
+      const started = Date.now();
+      const outcome =
+        ms > 0
+          ? await runBounded(ms, (track) =>
+              render(browser, id, document, track),
+            )
+          : { timedOut: true as const };
+      const elapsedMs = Date.now() - started;
+      if (outcome.timedOut) {
+        timeouts.push({
+          id,
+          elapsedMs,
+          message: timeoutMessage(
+            id,
+            limit,
+            limit === "document" ? documentMs : budget.runBoundMs,
+          ),
+        });
+        continue;
+      }
+      rendered.push({ ...outcome.value.proposal, elapsedMs });
+      if (outcome.value.attempts.length) attempts[id] = outcome.value.attempts;
     }
     return {
-      ...checkDistinctness(rendered),
+      ...checkDistinctness(rendered, {
+        proposalId: options.proposalId,
+        timeouts,
+      }),
       skipped: bundle.proposals
         .filter((spec) => !spec.free)
         .map((spec) => spec.id),
       attempts,
     };
   } finally {
-    await browser.close();
+    // A hung page can keep the browser from closing; do not wait for it forever.
+    await Promise.race([
+      browser.close().catch(() => undefined),
+      new Promise((done) => setTimeout(done, 5_000).unref()),
+    ]);
   }
 }
 
@@ -205,17 +263,15 @@ export function formatOutput(output: CheckOutput): string {
 }
 
 const usage =
-  "Usage: tsx scripts/check-distinct.ts [--assets <dir>] [--json] < bundle.json";
-/** Parses the arguments after the script name; throws the usage text on anything else. */
+  "Usage: tsx scripts/check-distinct.ts [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json";
+/** Parses the arguments after the script name; throws a `CheckUsageError` (the usage text, with the reason when there is one) on anything else. */
 export function parseArguments(args: string[]) {
-  let [assetsDir, json] = [undefined as string | undefined, false];
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--json") json = true;
-    else if (args[i] === "--assets" && args[i + 1])
-      assetsDir = resolve(args[++i]!);
-    else throw new Error(usage);
-  }
-  return { assetsDir, json };
+  const parsed = parseCheckArguments(args, usage);
+  return {
+    ...parsed,
+    assetsDir:
+      parsed.assetsDir === undefined ? undefined : resolve(parsed.assetsDir),
+  };
 }
 
 /** Streams a run reads and writes; `process` supplies them for the real command, tests and the bundled CLI inject their own. */
@@ -228,7 +284,7 @@ export interface CheckIo {
 /**
  * The whole command: arguments (without node and the script), bundle on
  * `io.stdin`, report on `io.stdout`, errors as `{"error"}` JSON on `io.stderr`.
- * Returns the exit code instead of setting it: 0: distinct, 1: a pair is too similar or a proposal is generic, 2: could not run.
+ * Returns the exit code instead of setting it: 0: distinct, 1: a pair is too similar, a proposal is generic or a document timed out, 2: could not run (wrong arguments, unknown proposal, invalid bundle, no browser).
  */
 export async function run(
   argv: string[],
@@ -236,10 +292,10 @@ export async function run(
   options: { launch?: () => Promise<Browser> } = {},
 ): Promise<number> {
   try {
-    const { assetsDir, json } = parseArguments(argv);
+    const { assetsDir, json, proposalId, timeoutMs } = parseArguments(argv);
     const output = await checkBundle(
       await readBounded(io.stdin, MAX_BUNDLE_BYTES),
-      { assetsDir, launch: options.launch },
+      { assetsDir, proposalId, timeoutMs, launch: options.launch },
     );
     io.stdout.write(
       `${json ? JSON.stringify(output) : formatOutput(output)}\n`,
@@ -270,5 +326,7 @@ if (
     stream.on("error", () => undefined);
   void run(process.argv.slice(2), process).then((code) => {
     process.exitCode = code;
+    // A hung page must not keep the process alive after the result is known.
+    setTimeout(() => process.exit(process.exitCode), 100).unref();
   });
 }
