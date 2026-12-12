@@ -401,7 +401,12 @@ describe("a sibling that timed out under --proposal", () => {
     expect(report.ok).toBe(true);
     expect(report.timeouts).toEqual([]);
     expect(report.skippedPairs).toEqual([
-      { a: "three", b: "four", message: sibling.message },
+      {
+        a: "three",
+        b: "four",
+        message: sibling.message,
+        elapsedMs: 10_001,
+      },
     ]);
     expect(report.pairs).toHaveLength(2);
     const text = formatReport(report);

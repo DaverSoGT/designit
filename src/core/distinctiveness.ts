@@ -329,6 +329,8 @@ export interface SkippedPair {
   a: string;
   b: string;
   message: string;
+  /** How long the sibling ran before it timed out, ms. */
+  elapsedMs: number;
 }
 
 export function comparePair(a: Profile, b: Profile): PairFinding {
@@ -405,6 +407,7 @@ export function checkDistinctness(
       a: focus!,
       b: t.id,
       message: t.message,
+      elapsedMs: t.elapsedMs,
     })),
   };
 }

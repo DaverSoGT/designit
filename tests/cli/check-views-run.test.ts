@@ -576,8 +576,12 @@ describe.skipIf(!hasChromium)(
           message: expect.stringContaining(
             `${ids[1]} did not finish within 10 s`,
           ),
+          elapsedMs: expect.any(Number),
         },
       ]);
+      expect(result.json!.skippedPairs[0].elapsedMs).toBeGreaterThanOrEqual(
+        10_000,
+      );
       expect(result.json!.pairs.map((p: any) => [p.a, p.b])).toEqual([
         [ids[0], ids[2]],
       ]);
