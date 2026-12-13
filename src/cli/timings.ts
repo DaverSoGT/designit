@@ -1,5 +1,6 @@
-import { appendFile, mkdir, readFile, stat } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { GUIDE_TOPICS } from "./guide";
 
 /** The environment variable that turns recording on: the path of the JSONL file each command appends to. */
 export const TIMINGS_ENV = "DESIGNIT_TIMINGS";
@@ -93,7 +94,9 @@ export function recordedArgs(argv: string[]): string[] {
   for (let at = 0; at < rest.length && kept.length < MAX_ARGS; at += 1) {
     const arg = rest[at]!;
     if (!arg.startsWith("--")) {
-      if (command === "guide") kept.push(clip(arg));
+      // Only a known topic; any other positional can be a path.
+      if (command === "guide" && GUIDE_TOPICS.some((t) => t.name === arg))
+        kept.push(arg);
       continue;
     }
     const [name, ...inline] = arg.split("=");
@@ -163,6 +166,25 @@ export function timingRecord(run: TimedRun): TimingRecord | undefined {
   };
 }
 
+/** True when `file` is non-empty and its last byte is not a newline. */
+async function unterminated(file: string): Promise<boolean> {
+  let handle;
+  try {
+    handle = await open(file, "r");
+  } catch {
+    return false;
+  }
+  try {
+    const { size } = await handle.stat();
+    if (size === 0) return false;
+    const last = Buffer.alloc(1);
+    await handle.read(last, 0, 1, size - 1);
+    return last[0] !== 0x0a;
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * Appends one line to `file` (created with its folders when missing). The line
  * is written with a single call to a file opened for append (O_APPEND), so
@@ -176,7 +198,10 @@ export async function appendTiming(
 ): Promise<string | undefined> {
   try {
     await mkdir(dirname(file), { recursive: true });
-    await appendFile(file, `${JSON.stringify(record)}\n`, { flag: "a" });
+    const line = `${JSON.stringify(record)}\n`;
+    await appendFile(file, (await unterminated(file)) ? `\n${line}` : line, {
+      flag: "a",
+    });
     return undefined;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code ?? "error";

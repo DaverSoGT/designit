@@ -206,6 +206,33 @@ describe("designit timings recording", () => {
     expect(await readFile(file, "utf8")).not.toContain(root);
   });
 
+  it("never records an unknown guide topic, even when the command fails", async () => {
+    const dir = await fresh();
+    const file = join(dir, "t.jsonl");
+    const result = await cli(["guide", join(dir, "private-brief")], {
+      env: { DESIGNIT_TIMINGS: file },
+    });
+    expect(result.code).toBe(2);
+    const [record, ...rest] = (await lines(file)).map((l) => JSON.parse(l));
+    expect(rest).toEqual([]);
+    expect(record).toMatchObject({ command: "guide", args: [], exit: 2 });
+    expect(await readFile(file, "utf8")).not.toContain("private-brief");
+  });
+
+  it("keeps both runs when the last record has no trailing newline", async () => {
+    const dir = await fresh();
+    const file = join(dir, "t.jsonl");
+    const env = { DESIGNIT_TIMINGS: file };
+    await cli(["guide", "rules"], { env });
+    await writeFile(file, (await readFile(file, "utf8")).trimEnd());
+    await cli(["guide", "checks"], { env });
+    const summary = await cli(["timings", "--file", file, "--json"]);
+    expect(JSON.parse(summary.stdout)).toMatchObject({
+      runs: 2,
+      skippedLines: 0,
+    });
+  });
+
   it("does not record help, version or the timings summary", async () => {
     const dir = await fresh();
     const file = join(dir, "t.jsonl");
@@ -261,6 +288,7 @@ describe("concurrent appends from the built command", () => {
     await symlink(
       resolve("node_modules"),
       join(scratch, "bin", "node_modules"),
+      process.platform === "win32" ? "junction" : "dir",
     );
     await exec(process.execPath, ["scripts/build-cli.mjs", built]);
   }, 120_000);
