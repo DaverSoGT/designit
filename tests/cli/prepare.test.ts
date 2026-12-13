@@ -153,6 +153,10 @@ describe("buildToolsPresent on real directories", () => {
     writeFileSync(file, content);
   }
 
+  // Junctions need no symlink privilege on Windows; targets are absolute.
+  const kind = process.platform === "win32" ? "junction" : "dir";
+  const linkDir = (to: string, at: string) => symlinkSync(to, at, kind);
+
   /** A node_modules folder holding every build tool, the way npm lays it out. */
   function installTools(modules: string) {
     put(join(modules, ".bin", "vite"));
@@ -166,7 +170,7 @@ describe("buildToolsPresent on real directories", () => {
   it("finds the tools when the project is reached through a symlinked directory", () => {
     const base = temp();
     installTools(join(base, "real", "proj", "node_modules"));
-    symlinkSync(join(base, "real"), join(base, "link"), "dir");
+    linkDir(join(base, "real"), join(base, "link"));
     expect(buildToolsPresent(join(base, "link", "proj"))).toBe(true);
     expect(buildToolsPresent(join(base, "real", "proj"))).toBe(true);
   });
@@ -175,10 +179,9 @@ describe("buildToolsPresent on real directories", () => {
     const base = temp();
     installTools(join(base, "store", "node_modules"));
     mkdirSync(join(base, "proj"));
-    symlinkSync(
+    linkDir(
       join(base, "store", "node_modules"),
       join(base, "proj", "node_modules"),
-      "dir",
     );
     expect(buildToolsPresent(join(base, "proj"))).toBe(true);
   });
@@ -188,15 +191,11 @@ describe("buildToolsPresent on real directories", () => {
     mkdirSync(join(base, "proj", "node_modules"), { recursive: true });
     expect(buildToolsPresent(join(base, "proj"))).toBe(false);
     // A symlinked project and a symlinked node_modules without tools too.
-    symlinkSync(join(base, "proj"), join(base, "link"), "dir");
+    linkDir(join(base, "proj"), join(base, "link"));
     expect(buildToolsPresent(join(base, "link"))).toBe(false);
     mkdirSync(join(base, "empty"));
     mkdirSync(join(base, "proj2"));
-    symlinkSync(
-      join(base, "empty"),
-      join(base, "proj2", "node_modules"),
-      "dir",
-    );
+    linkDir(join(base, "empty"), join(base, "proj2", "node_modules"));
     expect(buildToolsPresent(join(base, "proj2"))).toBe(false);
   });
 
@@ -205,7 +204,7 @@ describe("buildToolsPresent on real directories", () => {
     installTools(join(base, "node_modules"));
     mkdirSync(join(base, "proj", "node_modules"), { recursive: true });
     expect(buildToolsPresent(join(base, "proj"))).toBe(false);
-    symlinkSync(base, join(base, "link"), "dir");
+    linkDir(base, join(base, "link"));
     expect(buildToolsPresent(join(base, "link", "proj"))).toBe(false);
   });
 });
