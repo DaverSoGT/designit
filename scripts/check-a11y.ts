@@ -124,7 +124,8 @@ const KEYS = `window.__designitKeys = (() => {
   const deepActive = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
   // The nearest ancestor matching the selector, climbing out of shadow roots (closest stops at their boundary).
   const up = (node, selector) => { for (; node; node = node.getRootNode().host) { const m = node.closest(selector); if (m) return m; } return null; };
-  const within = (root) => [...root.querySelectorAll(FOCUSABLE), ...[...root.querySelectorAll("*")].flatMap((h) => h.shadowRoot ? within(h.shadowRoot) : [])];
+  // A host with an explicit negative tabindex is skipped by Tab together with its shadow subtree.
+  const within = (root) => [...root.querySelectorAll(FOCUSABLE), ...[...root.querySelectorAll("*")].flatMap((h) => h.shadowRoot && !(Number(h.getAttribute("tabindex")) < 0) ? within(h.shadowRoot) : [])];
   const candidates = () => {
     const seenGroups = new Set();
     return within(document).filter((el) => {
@@ -519,11 +520,11 @@ export function formatOutput(output: CheckOutput): string {
   ].join("\n");
 }
 
-const usage = (script: string) =>
-  `Usage: tsx scripts/${script} [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json`;
+const usage =
+  "Usage: tsx scripts/check-a11y.ts [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json";
 /** Parses the arguments after the script name; throws a `CheckUsageError` (the usage text, with the reason when there is one) on anything else. */
-export function parseArguments(args: string[], script = "check-a11y.ts") {
-  const parsed = parseCheckArguments(args, usage(script));
+export function parseArguments(args: string[]) {
+  const parsed = parseCheckArguments(args, usage);
   return {
     ...parsed,
     assetsDir:
@@ -549,15 +550,10 @@ export async function run(
   options: {
     launch?: () => Promise<Browser>;
     axeSource?: string;
-    /** The entry file the usage text names (the standalone wrapper passes its own). */
-    script?: string;
   } = {},
 ): Promise<number> {
   try {
-    const { assetsDir, json, proposalId, timeoutMs } = parseArguments(
-      argv,
-      options.script,
-    );
+    const { assetsDir, json, proposalId, timeoutMs } = parseArguments(argv);
     const output = await checkBundle(
       await readBounded(io.stdin, MAX_BUNDLE_BYTES),
       {

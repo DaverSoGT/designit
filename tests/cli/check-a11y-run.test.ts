@@ -503,6 +503,21 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
     );
   }, 60_000);
 
+  it("does not count the shadow subtree of a host with a negative tabindex as unreached when the two tab stops wrap", async () => {
+    const document = `<!doctype html><html lang="en"><head><title>Wrap</title></head><body><main><h1>Wrap</h1><button>One</button><button>Two</button><div id="h" tabindex="-1"></div></main><script>
+      document.getElementById("h").attachShadow({ mode: "open" }).innerHTML = "<button>Shortcut</button>";
+      const [a, b] = document.querySelectorAll("main > button");
+      addEventListener("keydown", (e) => {
+        if (e.key !== "Tab") return;
+        if (!e.shiftKey && document.activeElement === b) { e.preventDefault(); a.focus(); }
+        if (e.shiftKey && document.activeElement === a) { e.preventDefault(); b.focus(); }
+      });
+    </script></body></html>`;
+    const result = await runCheck(["--json"], bundleOf([{ document }]));
+    expect(result.code).toBe(0);
+    expect(result.json!.errorCount).toBe(0);
+  }, 60_000);
+
   it("follows focus through an open shadow root with four buttons", async () => {
     const clean = await spa("views-clean");
     const shadow = `</main><div id="dates"></div><script>document.getElementById("dates").attachShadow({ mode: "open" }).innerHTML = "<button>Mon</button><button>Tue</button><button>Wed</button><button>Thu</button>";</script>`;

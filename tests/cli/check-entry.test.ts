@@ -70,7 +70,7 @@ describe("the standalone check entry points", () => {
     expect(result.code).toBe(2);
     expect(result.stdout).toBe("");
     expect(JSON.parse(result.stderr).error).toMatch(
-      /^Usage: tsx scripts\/check-a11y-cli\.ts \[--assets <dir>\]/,
+      /^Usage: tsx scripts\/check-a11y\.ts \[--assets <dir>\]/,
     );
   }, 60_000);
 
