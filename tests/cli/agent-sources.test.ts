@@ -962,3 +962,115 @@ describe("round speed: parallel implementers, bounded loops, incremental verific
     });
   });
 });
+
+describe("round blocker and recheck scope", () => {
+  const section = (text: string, from: string, to: string) => {
+    const start = text.indexOf(from);
+    const end = text.indexOf(to, start);
+    expect(start, from).toBeGreaterThanOrEqual(0);
+    expect(end, to).toBeGreaterThan(start);
+    return text.slice(start, end);
+  };
+  const verifier = () => sourceText(join("agents", "design-verifier.md"));
+  const skill = () => sourceText(join(SKILL_DIR, "SKILL.md"));
+
+  for (const name of ["design-implementer", "design-implementer-fallback"]) {
+    it(`${name} treats wrong surface shape as a blocker and missing brief content as an advisory`, () => {
+      const text = sourceText(join("agents", `${name}.md`));
+      const blockers = section(
+        text,
+        "What blocks, only what is broken.",
+        "Everything else is an advisory",
+      );
+      expect(blockers).toMatch(/shape is not the one of its declared surface/);
+      expect(blockers).toMatch(/dashboard with no sidebar or top bar shell/);
+      expect(blockers).toMatch(/mobile app with no bottom tab bar or stack/);
+      expect(blockers).toMatch(/navigation shell/);
+      expect(blockers).toMatch(/only stacked sections of one page/);
+      const advisories = section(
+        text,
+        "Everything else is an advisory",
+        "Do not spend fix rounds on advisories",
+      );
+      expect(advisories).toMatch(/brief content that is missing or out of place/);
+      expect(advisories).not.toMatch(/shape/);
+    });
+  }
+
+  it("does not authorize the verifier to install its own tooling", () => {
+    const text = verifier();
+    expect(text).toMatch(/Do not install anything/);
+    expect(text).not.toMatch(/the only install you may run/i);
+    expect(text).not.toMatch(/only install[^.]*probe tooling/i);
+    expect(text).not.toMatch(/may run is the probe/i);
+    expect(text).not.toMatch(/npm install/);
+  });
+
+  it("re-runs a CLI check in a later pass only when its criterion failed", () => {
+    const text = verifier();
+    expect(text).toMatch(
+      /in a later pass[^.]*only the (CLI )?checks? of the criteria that failed/i,
+    );
+    expect(text).toMatch(/layout[^.]*criteria 2 and 4|criteria 2 and 4[^.]*layout/);
+    expect(text).toMatch(/a11y[^.]*criteria 8 and 9|criteria 8 and 9[^.]*a11y/);
+    expect(text).toMatch(/never (run )?a check whose criterion did not fail/i);
+    expect(text).toMatch(/failed only[^.]*Save[^.]*no (CLI )?check/i);
+    expect(text).not.toMatch(
+      /in a later pass, with `--proposal <id>` for each changed document/,
+    );
+    expect(text).toMatch(/the skill (already )?(runs|re-checks)[^.]*changed/i);
+  });
+
+  it("names one input directory for concepts.json and project.json in the skill and the verifier", () => {
+    const v = verifier();
+    const s = skill();
+    expect(v).toContain("`work/concepts.json`");
+    expect(v).toContain("`work/project.json`");
+    expect(v).not.toMatch(/round directory also holds `project\.json`/);
+    expect(s).toContain("`<round dir>/work/concepts.json`");
+    expect(s).toMatch(
+      /output directory[^.]*(is )?the same (folder|directory)[^.]*`<round dir>\/work`|same `<round dir>\/work`[^.]*output/i,
+    );
+    expect(s).toContain("`<round dir>/work/project.json`");
+    for (const name of ["design-concepts", "design-concepts-fallback"]) {
+      const c = sourceText(join("agents", `${name}.md`));
+      expect(c).toMatch(/The task names an input directory and an output directory/);
+      expect(c).toMatch(/Write two files in the output directory/);
+    }
+  });
+
+  it("names the commands that record timings instead of every designit command", () => {
+    const setup = section(
+      skill(),
+      "**Round setup, before the first command.**",
+      "**Blockers and advisories",
+    );
+    expect(setup).not.toMatch(/each `designit` command appends/);
+    for (const c of [
+      "`request`",
+      "`serve`",
+      "`validate`",
+      "`detect`",
+      "`check distinct`",
+      "`check layout`",
+      "`check a11y`",
+      "`to-design`",
+      "`guide`",
+      "`assemble`",
+    ])
+      expect(setup, c).toContain(c);
+    expect(setup).toMatch(/not (recorded|`timings`)[^.]*`install-browser`/);
+  });
+
+  it("keeps the browser coverage the CLI cannot give, and leaves axe and traps to designit check a11y", () => {
+    const text = verifier();
+    expect(text).toMatch(/visible focus indicator/i);
+    expect(text).toMatch(/browser Back/);
+    expect(text).toMatch(/noninitial/);
+    expect(text).toMatch(/both widths/);
+    expect(text).toMatch(
+      /axe and keyboard traps[^.]*every view at both widths[^.]*`designit check a11y`/i,
+    );
+    expect(text).toMatch(/do not repeat (them|axe)/i);
+  });
+});
