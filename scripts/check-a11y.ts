@@ -105,7 +105,7 @@ const AXE_RUN = `(async () => {
 })()`;
 /** Keyboard helpers of the page: the focus state, the focusable elements, a reset of the tab order's starting point. */
 const KEYS = `window.__designitKeys = (() => {
-  const ids = new WeakMap(), roots = new Map();
+  const ids = new WeakMap();
   let next = 0;
   const idOf = (el) => { let i = ids.get(el); if (!i) { i = ++next; ids.set(el, i); } return i; };
   const MODAL = 'dialog:modal, [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
@@ -133,7 +133,6 @@ const KEYS = `window.__designitKeys = (() => {
       return true;
     });
   };
-  const inside = (root, node) => { for (; node; node = node.getRootNode().host) if (root.contains(node)) return true; return false; };
   return {
     count: () => { const c = candidates(); return { focusable: c.length, presses: c.reduce((n, el) => n + partsOf(el), 0) }; },
     // A focusable-by-script marker at the start (or end) of the page that holds the tab order's starting point: Tab then goes to the first stop, Shift+Tab to the last, whatever was focused or navigated to before.
@@ -152,8 +151,7 @@ const KEYS = `window.__designitKeys = (() => {
       const a = deepActive();
       if (!a || a === document.body || a === document.documentElement) return { at: "document" };
       const m = up(a, MODAL);
-      if (m) roots.set(idOf(m), m);
-      return { at: "element", id: idOf(a), label: label(a), ...(m && { modal: idOf(m) }), ...(partsOf(a) > 1 && { parts: partsOf(a) }) };
+      return { at: "element", id: idOf(a), label: label(a), ...(m && { modal: idOf(m), modalLabel: label(m) }), ...(partsOf(a) > 1 && { parts: partsOf(a) }) };
     },
     unreached: (visited) => {
       const seen = new Set(visited);
@@ -165,25 +163,6 @@ const KEYS = `window.__designitKeys = (() => {
       }
       return n;
     },
-    focusModal: (id) => { const m = roots.get(id), first = m && within(m)[0]; if (first) first.focus({ preventScroll: true }); },
-    // A native modal dialog: whether it refuses Escape, judged by a cancelable cancel event (nothing is closed); undefined for any other modal.
-    refusesCancel: (id) => {
-      const m = roots.get(id);
-      if (!m || !m.matches("dialog:modal")) return undefined;
-      const e = new Event("cancel", { cancelable: true });
-      m.dispatchEvent(e);
-      return e.defaultPrevented;
-    },
-    // Whether focus is now outside the dialog (or outside the page).
-    left: (id) => { const m = roots.get(id), a = deepActive(); return !(document.hasFocus() && a && m && inside(m, a)); },
-    // Escape counts when the dialog is gone or no longer modal; its handler may take a moment, so wait up to 500 ms.
-    escaped: (id) => new Promise((done) => {
-      const t0 = Date.now(), tick = () => {
-        const m = roots.get(id), gone = !m || !m.isConnected || !m.checkVisibility({ checkVisibilityCSS: true }) || !m.matches(MODAL);
-        gone || Date.now() - t0 > 500 ? done(gone) : setTimeout(tick, 50);
-      };
-      tick();
-    }),
   };
 })()`;
 
@@ -197,16 +176,12 @@ type Evaluate = (expression: string) => Promise<unknown>;
 
 /**
  * One Tab (or Shift+Tab) pass over the page: where focus was after each press, and the verdict of `judgeRun`.
- * `escapes` remembers, per modal dialog, whether Escape closed it in this view; the verdict holds for the backward pass.
- * A native modal <dialog> is never given a physical Escape (Chromium would not let a second one cancel it, and it
- * would close a dialog that refused the first): a cancelable `cancel` event stands in and nothing is closed.
  */
 async function tabPass(
   page: Page,
   run: Evaluate,
   direction: Direction,
   steps: number,
-  escapes: Map<number, boolean>,
 ) {
   // Focus goes to the frame so that the key presses reach the document; the marker sets where the order starts.
   await page.evaluate(`document.querySelector("iframe").focus()`);
@@ -218,69 +193,46 @@ async function tabPass(
   }
   await run(`window.__designitKeys.finish()`);
   const suspect = suspectTrap(states);
-  // A modal dialog the order visits holds focus on purpose: it is a trap only when Escape does not close it.
-  const modal = suspect
-    ? suspect.modal
-    : states.flatMap((state) =>
-        state.at === "element" && state.modal !== undefined
-          ? [state.modal]
-          : [],
-      )[0];
   let unreached: number | undefined;
-  let escaped: boolean | undefined;
-  if (modal !== undefined) {
-    escaped = escapes.get(modal);
-    if (escaped === undefined) {
-      const refuses = (await run(
-        `window.__designitKeys.refusesCancel(${modal})`,
-      )) as boolean | undefined;
-      if (refuses !== undefined) escaped = !refuses;
-      else {
-        await run(`window.__designitKeys.focusModal(${modal})`);
-        await page.keyboard.press("Escape");
-        escaped = (await run(
-          `window.__designitKeys.escaped(${modal})`,
-        )) as boolean;
-        if (escaped) {
-          // A dialog that is gone (or no longer modal) must also let Tab reach what is outside it.
-          await page.keyboard.press("Tab");
-          escaped = (await run(
-            `window.__designitKeys.left(${modal})`,
-          )) as boolean;
-        }
-      }
-      escapes.set(modal, escaped);
-    }
-  } else if (suspect && (suspect.kind === "cycle" || suspect.onDocument)) {
-    // Whether the focus held is a trap depends on what it keeps from reaching.
+  // What held focus keeps from reaching matters only outside a modal dialog (focus held in one is an advisory).
+  if (
+    suspect &&
+    suspect.modal === undefined &&
+    (suspect.kind === "cycle" || suspect.onDocument)
+  )
     unreached = (await run(
       `window.__designitKeys.unreached(${JSON.stringify(
         states.flatMap((state) => (state.at === "element" ? [state.id] : [])),
       )})`,
     )) as number;
-  }
-  return judgeRun(direction, { states, unreached, escaped });
+  return judgeRun(direction, { states, unreached });
 }
 
 /** Tab forward, then Shift+Tab backward, over the document in its current view. */
 async function probeKeyboard(
   page: Page,
   run: Evaluate,
-  escapes: Map<number, boolean>,
 ): Promise<ViewA11yMeasurement["keyboard"]> {
   const { presses } = (await run(`window.__designitKeys.count()`)) as {
     focusable: number;
     presses: number;
   };
   const steps = Math.min(MAX_TAB_STEPS, presses + TAB_STEP_MARGIN);
-  const forward = await tabPass(page, run, "forward", steps, escapes);
-  const backward = await tabPass(page, run, "backward", steps, escapes);
+  const forward = await tabPass(page, run, "forward", steps);
+  const backward = await tabPass(page, run, "backward", steps);
   return {
     tabStops: forward.stops,
     tabStopsBackward: backward.stops,
     ...(presses + TAB_STEP_MARGIN > MAX_TAB_STEPS && { capped: true }),
     traps: [forward.trap, backward.trap].filter(
       (trap): trap is NonNullable<typeof trap> => trap !== undefined,
+    ),
+    // One note per dialog, whichever direction found it.
+    notes: [forward.warning, backward.warning].filter(
+      (note, index, all): note is NonNullable<typeof note> =>
+        note !== undefined &&
+        all.findIndex((other) => other?.targets?.[0] === note.targets?.[0]) ===
+          index,
     ),
   };
 }
@@ -379,8 +331,7 @@ async function checkWidth(
       `window.__csp || []`,
     )) as string[])
       attempts.add(entry);
-    // Escape is judged again in every view: a dialog that closed in one view may refuse it in the next.
-    const keyboard = await probeKeyboard(page, inWorld, new Map());
+    const keyboard = await probeKeyboard(page, inWorld);
     // A view still changing when a settle wait gave up is checked as it stood, and flagged.
     measurements.push({
       violations,

@@ -93,7 +93,7 @@ const el = (
   at: "element",
   id,
   label: `el${id}`,
-  ...(modal !== undefined && { modal }),
+  ...(modal !== undefined && { modal, modalLabel: `dialog#d${modal}` }),
 });
 const out: TabState = { at: "outside" };
 const doc: TabState = { at: "document" };
@@ -182,53 +182,49 @@ describe("suspectTrap and judgeRun", () => {
     expect(judgeRun("forward", { states, unreached: 0 }).trap).toBeUndefined();
   });
 
-  it("accepts a cycle inside a modal dialog that Escape closes, and flags one it does not", () => {
-    const states = [el(1, 9), el(2, 9), el(1, 9), el(2, 9)];
-    expect(suspectTrap(states)).toMatchObject({ kind: "cycle", modal: 9 });
-    expect(
-      judgeRun("forward", { states, unreached: 5, escaped: true }).trap,
-    ).toBeUndefined();
-    const verdict = judgeRun("forward", {
-      states,
-      unreached: 5,
-      escaped: false,
-    });
-    expect(verdict.trap).toMatchObject({
-      rule: "keyboard-trap",
-      detail: { direction: "forward", kind: "modal" },
-    });
-    expect(verdict.trap!.message).toContain(
-      "focus is held inside a modal dialog (el1, el2) and Escape does not close it",
-    );
-  });
+  const modalWarning = {
+    rule: "modal-focus",
+    message:
+      "Focus stays inside a modal dialog; make sure Escape or a visible close control dismisses it.",
+    targets: ["dialog#d9"],
+  };
 
-  it("flags a modal dialog the order merely visits (no loop) when it holds focus and Escape does not close it", () => {
-    const states = [el(2, 9), el(3, 9), out, el(2, 9)];
-    expect(suspectTrap(states)).toBeUndefined();
-    expect(judgeRun("forward", { states }).trap).toBeUndefined();
-    expect(judgeRun("forward", { states, escaped: true }).trap).toBeUndefined();
-    expect(judgeRun("forward", { states, escaped: false }).trap).toMatchObject({
-      rule: "keyboard-trap",
-      targets: ["el2", "el3"],
-      detail: { direction: "forward", kind: "modal" },
+  it("takes focus held in a modal dialog for a warning, never a trap: a cycle, one stuck element, or a pass the browser chrome interrupts", () => {
+    const cycle = [el(1, 9), el(2, 9), el(1, 9), el(2, 9)];
+    expect(suspectTrap(cycle)).toMatchObject({ kind: "cycle", modal: 9 });
+    expect(judgeRun("forward", { states: cycle, unreached: 5 })).toEqual({
+      stops: 2,
+      warning: modalWarning,
+    });
+    const stuck = [el(1, 9), el(1, 9), el(1, 9)];
+    expect(judgeRun("backward", { states: stuck })).toEqual({
+      stops: 1,
+      warning: modalWarning,
+    });
+    // A native modal dialog: Tab leaves for the browser chrome and comes back into it.
+    const native = [el(2, 9), el(3, 9), out, el(2, 9)];
+    expect(suspectTrap(native)).toBeUndefined();
+    expect(judgeRun("forward", { states: native })).toEqual({
+      stops: 2,
+      warning: modalWarning,
     });
   });
 
-  it("does not flag an aria-modal dialog that is tabbed through while focus also reaches page elements outside it", () => {
+  it("gives no modal warning when focus also reaches page elements outside the dialog", () => {
     const states = [el(1), el(2, 9), el(3, 9), el(4), out];
     expect(suspectTrap(states)).toBeUndefined();
-    expect(
-      judgeRun("forward", { states, escaped: false }).trap,
-    ).toBeUndefined();
+    expect(judgeRun("forward", { states })).toEqual({ stops: 4 });
   });
 
   it("does not excuse a cycle whose elements are not all in the same modal dialog", () => {
     const states = [el(1, 9), el(2), el(1, 9), el(2)];
     expect(suspectTrap(states)).toMatchObject({ kind: "cycle" });
     expect(suspectTrap(states)!.modal).toBeUndefined();
-    expect(
-      judgeRun("backward", { states, unreached: 1, escaped: true }).trap,
-    ).toMatchObject({ detail: { direction: "backward", kind: "cycle" } });
+    const verdict = judgeRun("backward", { states, unreached: 1 });
+    expect(verdict.trap).toMatchObject({
+      detail: { direction: "backward", kind: "cycle" },
+    });
+    expect(verdict.warning).toBeUndefined();
   });
 
   it("reports the first trap in the sequence", () => {
@@ -281,6 +277,32 @@ describe("checkA11y", () => {
     expect(d!.viewResults).toEqual([
       { ...home, ok: true, errorCount: 0, warningCount: 0, tabStops: 3 },
       { ...settings, ok: true, errorCount: 0, warningCount: 0, tabStops: 3 },
+    ]);
+  });
+
+  it("reports a modal-focus note as a warning on its view and width: the check still passes", () => {
+    const note = {
+      rule: "modal-focus",
+      message: "Focus stays inside a modal dialog",
+      targets: ["dialog#d9"],
+    };
+    const report = checkA11y([
+      {
+        id: "p1",
+        declared: [
+          {
+            view: home,
+            frames: frames({
+              ...clean,
+              keyboard: { ...clean.keyboard, notes: [note] },
+            }),
+          },
+        ],
+      },
+    ]);
+    expect(report).toMatchObject({ ok: true, errorCount: 0, warningCount: 2 });
+    expect(report.documents[0]!.views[0]!.warnings).toEqual([
+      { ...note, viewId: "home", route: "/" },
     ]);
   });
 

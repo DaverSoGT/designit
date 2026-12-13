@@ -353,38 +353,6 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
     );
   }, 60_000);
 
-  it("accepts a modal dialog that Escape closes and flags one that it does not", async () => {
-    const open = await spa("views-modal");
-    const ok = await runCheck(["--json"], bundleOf([open]));
-    expect(ok.code).toBe(0);
-    expect(ok.json!.documents[0].views.flatMap((v: any) => v.errors)).toEqual(
-      [],
-    );
-    const stuck = await runCheck(
-      ["--json"],
-      bundleOf([
-        {
-          ...open,
-          document: open.document.replace(
-            'if (e.key === "Escape") dialog.hidden = true; /* ESCAPE */',
-            "",
-          ),
-        },
-      ]),
-    );
-    expect(stuck.code).toBe(1);
-    const errors = stuck.json!.documents[0].views.flatMap((v: any) => v.errors);
-    expect(errors.length).toBeGreaterThan(0);
-    expect(errors[0]).toMatchObject({
-      rule: "keyboard-trap",
-      viewId: "settings",
-      detail: { kind: "modal" },
-    });
-    expect(errors[0].message).toMatch(
-      /^focus is held inside a modal dialog \(.*\) and Escape does not close it$/,
-    );
-  }, 60_000);
-
   const modal = async (escape: string) => {
     const open = await spa("views-modal");
     const document = open.document.replace(
@@ -395,27 +363,46 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
   };
   const errorsOf = (r: { json?: Record<string, any> }) =>
     r.json!.documents[0].views.flatMap((v: any) => v.errors);
-
-  it("flags a modal that stays open when its Escape handler only blurs the focused button", async () => {
-    const result = await modal("document.activeElement.blur();");
-    expect(result.code).toBe(1);
-    expect(errorsOf(result)).toContainEqual(
-      expect.objectContaining({
-        rule: "keyboard-trap",
-        detail: expect.objectContaining({ kind: "modal" }),
-      }),
-    );
-  }, 60_000);
-
-  it("accepts an ARIA modal whose Escape ends modality and moves focus out while the panel stays visible", async () => {
-    const result = await modal(
-      '{ dialog.setAttribute("aria-modal", "false"); inside.length = 0; document.querySelector("nav a").focus(); }',
-    );
+  /** Focus held in a modal dialog is one warning per width in each listed view, never an error. */
+  const expectModalFocus = (
+    result: Awaited<ReturnType<typeof runCheck>>,
+    ids: string[],
+  ) => {
     expect(result.code).toBe(0);
     expect(errorsOf(result)).toEqual([]);
-  }, 60_000);
+    for (const view of result.json!.documents[0].views)
+      expect(
+        view.warnings.filter((w: any) => w.rule === "modal-focus"),
+      ).toEqual(
+        ids.includes(view.documentView.id)
+          ? [
+              expect.objectContaining({
+                message:
+                  "Focus stays inside a modal dialog; make sure Escape or a visible close control dismisses it.",
+                targets: [expect.any(String)],
+              }),
+            ]
+          : [],
+      );
+  };
 
-  it("carries state across views: a view still sees what an earlier one populated after its dialog was dismissed", async () => {
+  it.each([
+    ["Escape closes the dialog", "dialog.hidden = true;"],
+    ["Escape does nothing", ""],
+    ["Escape only blurs the focused button", "document.activeElement.blur();"],
+    [
+      "Escape closes it after 200 ms",
+      "setTimeout(() => (dialog.hidden = true), 200);",
+    ],
+  ])(
+    "takes focus held in a modal dialog for a warning, whatever Escape does (%s)",
+    async (_, escape) => {
+      expectModalFocus(await modal(escape), ["settings"]);
+    },
+    60_000,
+  );
+
+  it("carries state across views: a view still sees what an earlier one populated after a view that opened a modal dialog", async () => {
     const open = await spa("views-modal");
     const document = open.document
       .replace(
@@ -438,14 +425,6 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
       expect(view.errors).toContainEqual(
         expect.objectContaining({ rule: "button-name", impact: "critical" }),
       );
-  }, 60_000);
-
-  it("waits a moment for a dialog whose Escape handler closes it after 200 ms", async () => {
-    const result = await modal(
-      "setTimeout(() => (dialog.hidden = true), 200);",
-    );
-    expect(result.code).toBe(0);
-    expect(result.json!.errorCount).toBe(0);
   }, 60_000);
 
   it("still fails an unnamed button when the document replaces window.axe", async () => {
@@ -481,36 +460,14 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
     ).toEqual([6, 6]);
   }, 60_000);
 
-  describe("a modal dialog whose buttons are in an open shadow root", () => {
-    const shadowModal = async (escape: string) => {
-      const open = await spa("views-modal-shadow");
-      const document = open.document.replace(
-        "dialog.hidden = true; /* ESCAPE */",
-        escape,
-      );
-      return runCheck(["--json"], bundleOf([{ ...open, document }]));
-    };
+  it("takes focus held in a modal dialog whose buttons are in an open shadow root for a warning", async () => {
+    const open = await spa("views-modal-shadow");
+    expectModalFocus(await runCheck(["--json"], bundleOf([open])), [
+      "settings",
+    ]);
+  }, 60_000);
 
-    it("still gets the modal trap finding when Escape does not close it", async () => {
-      const result = await shadowModal("");
-      expect(result.code).toBe(1);
-      expect(errorsOf(result)).toContainEqual(
-        expect.objectContaining({
-          rule: "keyboard-trap",
-          viewId: "settings",
-          detail: expect.objectContaining({ kind: "modal" }),
-        }),
-      );
-    }, 60_000);
-
-    it("is offered Escape and passes when Escape closes it (not failed as a cycle)", async () => {
-      const result = await shadowModal("dialog.hidden = true;");
-      expect(result.code).toBe(0);
-      expect(result.json!.errorCount).toBe(0);
-    }, 60_000);
-  });
-
-  it("judges Escape in each view: a reusable dialog that closes on Escape in the first view but refuses it in the second is a trap there", async () => {
+  it("warns in each view that shows a reusable modal dialog", async () => {
     const open = await spa("views-modal");
     const dialog = /<div role="dialog"[\s\S]*?<\/div>\s*(?=<\/section>)/.exec(
       open.document,
@@ -520,10 +477,6 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
       .replace("</main>", `${dialog}</main>`)
       .replace('location.hash === "#/settings"', "true")
       .replace(
-        'if (e.key === "Escape") dialog.hidden = true; /* ESCAPE */',
-        'if (e.key === "Escape" && location.hash !== "#/settings") dialog.hidden = true;',
-      )
-      .replace(
         'dialog.addEventListener("keydown"',
         'dialog.hidden = false; inside[0].focus(); dialog.addEventListener("keydown"',
       );
@@ -531,22 +484,10 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
       ["--json"],
       bundleOf([{ ...open, document }]),
     );
-    expect(result.code).toBe(1);
-    const views = result.json!.documents[0].views;
-    expect(views).toHaveLength(4);
-    for (const view of views) {
-      const traps = view.errors.filter((e: any) => e.rule === "keyboard-trap");
-      if (view.documentView.id === "settings")
-        expect(traps).toContainEqual(
-          expect.objectContaining({
-            detail: expect.objectContaining({ kind: "modal" }),
-          }),
-        );
-      else expect(traps).toEqual([]);
-    }
+    expectModalFocus(result, ["home", "settings"]);
   }, 60_000);
 
-  it("flags a native modal dialog whose cancel event is prevented, in every view and width", async () => {
+  it("takes a native modal dialog whose cancel event is prevented for a warning in every view and width, named in the plain report", async () => {
     const clean = await spa("views-clean");
     const dialog = `</main><dialog aria-label="Schedule"><button>Cancel</button><button>Go</button></dialog><script>const d = document.querySelector("dialog"); d.addEventListener("cancel", (e) => e.preventDefault()); d.showModal();</script>`;
     const document = clean.document.replace("</main>", dialog);
@@ -554,16 +495,12 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
       ["--json"],
       bundleOf([{ ...clean, document }]),
     );
-    expect(result.code).toBe(1);
-    const views = result.json!.documents[0].views;
-    expect(views).toHaveLength(4);
-    for (const view of views)
-      expect(view.errors).toContainEqual(
-        expect.objectContaining({
-          rule: "keyboard-trap",
-          detail: expect.objectContaining({ kind: "modal" }),
-        }),
-      );
+    expect(result.json!.documents[0].views).toHaveLength(4);
+    expectModalFocus(result, ["home", "settings"]);
+    const text = await runCheck([], bundleOf([{ ...clean, document }]));
+    expect(text.stdout).toContain(
+      'warning desktop modal-focus (view home #/): Focus stays inside a modal dialog; make sure Escape or a visible close control dismisses it. [dialog "Schedule"]',
+    );
   }, 60_000);
 
   it("follows focus through an open shadow root with four buttons", async () => {

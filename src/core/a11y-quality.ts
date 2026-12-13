@@ -7,9 +7,9 @@
  *
  * Blocker policy (the human's choice, «Solo lo roto»): an axe violation with
  * `serious` or `critical` impact and a keyboard trap are hard findings and fail
- * the check; `moderate` and `minor` violations, and a view that was still
- * changing when it was checked, are warnings (advisories) that never change the
- * outcome.
+ * the check; `moderate` and `minor` violations, focus held in a modal dialog
+ * (`modal-focus`) and a view that was still changing when it was checked, are
+ * warnings (advisories) that never change the outcome.
  */
 import { VIEWS, type ViewName } from "./layout-quality";
 import type { DeclaredView } from "./check-views";
@@ -31,7 +31,7 @@ export const MAX_TARGET_CHARS = 100;
 export const MAX_REPORT_LINES_PER_VIEW = 12;
 
 export interface A11yFinding {
-  /** An axe rule id (`button-name`), or `keyboard-trap`, `unsettled`, `timeout`. */
+  /** An axe rule id (`button-name`), or `keyboard-trap`, `modal-focus`, `unsettled`, `timeout`. */
   rule: string;
   /** axe's impact; absent for the other findings. */
   impact?: A11yImpact;
@@ -109,8 +109,9 @@ export type TabState =
       id: number;
       /** A short selector of the element. */
       label: string;
-      /** The modal dialog the element is inside, when it is inside one. */
+      /** The modal dialog the element is inside, when it is inside one, and a short label of that dialog. */
       modal?: number;
+      modalLabel?: string;
       /** How many Tab presses the element may take by itself (a time or date field has one stop per segment); default 1. */
       parts?: number;
     };
@@ -122,7 +123,7 @@ export interface TrapSuspect {
   kind: "stuck" | "cycle";
   /** The elements held (the repeating ones; the one stuck on). */
   labels: string[];
-  /** Set when every element held is in the same modal dialog. */
+  /** Set when every element held is in the same modal dialog (focus contained in a dialog is not a trap: see `judgeRun`). */
   modal?: number;
   /** Focus stayed on the document itself, not on an element. */
   onDocument?: boolean;
@@ -136,7 +137,7 @@ export interface TrapSuspect {
  * an element it already visited without leaving the page in between (the
  * browser's own order leaves the page after the last stop, so a return means a
  * script moved focus). Whether that is a trap depends on what else could be
- * focused and on a dialog's Escape: see `judgeRun`.
+ * focused: see `judgeRun`.
  */
 export function suspectTrap(states: TabState[]): TrapSuspect | undefined {
   let run: Extract<TabState, { at: "element" }>[] = [];
@@ -186,61 +187,51 @@ export interface TabRun {
   states: TabState[];
   /** Focusable elements this run never reached (the runner checks only when `suspectTrap` suspects something). */
   unreached?: number;
-  /** Whether Escape closed the modal dialog that held focus (the runner presses it only for a suspected modal). */
-  escaped?: boolean;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const modalTrap = (direction: Direction, labels: string[]): A11yFinding => ({
-  rule: "keyboard-trap",
-  message: `focus is held inside a modal dialog (${labels.join(", ")}) and Escape does not close it`,
-  targets: labels,
-  detail: { direction, kind: "modal" },
+/** Focus held in a modal dialog: an advisory, never a trap (WCAG 2.1.2: a dialog is expected to contain focus while it offers a way out, which the check cannot judge). */
+const modalWarning = (label: string): A11yFinding => ({
+  rule: "modal-focus",
+  message:
+    "Focus stays inside a modal dialog; make sure Escape or a visible close control dismisses it.",
+  targets: [label],
 });
 
 /**
- * Tab stops of a run and, when focus is held, the trap. Not a trap: a cycle
- * through everything that can be focused, and a modal dialog that Escape
- * closes. A trap: focus that does not move on, a cycle that leaves focusable
- * elements out of reach, a modal dialog that Escape does not close.
+ * Tab stops of a run and, when focus is held, the trap. A trap: focus that
+ * does not move on, or a cycle that leaves focusable elements out of reach.
+ * Not a trap, but a `modal-focus` warning: focus held in a modal dialog (a loop
+ * inside it, or every element reached is inside one, though the browser's own
+ * chrome may interrupt the order). Not a trap at all: a cycle through
+ * everything that can be focused.
  */
 export function judgeRun(
   direction: Direction,
   run: TabRun,
-): { stops: number; trap?: A11yFinding } {
-  const stops = new Set(
-    run.states.flatMap((state) => (state.at === "element" ? [state.id] : [])),
-  ).size;
+): { stops: number; trap?: A11yFinding; warning?: A11yFinding } {
+  const elements = run.states.flatMap((state) =>
+    state.at === "element" ? [state] : [],
+  );
+  const stops = new Set(elements.map((state) => state.id)).size;
   const suspect = suspectTrap(run.states);
-  if (!suspect) {
-    // No loop, but the order visited a modal dialog that Escape did not close.
-    const held = [
-      ...new Set(
-        run.states.flatMap((state) =>
-          state.at === "element" && state.modal !== undefined
-            ? [state.label]
-            : [],
-        ),
-      ),
-    ].slice(0, MAX_TARGETS_PER_FINDING);
-    // Held only when no element outside a dialog was reached (a dialog with an ordinary tab order is left behind).
-    const left = run.states.some(
-      (state) => state.at === "element" && state.modal === undefined,
+  const contained = suspect
+    ? suspect.modal !== undefined
+    : elements.length > 0 && elements.every((s) => s.modal !== undefined);
+  if (contained) {
+    const dialog = elements.find(
+      (s) => s.modal !== undefined && (!suspect || s.modal === suspect.modal),
     );
-    return run.escaped === false && held.length && !left
-      ? { stops, trap: modalTrap(direction, held) }
-      : { stops };
+    return { stops, warning: modalWarning(dialog?.modalLabel ?? "dialog") };
   }
+  if (!suspect) return { stops };
   const key = direction === "forward" ? "Tab" : "Shift+Tab";
   const unreached = run.unreached ?? 0;
   const labels = suspect.labels.slice(0, MAX_TARGETS_PER_FINDING);
   const held = labels.join(", ");
   let message: string;
-  if (suspect.modal !== undefined) {
-    if (run.escaped === true) return { stops };
-    return { stops, trap: modalTrap(direction, labels) };
-  } else if (suspect.onDocument) {
+  if (suspect.onDocument) {
     if (unreached < 1) return { stops };
     message = `${key} never moves focus onto the page although it has ${plural(unreached, "focusable element")}`;
   } else if (suspect.kind === "cycle") {
@@ -278,6 +269,8 @@ export interface ViewA11yMeasurement {
     capped?: boolean;
     /** Trap findings (hard), from `judgeRun`. */
     traps: A11yFinding[];
+    /** Advisories of the probe (`modal-focus`), from `judgeRun`. */
+    notes?: A11yFinding[];
   };
   /** Set when the view was still changing when the wait after the hash switch hit its cap: the ms waited. */
   unsettledMs?: number;
@@ -371,7 +364,11 @@ function evaluateView(
     tabStopsBackward: measured.keyboard.tabStopsBackward,
     ...(measured.keyboard.capped && { tabStopsCapped: true as const }),
     errors: stamp([...axe.errors, ...measured.keyboard.traps]),
-    warnings: stamp([...axe.warnings, ...unsettled]),
+    warnings: stamp([
+      ...axe.warnings,
+      ...(measured.keyboard.notes ?? []),
+      ...unsettled,
+    ]),
   };
 }
 

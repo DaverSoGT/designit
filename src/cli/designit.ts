@@ -122,11 +122,13 @@ Usage:
       declared view at both frame widths, and runs axe-core on each (embedded
       in this command: nothing is installed or fetched) and a keyboard probe
       (Tab, then Shift+Tab, up to 100 presses each). Serious and critical axe
-      violations and keyboard traps (focus held in a region that is not a
-      modal dialog Escape closes) fail the check; moderate and minor
-      violations are warnings. Findings name the view, route, rule, impact, a
-      short selector and the help URL; the report gives the tab stops of each
-      view. The unsettled warning applies as in check layout. --proposal <id>
+      violations and keyboard traps (focus stuck on one element, or cycling
+      through a region while other elements stay out of reach) fail the
+      check; moderate and minor violations, and focus held in a modal dialog
+      (a modal-focus reminder to offer Escape or a close control), are
+      warnings. Findings name the view, route, rule, impact, a short selector
+      and the help URL; the report gives the tab stops of each view. The
+      unsettled warning applies as in check layout. --proposal <id>
       checks only that proposal's document.
       The checks bound each document (--timeout-ms, 1000 to 300000; default
       60 s, plus 12 s per view after the first in layout and a11y) and the
