@@ -1,5 +1,14 @@
-import { join, sep } from "node:path";
-import { describe, expect, it } from "vitest";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, sep } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   buildToolsPresent,
   localInstallEnv,
@@ -122,5 +131,81 @@ describe("buildToolsPresent", () => {
         resolve: (id: string) => join(sep, "global", "lib", id, "index.js"),
       }),
     ).toBe(false);
+  });
+});
+
+describe("buildToolsPresent on real directories", () => {
+  const scratch: string[] = [];
+  afterEach(() => {
+    for (const dir of scratch.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function temp(): string {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "designit-prepare-")));
+    scratch.push(dir);
+    return dir;
+  }
+
+  function put(file: string, content = "") {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  }
+
+  /** A node_modules folder holding every build tool, the way npm lays it out. */
+  function installTools(modules: string) {
+    put(join(modules, ".bin", "vite"));
+    put(join(modules, "vite", "bin", "vite.js"));
+    for (const name of ["esbuild", "@vitejs/plugin-react"]) {
+      put(join(modules, name, "package.json"), '{"main":"index.js"}');
+      put(join(modules, name, "index.js"));
+    }
+  }
+
+  it("finds the tools when the project is reached through a symlinked directory", () => {
+    const base = temp();
+    installTools(join(base, "real", "proj", "node_modules"));
+    symlinkSync(join(base, "real"), join(base, "link"), "dir");
+    expect(buildToolsPresent(join(base, "link", "proj"))).toBe(true);
+    expect(buildToolsPresent(join(base, "real", "proj"))).toBe(true);
+  });
+
+  it("finds the tools when node_modules is a symlink to a real directory", () => {
+    const base = temp();
+    installTools(join(base, "store", "node_modules"));
+    mkdirSync(join(base, "proj"));
+    symlinkSync(
+      join(base, "store", "node_modules"),
+      join(base, "proj", "node_modules"),
+      "dir",
+    );
+    expect(buildToolsPresent(join(base, "proj"))).toBe(true);
+  });
+
+  it("is false when the tools are genuinely missing", () => {
+    const base = temp();
+    mkdirSync(join(base, "proj", "node_modules"), { recursive: true });
+    expect(buildToolsPresent(join(base, "proj"))).toBe(false);
+    // A symlinked project and a symlinked node_modules without tools too.
+    symlinkSync(join(base, "proj"), join(base, "link"), "dir");
+    expect(buildToolsPresent(join(base, "link"))).toBe(false);
+    mkdirSync(join(base, "empty"));
+    mkdirSync(join(base, "proj2"));
+    symlinkSync(
+      join(base, "empty"),
+      join(base, "proj2", "node_modules"),
+      "dir",
+    );
+    expect(buildToolsPresent(join(base, "proj2"))).toBe(false);
+  });
+
+  it("still refuses tools that only resolve from a parent directory", () => {
+    const base = temp();
+    installTools(join(base, "node_modules"));
+    mkdirSync(join(base, "proj", "node_modules"), { recursive: true });
+    expect(buildToolsPresent(join(base, "proj"))).toBe(false);
+    symlinkSync(base, join(base, "link"), "dir");
+    expect(buildToolsPresent(join(base, "link", "proj"))).toBe(false);
   });
 });
