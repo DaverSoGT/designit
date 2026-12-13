@@ -138,7 +138,7 @@ describe("check a11y selection and arguments", () => {
       timeoutMs: 5000,
     });
     expect(() => a11y.parseArguments(["--bogus"])).toThrow(
-      /^Usage: tsx scripts\/check-a11y-cli\.ts /,
+      /^Usage: tsx scripts\/check-a11y\.ts /,
     );
   });
 
@@ -162,7 +162,7 @@ describe("check a11y selection and arguments", () => {
     const result = await refuses(["--timeout-ms", "10"]);
     expect(result).toMatchObject({ code: 2, stdout: "", launches: 0 });
     expect(JSON.parse(result.stderr).error).toMatch(
-      /^--timeout-ms must be a whole number of milliseconds from 1000 to 300000\. Usage: tsx scripts\/check-a11y-cli\.ts/,
+      /^--timeout-ms must be a whole number of milliseconds from 1000 to 300000\. Usage: tsx scripts\/check-a11y\.ts/,
     );
   });
 
@@ -405,6 +405,39 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
         detail: expect.objectContaining({ kind: "modal" }),
       }),
     );
+  }, 60_000);
+
+  it("accepts an ARIA modal whose Escape ends modality and moves focus out while the panel stays visible", async () => {
+    const result = await modal(
+      '{ dialog.setAttribute("aria-modal", "false"); inside.length = 0; document.querySelector("nav a").focus(); }',
+    );
+    expect(result.code).toBe(0);
+    expect(errorsOf(result)).toEqual([]);
+  }, 60_000);
+
+  it("carries state across views: a view still sees what an earlier one populated after its dialog was dismissed", async () => {
+    const open = await spa("views-modal");
+    const document = open.document
+      .replace(
+        "</main>",
+        '<section data-route="/review" hidden><h1>Review</h1><div id="preview"></div></section></main>',
+      )
+      .replace(
+        'if (location.hash === "#/settings") {',
+        'if (location.hash === "#/review" && dialog.dataset.seen) document.getElementById("preview").innerHTML = \'<button type="button"><svg width="16" height="16"></svg></button>\';\n        if (location.hash === "#/settings") { dialog.dataset.seen = "1";',
+      );
+    const review = { id: "review", name: "Review", route: "/review" };
+    const result = await runCheck(
+      ["--json"],
+      bundleOf([{ document, views: [home, settings, review] }]),
+    );
+    expect(result.code).toBe(1);
+    const later = viewsOf(result.json!.documents[0], "review");
+    expect(later).toHaveLength(2);
+    for (const view of later)
+      expect(view.errors).toContainEqual(
+        expect.objectContaining({ rule: "button-name", impact: "critical" }),
+      );
   }, 60_000);
 
   it("waits a moment for a dialog whose Escape handler closes it after 200 ms", async () => {

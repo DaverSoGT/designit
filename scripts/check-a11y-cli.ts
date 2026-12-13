@@ -8,8 +8,10 @@ import { run } from "./check-a11y";
 // must not change the check's own exit code).
 for (const stream of [process.stdout, process.stderr])
   stream.on("error", () => undefined);
-void run(process.argv.slice(2), process).then((code) => {
-  process.exitCode = code;
-  const leave = () => process.exit(code);
-  process.stderr.write("", () => process.stdout.write("", leave));
-});
+void run(process.argv.slice(2), process, { script: "check-a11y-cli.ts" }).then(
+  (code) => {
+    process.exitCode = code;
+    const leave = () => process.exit(code);
+    process.stderr.write("", () => process.stdout.write("", leave));
+  },
+);

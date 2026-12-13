@@ -133,6 +133,7 @@ const KEYS = `window.__designitKeys = (() => {
       return true;
     });
   };
+  const inside = (root, node) => { for (; node; node = node.getRootNode().host) if (root.contains(node)) return true; return false; };
   return {
     count: () => { const c = candidates(); return { focusable: c.length, presses: c.reduce((n, el) => n + partsOf(el), 0) }; },
     // A focusable-by-script marker at the start (or end) of the page that holds the tab order's starting point: Tab then goes to the first stop, Shift+Tab to the last, whatever was focused or navigated to before.
@@ -165,10 +166,20 @@ const KEYS = `window.__designitKeys = (() => {
       return n;
     },
     focusModal: (id) => { const m = roots.get(id), first = m && within(m)[0]; if (first) first.focus({ preventScroll: true }); },
-    // Escape counts only when the dialog is gone; its handler may take a moment, so wait up to 500 ms.
+    // A native modal dialog: whether it refuses Escape, judged by a cancelable cancel event (nothing is closed); undefined for any other modal.
+    refusesCancel: (id) => {
+      const m = roots.get(id);
+      if (!m || !m.matches("dialog:modal")) return undefined;
+      const e = new Event("cancel", { cancelable: true });
+      m.dispatchEvent(e);
+      return e.defaultPrevented;
+    },
+    // Whether focus is now outside the dialog (or outside the page).
+    left: (id) => { const m = roots.get(id), a = deepActive(); return !(document.hasFocus() && a && m && inside(m, a)); },
+    // Escape counts when the dialog is gone or no longer modal; its handler may take a moment, so wait up to 500 ms.
     escaped: (id) => new Promise((done) => {
       const t0 = Date.now(), tick = () => {
-        const m = roots.get(id), gone = !m || !m.isConnected || !m.checkVisibility({ checkVisibilityCSS: true }) || (m.matches("dialog") && !m.open);
+        const m = roots.get(id), gone = !m || !m.isConnected || !m.checkVisibility({ checkVisibilityCSS: true }) || !m.matches(MODAL);
         gone || Date.now() - t0 > 500 ? done(gone) : setTimeout(tick, 50);
       };
       tick();
@@ -186,9 +197,9 @@ type Evaluate = (expression: string) => Promise<unknown>;
 
 /**
  * One Tab (or Shift+Tab) pass over the page: where focus was after each press, and the verdict of `judgeRun`.
- * `escapes` remembers, per modal dialog, whether Escape closed it in this view: Escape is pressed once per dialog (a
- * second one without a user activation in between is not cancelable in Chromium and would close a dialog that
- * refuses the first), and the verdict holds for the backward pass; the next view starts from a fresh document.
+ * `escapes` remembers, per modal dialog, whether Escape closed it in this view; the verdict holds for the backward pass.
+ * A native modal <dialog> is never given a physical Escape (Chromium would not let a second one cancel it, and it
+ * would close a dialog that refused the first): a cancelable `cancel` event stands in and nothing is closed.
  */
 async function tabPass(
   page: Page,
@@ -220,16 +231,23 @@ async function tabPass(
   if (modal !== undefined) {
     escaped = escapes.get(modal);
     if (escaped === undefined) {
-      await run(`window.__designitKeys.focusModal(${modal})`);
-      await page.keyboard.press("Escape");
-      escaped = (await run(
-        `window.__designitKeys.escaped(${modal})`,
-      )) as boolean;
-      if (escaped) {
-        // A dialog that is gone must also let Tab reach what is outside it.
-        await page.keyboard.press("Tab");
-        const next = (await run(`window.__designitKeys.state()`)) as TabState;
-        escaped = !(next.at === "element" && next.modal === modal);
+      const refuses = (await run(
+        `window.__designitKeys.refusesCancel(${modal})`,
+      )) as boolean | undefined;
+      if (refuses !== undefined) escaped = !refuses;
+      else {
+        await run(`window.__designitKeys.focusModal(${modal})`);
+        await page.keyboard.press("Escape");
+        escaped = (await run(
+          `window.__designitKeys.escaped(${modal})`,
+        )) as boolean;
+        if (escaped) {
+          // A dialog that is gone (or no longer modal) must also let Tab reach what is outside it.
+          await page.keyboard.press("Tab");
+          escaped = (await run(
+            `window.__designitKeys.left(${modal})`,
+          )) as boolean;
+        }
       }
       escapes.set(modal, escaped);
     }
@@ -310,11 +328,9 @@ async function checkWidth(
   const page = await context.newPage();
   page.setDefaultTimeout(RENDER_TIMEOUT_MS);
   await page.setContent(hostPage(VIEWS[width].width, VIEWS[width].height));
-  const navigate = () =>
-    page.evaluate(
-      `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = () => done(); f.srcdoc = ${JSON.stringify(document)}; })`,
-    );
-  await navigate();
+  await page.evaluate(
+    `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = () => done(); f.srcdoc = ${JSON.stringify(document)}; })`,
+  );
   const frame = await (await page
     .locator("iframe")
     .elementHandle())!.contentFrame();
@@ -329,12 +345,10 @@ async function checkWidth(
   const { node } = await cdp.send("DOM.describeNode", {
     objectId: iframe.objectId!,
   });
-  const world = () =>
-    cdp.send("Page.createIsolatedWorld", {
-      frameId: node.frameId!,
-      worldName: "designit-checks",
-    });
-  let { executionContextId: contextId } = await world();
+  const { executionContextId: contextId } = await cdp.send(
+    "Page.createIsolatedWorld",
+    { frameId: node.frameId!, worldName: "designit-checks" },
+  );
   const inWorld: Evaluate = async (expression) => {
     const result = await cdp.send("Runtime.evaluate", {
       expression,
@@ -352,18 +366,8 @@ async function checkWidth(
   await inWorld(axeSource);
   await inWorld(KEYS);
   const measurements: ViewA11yMeasurement[] = [];
-  let probed = false;
   for (const [index, target] of targets.entries()) {
     let waits: SettleWait[] = [];
-    if (probed) {
-      // A second Escape would not be cancelable in Chromium: probe each view on a fresh document.
-      await navigate();
-      await frame.evaluate(FREEZE_MOTION_SCRIPT);
-      ({ executionContextId: contextId } = await world());
-      await inWorld(axeSource);
-      await inWorld(KEYS);
-      await frame.evaluate(PREPARE_INITIAL);
-    }
     if (index === 0) await frame.evaluate(PREPARE_INITIAL);
     else
       waits = [
@@ -375,9 +379,8 @@ async function checkWidth(
       `window.__csp || []`,
     )) as string[])
       attempts.add(entry);
-    const escapes = new Map<number, boolean>();
-    const keyboard = await probeKeyboard(page, inWorld, escapes);
-    probed = escapes.size > 0;
+    // Escape is judged again in every view: a dialog that closed in one view may refuse it in the next.
+    const keyboard = await probeKeyboard(page, inWorld, new Map());
     // A view still changing when a settle wait gave up is checked as it stood, and flagged.
     measurements.push({
       violations,
@@ -565,11 +568,11 @@ export function formatOutput(output: CheckOutput): string {
   ].join("\n");
 }
 
-const usage =
-  "Usage: tsx scripts/check-a11y-cli.ts [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json";
+const usage = (script: string) =>
+  `Usage: tsx scripts/${script} [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json`;
 /** Parses the arguments after the script name; throws a `CheckUsageError` (the usage text, with the reason when there is one) on anything else. */
-export function parseArguments(args: string[]) {
-  const parsed = parseCheckArguments(args, usage);
+export function parseArguments(args: string[], script = "check-a11y.ts") {
+  const parsed = parseCheckArguments(args, usage(script));
   return {
     ...parsed,
     assetsDir:
@@ -592,10 +595,18 @@ export interface CheckIo {
 export async function run(
   argv: string[],
   io: CheckIo,
-  options: { launch?: () => Promise<Browser>; axeSource?: string } = {},
+  options: {
+    launch?: () => Promise<Browser>;
+    axeSource?: string;
+    /** The entry file the usage text names (the standalone wrapper passes its own). */
+    script?: string;
+  } = {},
 ): Promise<number> {
   try {
-    const { assetsDir, json, proposalId, timeoutMs } = parseArguments(argv);
+    const { assetsDir, json, proposalId, timeoutMs } = parseArguments(
+      argv,
+      options.script,
+    );
     const output = await checkBundle(
       await readBounded(io.stdin, MAX_BUNDLE_BYTES),
       {

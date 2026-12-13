@@ -81,7 +81,9 @@ describe("the standalone check entry points", () => {
     ]);
     expect(result.code).toBe(2);
     expect(result.stdout).toBe("");
-    expect(JSON.parse(result.stderr).error).toMatch(/^Usage: tsx scripts\//);
+    expect(JSON.parse(result.stderr).error).toMatch(
+      /^Usage: tsx scripts\/check-a11y\.ts \[--assets <dir>\]/,
+    );
   }, 60_000);
 
   it("scripts/check-a11y.ts, run directly as before, reads the bundle on stdin and honours --json", async () => {
