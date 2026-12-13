@@ -17,9 +17,23 @@ import {
   run as runLayout,
 } from "../../scripts/check-layout";
 import {
+  parseArguments as parseA11y,
+  run as runA11y,
+} from "../../scripts/check-a11y";
+import axeSource from "./axe-source";
+import { CheckUsageError } from "../core/check-views";
+import {
   importAdaptiveBundle,
   MAX_BUNDLE_BYTES,
 } from "../studio/adaptive-import";
+import {
+  ASSEMBLE_USAGE,
+  AssembleError,
+  AssembleUsageError,
+  assemble,
+  bundleSummary,
+  parseAssembleArguments,
+} from "./assemble";
 import {
   parseToDesignArguments,
   ToDesignError,
@@ -34,6 +48,18 @@ import {
   detectProject,
   parseDetectArguments,
 } from "./detect";
+import {
+  TIMINGS_ENV,
+  TIMINGS_USAGE,
+  TimingsError,
+  TimingsUsageError,
+  appendTiming,
+  parseTimingsArguments,
+  recordedCommand,
+  renderTimings,
+  summarizeTimings,
+  timingRecord,
+} from "./timings";
 import {
   GUIDE_TOPICS,
   GUIDE_USAGE,
@@ -62,12 +88,17 @@ export const INSTALL_COMMAND = "designit install-browser";
 const COMMANDS = {
   request: "designit request",
   serve: "designit serve [--assets <dir>] [--out <dir>]",
-  distinct: "designit check distinct [--assets <dir>] [--json]",
-  layout: "designit check layout [--assets <dir>] [--json]",
+  distinct:
+    "designit check distinct [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
+  layout:
+    "designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
+  a11y: "designit check a11y [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
+  assemble: ASSEMBLE_USAGE,
   toDesign: TO_DESIGN_USAGE,
   detect: DETECT_USAGE,
   validate: "designit validate",
   guide: GUIDE_USAGE,
+  timings: TIMINGS_USAGE,
   agentsInstall: AGENTS_INSTALL_USAGE,
   agentsList: AGENTS_LIST_USAGE,
   install: "designit install-browser",
@@ -95,10 +126,53 @@ Usage:
       written. Without --out nothing is written.
   ${COMMANDS.distinct}
       Bundle on stdin. Renders the free documents and checks that the
-      proposals look different from each other.
+      proposals look different from each other. It compares the initial view
+      of each document (the first declared view) and nothing else.
+      --proposal <id> reports only that proposal against the initial views of
+      the others (they must still be in the bundle); an other that times out
+      only drops its pair.
   ${COMMANDS.layout}
       Bundle on stdin. Renders the free documents and checks text size,
-      overlap and empty areas.
+      overlap and empty areas in every view a document declares (switched by
+      the hash #/<route>) at both frame widths; findings name the view and
+      route, --json lists the views. A view that is still changing after the
+      wait that follows a hash switch (the initial view is not waited for in
+      that way) gets an unsettled warning. --proposal <id> measures only that
+      proposal's document.
+  ${COMMANDS.a11y}
+      Bundle on stdin. Renders the free documents like check layout, in every
+      declared view at both frame widths, and runs axe-core on each (embedded
+      in this command: nothing is installed or fetched) and a keyboard probe
+      (Tab, then Shift+Tab, up to 100 presses each). Serious and critical axe
+      violations and keyboard traps (focus stuck on one element, or cycling
+      through a region while other elements stay out of reach) fail the
+      check; moderate and minor violations, and focus held in a modal dialog
+      (a modal-focus reminder to offer Escape or a close control), are
+      warnings. Findings name the view, route, rule, impact, a short selector
+      and the help URL; the report gives the tab stops of each view. The
+      unsettled warning applies as in check layout. --proposal <id>
+      checks only that proposal's document.
+      The checks bound each document (--timeout-ms, 1000 to 300000; default
+      60 s, plus 12 s per view after the first in layout and 25 s in a11y) and the
+      whole run (the budgets plus 30 s, at most 30 minutes): a document that
+      exceeds it is reported as a timeout finding (exit 1), never waited for,
+      and the browser is always closed. --json also gives each document's
+      elapsed ms. The report is written when the run ends and the command
+      leaves after it is written: read stdout to the end, or close the pipe.
+  ${COMMANDS.assemble}
+      Builds the bundle of a round from its files and validates it. Reads
+      <dir>/work/structured.json (the brief and the structured proposals, no
+      free) and, for each proposal in its order, <dir>/proposals/<id>/free.json
+      (concept, surface, views, assets) and <dir>/proposals/<id>/document.html
+      (free.document). Writes the bundle compactly, with nothing that varies
+      (the same files give the same bytes), to --out (a file inside <dir>;
+      default <dir>/work/bundle.json, never <dir>/bundle.json, which serve
+      --out owns), checks the 4 MiB limit, validates it like designit validate
+      and prints that one-line summary. Exit 1 names every missing or invalid
+      file and writes nothing. A folder of proposals/ that structured.json
+      does not list is ignored with one warning on stderr. Every path stays
+      inside <dir>: a file that resolves outside it (a symlink) is refused.
+      Reads nothing from stdin.
   ${COMMANDS.toDesign}
       Hands the proposal chosen in a round saved by serve --out to
       gentle-design. Writes <root>/design/<slug>/ (root defaults to the
@@ -127,6 +201,11 @@ Usage:
       Prints the authoring guidance bundled in this package, as Markdown:
       without a topic, the topics (${GUIDE_TOPICS.map((topic) => topic.name).join(", ")}) with a line each;
       with one, its text. Needs no repository files, network or stdin.
+  ${COMMANDS.timings}
+      Summarizes a timings file (--file, default $${TIMINGS_ENV}): the runs, the
+      total wall time and count by command, the five slowest runs and the
+      failures, as plain text or --json. Lines that are not a record are
+      skipped and counted. Reads nothing from stdin.
   ${COMMANDS.agentsInstall}
       Installs the five design agents and the designit skill that ship in
       this package, so Pi finds them in any project:
@@ -154,9 +233,21 @@ Options:
   -h, --help       Show this help.
   -v, --version    Show the version.
 
-Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding; to-design: an unusable round or an existing slug;
+Environment:
+  ${TIMINGS_ENV}=<file>  Every run of request, serve, validate, assemble, detect, check
+      (distinct, layout, a11y), to-design and guide appends one JSON line to
+      <file> (created with its folders): {at, command, args, ms, exit} and,
+      when known, proposal (--proposal), documents and views (counted from the
+      bundle on stdin). args keeps flag names (and the values of --proposal,
+      --timeout-ms, --height and --slug), never paths or input. For serve, ms
+      is the time until the session is up. Unset or empty: nothing is written
+      and nothing changes. A file that cannot be written gives one warning on
+      stderr ({"warning": "..."}) and never changes the exit code.
+      Read it with designit timings.
+
+Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding, including a timeout; assemble: a missing or invalid file of the round; to-design: an unusable round or an existing slug;
 agents install: a missing project directory or package files, or files that differ without --force);
-2 usage error or the command could not run (for example, Chromium is missing, or detect's root is missing or unreadable).
+2 usage error or the command could not run (for example, Chromium is missing, a check's --proposal is unknown, or detect's root is missing or unreadable).
 Errors are printed to stderr as {"error": "..."}.
 `;
 
@@ -164,6 +255,8 @@ Errors are printed to stderr as {"error": "..."}.
 export type CliIo = SessionIo;
 
 export interface CliOptions {
+  /** Replaces `process.env` when reading ${TIMINGS_ENV} (tests). */
+  env?: NodeJS.ProcessEnv;
   /** Replaces Playwright's `chromium` for the checks. */
   launcher?: ChromiumLauncher;
   /** Replaces the Chromium download of `install-browser`. */
@@ -202,6 +295,60 @@ export async function runCli(
   io: CliIo,
   options: CliOptions = {},
 ): Promise<CliResult> {
+  const timingsFile = (options.env ?? process.env)[TIMINGS_ENV];
+  if (!timingsFile || recordedCommand(argv) === undefined)
+    return execute(argv, io, options);
+
+  // Timed run: stdin is copied (up to the bundle limit) only to count documents and views; it is never written out.
+  const startedAt = new Date();
+  const clock = performance.now();
+  const copied: Uint8Array[] = [];
+  let copiedBytes = 0;
+  let read = false;
+  const timedIo: CliIo = {
+    ...io,
+    stdin: (async function* () {
+      read = true;
+      for await (const chunk of io.stdin) {
+        if (copiedBytes <= MAX_BUNDLE_BYTES) {
+          copied.push(chunk);
+          copiedBytes += chunk.byteLength;
+        }
+        yield chunk;
+      }
+    })(),
+  };
+  let code = 1;
+  try {
+    const result = await execute(argv, timedIo, options);
+    code = result.code;
+    return result;
+  } finally {
+    const record = timingRecord({
+      argv,
+      startedAt,
+      ms: performance.now() - clock,
+      exit: code,
+      input:
+        read && copiedBytes <= MAX_BUNDLE_BYTES
+          ? Buffer.concat(copied).toString("utf8")
+          : undefined,
+    });
+    if (record) {
+      const warning = await appendTiming(
+        resolve(options.cwd ?? process.cwd(), timingsFile),
+        record,
+      );
+      if (warning) io.stderr.write(`${JSON.stringify({ warning })}\n`);
+    }
+  }
+}
+
+async function execute(
+  argv: string[],
+  io: CliIo,
+  options: CliOptions,
+): Promise<CliResult> {
   const [command, ...rest] = argv;
   const usage = (text = SHORT_USAGE) => fail(io, text, 2);
   switch (command) {
@@ -230,26 +377,35 @@ export async function runCli(
     }
     case "check": {
       const [which, ...flags] = rest;
-      if (which !== "distinct" && which !== "layout")
+      if (which !== "distinct" && which !== "layout" && which !== "a11y")
         return usage(
-          `Usage: ${COMMANDS.distinct} < bundle.json | ${COMMANDS.layout} < bundle.json`,
+          `Usage: ${COMMANDS.distinct} < bundle.json | ${COMMANDS.layout} < bundle.json | ${COMMANDS.a11y} < bundle.json`,
         );
       try {
-        (which === "distinct" ? parseDistinct : parseLayout)(flags);
-      } catch {
-        return usage(`Usage: ${COMMANDS[which]} < bundle.json`);
+        ({ distinct: parseDistinct, layout: parseLayout, a11y: parseA11y })[
+          which
+        ](flags);
+      } catch (error) {
+        // A bad --timeout-ms says why; everything else is the usage line.
+        const reason =
+          error instanceof CheckUsageError && error.reason
+            ? `${error.reason}. `
+            : "";
+        return usage(`${reason}Usage: ${COMMANDS[which]} < bundle.json`);
       }
+      // A missing browser is a prompt exit 2 that names INSTALL_COMMAND: nothing is ever downloaded inside a check, so no install can run under (or be cut by) a run's time bounds.
       const launch = (): Promise<Browser> =>
         launchChromium({
           launcher: options.launcher,
           installCommand: INSTALL_COMMAND,
         });
-      const code = await (which === "distinct" ? runDistinct : runLayout)(
-        flags,
-        io,
-        { launch },
-      );
-      return which === "layout" ? { code, forceExit: true } : { code };
+      const code = await (which === "a11y"
+        ? runA11y(flags, io, { launch, axeSource })
+        : (which === "distinct" ? runDistinct : runLayout)(flags, io, {
+            launch,
+          }));
+      // Every check can leave a stuck page behind: leave once the result is out.
+      return { code, forceExit: true };
     }
     case "to-design": {
       let parsed;
@@ -266,6 +422,28 @@ export async function runCli(
         return { code: 0 };
       } catch (error) {
         if (error instanceof ToDesignError) return fail(io, error.message, 1);
+        throw error;
+      }
+    }
+    case "assemble": {
+      let parsed;
+      try {
+        parsed = parseAssembleArguments(rest);
+      } catch (error) {
+        if (error instanceof AssembleUsageError)
+          return usage(`Usage: ${ASSEMBLE_USAGE}`);
+        throw error;
+      }
+      try {
+        const result = await assemble(parsed, options.cwd ?? process.cwd());
+        io.stdout.write(result.summary);
+        for (const warning of result.warnings)
+          io.stderr.write(`${JSON.stringify({ warning })}\n`);
+        return { code: 0 };
+      } catch (error) {
+        if (error instanceof AssembleUsageError)
+          return usage(`${error.reason} Usage: ${ASSEMBLE_USAGE}`);
+        if (error instanceof AssembleError) return fail(io, error.message, 1);
         throw error;
       }
     }
@@ -296,13 +474,7 @@ export async function runCli(
         const bundle = importAdaptiveBundle(
           await readBounded(io.stdin, MAX_BUNDLE_BYTES),
         );
-        const free = bundle.proposals.filter((spec) => spec.free);
-        const concepts = free.filter((spec) => spec.free?.concept);
-        const count = (n: number, noun: string) =>
-          `${n} ${noun}${n === 1 ? "" : "s"}`;
-        io.stdout.write(
-          `Valid bundle: ${count(bundle.proposals.length, "proposal")}, ${count(free.length, "free document")}, ${count(concepts.length, "concept")}.\n`,
-        );
+        io.stdout.write(bundleSummary(bundle));
         return { code: 0 };
       } catch (error) {
         return fail(
@@ -322,6 +494,34 @@ export async function runCli(
         );
       io.stdout.write(text);
       return { code: 0 };
+    }
+    case "timings": {
+      let parsed;
+      try {
+        parsed = parseTimingsArguments(rest);
+      } catch (error) {
+        if (error instanceof TimingsUsageError)
+          return usage(`Usage: ${TIMINGS_USAGE}`);
+        throw error;
+      }
+      const file = parsed.file ?? (options.env ?? process.env)[TIMINGS_ENV];
+      if (!file)
+        return usage(
+          `Usage: ${TIMINGS_USAGE}. Name the file or set ${TIMINGS_ENV}.`,
+        );
+      try {
+        const summary = await summarizeTimings(
+          file,
+          options.cwd ?? process.cwd(),
+        );
+        io.stdout.write(
+          parsed.json ? `${JSON.stringify(summary)}\n` : renderTimings(summary),
+        );
+        return { code: 0 };
+      } catch (error) {
+        if (error instanceof TimingsError) return fail(io, error.message, 2);
+        throw error;
+      }
     }
     case "agents":
       return {
@@ -362,11 +562,11 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     onServing: stopOnSignals,
   });
   process.exitCode = code;
-  // A hung page must not keep the process alive after the result is known.
-  // Exit once stdout has drained; the timer is the fallback for a reader that never reads.
+  // A hung page must not keep the process alive after the result is known, but
+  // the output may be larger than the pipe and read slowly: leave only once
+  // stderr and stdout are written (or failed), never on a timer that cuts them.
   if (forceExit && !session) {
     const leave = () => process.exit(code);
-    setTimeout(leave, 2_000).unref();
     process.stderr.write("", () => process.stdout.write("", leave));
   }
 }

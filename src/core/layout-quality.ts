@@ -12,7 +12,15 @@
  * reported (uneven or missing margins, empty half-columns, very tall pages,
  * 4-6 px text, labels crossing their containers); they are not a measure of
  * taste and a pass does not mean the layout is good.
+ *
+ * A document that declares `views` (src/core/check-views.ts) is measured in
+ * every one of them at both widths, and each finding carries the view id and
+ * route; the page-height limit applies to each view on its own. A document
+ * that exceeded its time budget is one more hard finding, `timeout`; a view
+ * still changing when the wait for it to settle ran out is a warning,
+ * `unsettled` (it was measured as it stood).
  */
+import type { DeclaredView } from "./check-views";
 
 /** Text: visible text below this computed size (px) is a finding. */
 export const FONT_MIN_PX = 11;
@@ -81,6 +89,8 @@ export interface LayoutMeasurement {
   pageHeight: number;
   texts: TextBox[];
   blocks: Block[];
+  /** Set when the view was still changing when the wait for it to settle hit its cap: the ms waited. */
+  unsettledMs?: number;
 }
 
 export type LayoutRule =
@@ -89,7 +99,9 @@ export type LayoutRule =
   | "overlap"
   | "margin"
   | "page-height"
-  | "empty-area";
+  | "empty-area"
+  | "unsettled"
+  | "timeout";
 /**
  * Outcome classification (the human's choice: hard on text, warning on space).
  * A hard rule is a finding in `errors` and fails the check (exit 1): text
@@ -98,16 +110,27 @@ export type LayoutRule =
  * are reported in `warnings` and never change the exit code.
  */
 export const HARD_RULES = ["font-size", "crossing", "overlap"] as const;
-export const WARNING_RULES = ["margin", "empty-area", "page-height"] as const;
+export const WARNING_RULES = [
+  "margin",
+  "empty-area",
+  "page-height",
+  "unsettled",
+] as const;
 const isHard = (rule: LayoutRule) =>
   (HARD_RULES as readonly LayoutRule[]).includes(rule);
 export interface Finding {
   rule: LayoutRule;
   message: string;
   detail?: Record<string, number | string>;
+  /** The declared view (id and route) the finding belongs to; absent for a document without views. */
+  viewId?: string;
+  route?: string;
 }
 export interface ViewReport {
+  /** The frame width this entry was measured at (not the document's declared view). */
   view: ViewName;
+  /** The declared view of the document this entry measures; absent for a document without views. */
+  documentView?: DeclaredView;
   viewport: { width: number; height: number };
   pageHeight: number;
   pageViewports: number;
@@ -335,7 +358,11 @@ export function emptyArea(
   return best;
 }
 
-export function evaluateView(view: ViewName, m: LayoutMeasurement): ViewReport {
+export function evaluateView(
+  view: ViewName,
+  m: LayoutMeasurement,
+  documentView?: DeclaredView,
+): ViewReport {
   const extent = extentOf(m);
   const { margins, findings: marginIssues } = marginFindings(m, extent);
   const smallest = m.texts.reduce<TextBox | null>(
@@ -365,6 +392,12 @@ export function evaluateView(view: ViewName, m: LayoutMeasurement): ViewReport {
         max: PAGE_MAX_VIEWPORTS[view],
       },
     });
+  if (m.unsettledMs !== undefined)
+    findings.push({
+      rule: "unsettled",
+      message: `still changing after waiting ${Math.round(m.unsettledMs)} ms; measured as it stood`,
+      detail: { waitedMs: Math.round(m.unsettledMs) },
+    });
   const empty = emptyArea(m, extent);
   if (empty)
     findings.push({
@@ -372,8 +405,13 @@ export function evaluateView(view: ViewName, m: LayoutMeasurement): ViewReport {
       message: `empty area ${empty.width}x${empty.height}px at x ${empty.left}, y ${empty.top} (limit ${round(EMPTY_MIN_WIDTH_RATIO * m.viewport.width)}x${round(EMPTY_MIN_HEIGHT_RATIO * m.viewport.height)}px)`,
       detail: { ...empty },
     });
+  const stamp = (f: Finding): Finding =>
+    documentView
+      ? { ...f, viewId: documentView.id, route: documentView.route }
+      : f;
   return {
     view,
+    ...(documentView && { documentView }),
     viewport: m.viewport,
     pageHeight: Math.round(m.pageHeight),
     pageViewports: round(pageViewports),
@@ -381,22 +419,44 @@ export function evaluateView(view: ViewName, m: LayoutMeasurement): ViewReport {
       ? { size: round(smallest.size), text: clip(smallest.text) }
       : null,
     margins,
-    errors: findings.filter((f) => isHard(f.rule)),
-    warnings: findings.filter((f) => !isHard(f.rule)),
+    errors: findings.filter((f) => isHard(f.rule)).map(stamp),
+    warnings: findings.filter((f) => !isHard(f.rule)).map(stamp),
   };
 }
 
 export interface DocumentMeasurements {
   id: string;
-  views: Record<ViewName, LayoutMeasurement>;
+  /** A document without declared views: its one state at each frame width. */
+  views?: Record<ViewName, LayoutMeasurement>;
+  /** A document with declared views: each view at each frame width, in declaration order (the first is the initial view). */
+  declared?: {
+    view: DeclaredView;
+    frames: Record<ViewName, LayoutMeasurement>;
+  }[];
+  /** Set when the document exceeded its time budget: nothing of it is reported but this. */
+  timeout?: string;
+  /** Wall time spent on the document, ms. */
+  elapsedMs?: number;
 }
-export interface DocumentReport {
-  id: string;
-  /** False when any view has a hard finding. */
+/** The outcome of one declared view over both frame widths. */
+export interface ViewResult extends DeclaredView {
   ok: boolean;
   errorCount: number;
   warningCount: number;
+}
+export interface DocumentReport {
+  id: string;
+  /** False when any view has a hard finding or the document timed out. */
+  ok: boolean;
+  errorCount: number;
+  warningCount: number;
+  /** Findings of the document as a whole (the time budget); empty when it was measured. */
+  errors: Finding[];
+  /** One entry per frame width, and per declared view when the document declares views (each entry names its `documentView`). */
   views: ViewReport[];
+  /** Per declared view, both widths together; absent for a document without declared views. */
+  viewResults?: ViewResult[];
+  elapsedMs?: number;
 }
 export interface LayoutReport {
   /** False when any document has a hard finding; warnings never fail it. */
@@ -408,19 +468,45 @@ export interface LayoutReport {
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const WIDTHS = Object.keys(VIEWS) as ViewName[];
+
+function evaluateDocument(item: DocumentMeasurements): ViewReport[] {
+  if (item.declared)
+    return item.declared.flatMap(({ view, frames }) =>
+      WIDTHS.map((width) => evaluateView(width, frames[width], view)),
+    );
+  if (item.views)
+    return WIDTHS.map((width) => evaluateView(width, item.views![width]));
+  throw new Error(`${item.id}: nothing was measured`);
+}
 
 export function checkLayout(items: DocumentMeasurements[]): LayoutReport {
   const documents = items.map((item): DocumentReport => {
-    const views = (Object.keys(VIEWS) as ViewName[]).map((view) =>
-      evaluateView(view, item.views[view]),
-    );
-    const errorCount = sum(views.map((v) => v.errors.length));
+    const timeout: Finding[] = item.timeout
+      ? [{ rule: "timeout", message: item.timeout }]
+      : [];
+    const views = item.timeout ? [] : evaluateDocument(item);
+    const errorCount = sum(views.map((v) => v.errors.length)) + timeout.length;
+    const viewResults = item.declared?.map(({ view }): ViewResult => {
+      const own = views.filter((v) => v.documentView?.id === view.id);
+      const errors = sum(own.map((v) => v.errors.length));
+      return {
+        id: view.id,
+        route: view.route,
+        ok: errors === 0,
+        errorCount: errors,
+        warningCount: sum(own.map((v) => v.warnings.length)),
+      };
+    });
     return {
       id: item.id,
       ok: errorCount === 0,
       errorCount,
       warningCount: sum(views.map((v) => v.warnings.length)),
+      errors: timeout,
       views,
+      ...(viewResults && !item.timeout && { viewResults }),
+      ...(item.elapsedMs !== undefined && { elapsedMs: item.elapsedMs }),
     };
   });
   return {
@@ -440,18 +526,21 @@ export function formatLayoutReport(report: LayoutReport): string {
     : report.warningCount
       ? `Layout: PASS with ${warnings} (${count})`
       : `Layout: PASS (${count})`;
+  const where = (v: ViewReport) =>
+    v.documentView ? `view ${v.documentView.id} #${v.documentView.route} ` : "";
   const stats = (v: ViewReport) =>
-    `${v.view} ${v.viewport.width}px: min text ${v.minFont?.size ?? "-"}px, margins ${v.margins ? `${v.margins.left}/${v.margins.right}` : "-"}px, page ${v.pageViewports} frames`;
+    `${where(v)}${v.view} ${v.viewport.width}px: min text ${v.minFont?.size ?? "-"}px, margins ${v.margins ? `${v.margins.left}/${v.margins.right}` : "-"}px, page ${v.pageViewports} frames`;
+  const named = (v: ViewReport, kind: string, f: Finding) =>
+    `      ${kind} ${v.view} ${f.rule}${v.documentView ? ` (view ${v.documentView.id} #${v.documentView.route})` : ""}: ${f.message}`;
   return [
     summary,
     ...report.documents.flatMap((d) => [
       `  ${d.id}: ${d.ok ? (d.warningCount ? "PASS with warnings" : "PASS") : "FAIL"}`,
+      ...d.errors.map((f) => `      error ${f.rule}: ${f.message}`),
       ...d.views.flatMap((v) => [
         `    ${stats(v)}`,
-        ...v.errors.map((f) => `      error ${v.view} ${f.rule}: ${f.message}`),
-        ...v.warnings.map(
-          (f) => `      warning ${v.view} ${f.rule}: ${f.message}`,
-        ),
+        ...v.errors.map((f) => named(v, "error", f)),
+        ...v.warnings.map((f) => named(v, "warning", f)),
       ]),
     ]),
   ].join("\n");

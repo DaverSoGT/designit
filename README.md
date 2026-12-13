@@ -33,6 +33,8 @@ The checks render pages in Chromium, which is not part of the package. `designit
 
 It downloads Chromium with the bundled Playwright. No other command installs anything, and a check that cannot find the browser stops and names this command.
 
+`designit check a11y` embeds [axe-core](https://github.com/dequelabs/axe-core) 4.14.1 (Deque Systems, MPL-2.0) in `dist-cli/designit.js`, unmodified. Its license text and the notices of the components inside it are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), which ships in the package next to `LICENSE`.
+
 ### Releasing
 
 Maintainers only. `.github/workflows/release.yml` builds the release when a version tag is pushed:
@@ -54,16 +56,19 @@ The two package checks also run locally: `node scripts/release-check.mjs tag vX.
 
 ### Commands
 
-Every command except `install-browser`, `to-design`, `guide`, `agents` and `detect` reads its input from stdin and writes one result to stdout. Errors go to stderr as `{"error": "..."}`. Exit codes: 0 success, 1 invalid input or a failed check, 2 usage error or the command could not run.
+Every command except `install-browser`, `assemble`, `to-design`, `guide`, `agents`, `detect` and `timings` reads its input from stdin and writes one result to stdout. Errors go to stderr as `{"error": "..."}`. Exit codes: 0 success, 1 invalid input or a failed check, 2 usage error or the command could not run.
 
 | Command                                                           | What it does                                                                                                                                         |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `designit request < context.json`                                 | Prints the questions still to ask (`issues`) or, once the context is complete, the request for the conversation agent.                               |
 | `designit serve [--assets <dir>] [--out <dir>] < bundle.json`     | Serves the preview on loopback and prints `{previewUrl, agentEndpoint, agentToken}`. Keep it running; stop it with Ctrl-C or SIGTERM. `--out` saves the round (below). |
-| `designit check distinct [--assets <dir>] [--json] < bundle.json` | Renders the free documents and fails (exit 1) when two proposals look too alike or one is generic.                                                   |
-| `designit check layout [--assets <dir>] [--json] < bundle.json`   | Renders the free documents at the two Use-view widths and fails (exit 1) on hard findings: tiny text, text crossing its container, overlapping text. |
+| `designit check distinct [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json` | Renders the free documents and fails (exit 1) when two proposals look too alike, one is generic or a document timed out. Compares each document's initial view only. `--proposal` reports one proposal against the others' initial views. |
+| `designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json` | Renders the free documents at the two Use-view widths, in every view a document declares, and fails (exit 1) on hard findings: tiny text, text crossing its container, overlapping text, or a document that timed out. Findings name the view and route. `--proposal` measures one document. |
+| `designit check a11y [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json` | Renders the free documents like `check layout`, in every declared view at both widths, runs axe-core and a keyboard probe on each, and fails (exit 1) on serious or critical axe violations, a keyboard trap, or a document that timed out; moderate and minor violations are warnings. Findings name the view, route, rule, impact, a short selector and the help URL. axe is embedded in the command. `--proposal` checks one document. |
+| `designit assemble --round <dir> [--out <file>]` | Builds a round's bundle from its files and validates it: `<dir>/work/structured.json` plus, for each proposal in its order, `<dir>/proposals/<id>/free.json` and `document.html`; writes it compactly, with nothing that varies, to `--out` (default `<dir>/work/bundle.json`, never `<dir>/bundle.json`) and prints the `designit validate` summary (below). Exit 1 names every missing or invalid file. Reads nothing from stdin. |
 | `designit to-design --from <round> --slug <slug> [--root <dir>] [--feature <path>] [--height <px>]` | Hands the chosen proposal of a saved round to gentle-design as `design/<slug>/` (below). Reads nothing from stdin. |
 | `designit detect [--root <dir>]` | Reads an existing project (default: the current directory) and prints a JSON profile: surface kind, framework, screens, design tokens and components, each with evidence (below). Read-only; reads nothing from stdin. |
+| `designit timings [--file <path>] [--json]` | Summarizes a timings file (below): total wall time and count by command, the five slowest runs and the failures. Reads nothing from stdin. |
 | `designit validate < bundle.json`                                 | Validates the bundle and prints a one-line summary; exit 1 with the issue when it is invalid.                                                        |
 | `designit guide [topic]`                                          | Prints the bundled authoring guidance as Markdown: the topics without an argument, a topic's text with one (below).                  |
 | `designit agents install [--global \| --project <dir>] [--force]` | Installs the five design agents and the designit skill into a project or your global Pi configuration (below). Reads nothing from stdin. |
@@ -77,10 +82,31 @@ designit validate < bundle.json
 # Valid bundle: 9 proposals, 9 free documents, 9 concepts.
 designit check distinct --assets ./assets --json < bundle.json
 designit check layout --assets ./assets < bundle.json
+designit check layout --proposal <id> --timeout-ms 90000 < bundle.json   # one document, 90 s budget
+designit check a11y --proposal <id> --json < bundle.json   # axe + keyboard probe on one document
 designit serve --assets ./assets --out ./rounds/first < bundle.json &
 ```
 
 `--assets <dir>` is resolved against the working directory; free documents reference its files as `asset:<id>`.
+
+**Checks per view and per proposal.** A free document that declares `views` is measured by `designit check layout` in each of them, at both widths: the check loads the document once, switches views by setting the hash `#/<route>`, waits until the layout stops changing (about 200 ms of quiet, at most 3 s) and measures; every finding carries the view `id` and `route`, `--json` lists each view's result (`documents[].views[].documentView`, `documents[].viewResults`) and the page-height limit applies to each view on its own. Documents without views are measured as before. `designit check distinct` keeps comparing initial views only. `--proposal <id>` limits either check to one proposal, so a per-proposal agent can check only its own document: layout measures only that document; distinct still renders the others (they must be in the bundle) but reports only that proposal and its pairs. An unknown id is exit 2 naming the bundle's ids; one without a free document is exit 2 naming the ids that have one. A view that is still changing when the wait that follows a hash switch ends is measured as it stood and gets a non-blocking `unsettled` warning; it applies only to the views reached by a switch, never to the initial view (which is measured after a fixed wait). Each document has a time budget: by default 60 s plus 12 s for each view after the first (`--timeout-ms`, 1000 to 300000, replaces it); the run is bounded to the budgets plus 30 s, at most 30 minutes. A document that exceeds its budget is a `timeout` hard finding (exit 1) and the browser is always closed; under distinct's `--proposal`, a sibling that times out only drops its pair (`skippedPairs`) and the selected proposal's own timeout still fails. `--json` reports `elapsedMs` per document.
+
+**Accessibility check (`designit check a11y`).** It loads every free document the way `check layout` does (same composer, sandbox, CSP, both widths, hash switching, settle wait, per-document budget scaled by views (25 s per view after the first here, 12 s in layout), run bound, `--proposal`, `--timeout-ms`) and in every declared view runs [axe-core](https://github.com/dequelabs/axe-core) and a keyboard probe, both in an isolated world of the frame so the document's own scripts cannot forge their verdicts (the blocked requests listed under `attempts` come from the browser's own trusted CSP violation events, read in that world: the document cannot add, forge or break them). axe is **embedded in the command at build time**: there is no run-time dependency and no per-run `npm install`; the check needs no network and uses the same Chromium as the other checks (`designit install-browser`; nothing is downloaded during a check, and a missing browser is exit 2 at once, outside every time bound). Blocking findings (exit 1): axe violations of impact `serious` or `critical`, a keyboard trap, and a document that timed out. Advisories, never changing the exit code: `moderate` and `minor` violations, `modal-focus` and the `unsettled` warning. The keyboard probe presses Tab forward and Shift+Tab backward (real key presses, at most 100 each) and reports the number of tab stops per view; it flags focus that stays on one element for three presses in a row, and focus that cycles through a region while other focusable elements stay out of reach. Focus held in a modal dialog (`<dialog>` shown modally, or `role="dialog"`/`alertdialog` with `aria-modal="true"`) is never a hard finding (a dialog is expected to contain focus): it is one non-blocking `modal-focus` warning per view and width, naming the dialog, only when every element the pass reached is inside that same dialog (a pass that also reaches page elements, or controls in two different dialogs, gives no warning), that reminds you to make sure Escape or a visible close control dismisses it; the check does not press Escape or judge whether it works. A time, date or similar field with several native tab stops is not a trap. Each finding carries `viewId`, `route`, the axe rule id (or `keyboard-trap`), `impact`, up to three short selectors (never HTML), how many elements matched and the axe help URL; `--json` has `documents[].views[]` (`documentView`, `tabStops`, `tabStopsBackward`, `errors`, `warnings`) and `documents[].viewResults[]` per view. Limits: axe sees only each view's state after the hash switch (no interaction, nothing opened by a click), it cannot judge everything (automated rules cover a part of WCAG), and a page that only traps focus after a click is not found.
+
+Reading the output: the checks write the whole report when the run ends and the command leaves once it is written, however slowly the pipe is read. A consumer must therefore read stdout to the end (or close the pipe); one that stops reading without closing it keeps the command waiting.
+
+### Timings (`DESIGNIT_TIMINGS`)
+
+To see where the time of a round went, set `DESIGNIT_TIMINGS=<file>` once for the round (for example `<round dir>/timings.jsonl`). Every `request`, `serve`, `validate`, `assemble`, `detect`, `check distinct|layout|a11y`, `to-design` and `guide` run then appends one JSON line to that file (and its folders are created): `{"at": <ISO start time>, "command": "check a11y", "args": [...], "ms": <wall time>, "exit": <code>}`, plus `proposal` (when `--proposal` is used) and `documents` and `views` (counted from the bundle on stdin, only for commands that read one). `args` keeps flag names and the values of `--proposal`, `--timeout-ms`, `--height` and `--slug`, never a path or any input. For `serve`, `ms` is the time until the session is up. It is an environment variable, not a flag, so the agent sets it once and every command of the round picks it up. Unset or empty, nothing is written and nothing changes; each line is one `O_APPEND` write, so parallel processes (one agent per proposal) never mix lines; if the file cannot be written the command prints one `{"warning": "..."}` line on stderr and keeps its own exit code.
+
+```sh
+export DESIGNIT_TIMINGS=./rounds/first/timings.jsonl
+designit check a11y --proposal <id> < bundle.json
+designit timings --file ./rounds/first/timings.jsonl          # plain text
+designit timings --json                                       # the same, from $DESIGNIT_TIMINGS
+```
+
+`designit timings` prints the number of runs, the total wall time and the count by command (longest total first), the five slowest runs and the failed runs; `--json` gives the same as one object (`runs`, `totalMs`, `spanMs`, `commands`, `slowest`, `failures`, `skippedLines`). Parallel runs overlap, so `totalMs` can exceed `spanMs` (first start to last end). Lines that are not a record are skipped and counted; a missing or unreadable file is exit 2.
 
 ### Existing projects in the request
 
@@ -156,7 +182,7 @@ The authoring guidance ships inside the command, so an agent in any project can 
 | Topic       | What it covers                                                                                                            |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `authoring` | Free-mode steps: the goal question, diverge-first concepts, image sources, writing and serving assets.                    |
-| `checks`    | `designit check distinct` and `check layout`, their rules and limits, and how the Use view frames a document.             |
+| `checks`    | `designit check distinct`, `check layout` and `check a11y`, their rules, per-view measurement, `--proposal`, time bounds and limits, and how the Use view frames a document. |
 | `contract`  | The bundle, proposal and free artifact contract: `free.concept`, the document and asset manifest, caps, rendering duties. |
 | `session`   | `serve`, `--out`, the agent protocol, `to-design`, tokens and links.                                                      |
 | `rules`     | The adaptive guidance rules, principles and supported primitives (`src/core/adaptive-guidance.json`).                     |

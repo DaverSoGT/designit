@@ -293,3 +293,142 @@ describe("report", () => {
     expect(out).not.toContain("one ~ three");
   });
 });
+
+describe("one proposal against the others", () => {
+  const set = () => [
+    poster("one"),
+    poster("two"),
+    garden("three"),
+    paper("four"),
+  ];
+
+  it("reports only the pairs and the proposal of the focus, still comparing it with every other", () => {
+    const report = checkDistinctness(set(), { proposalId: "three" });
+    expect(report.focus).toBe("three");
+    expect(report.proposals.map((p) => p.id)).toEqual(["three"]);
+    expect(report.pairs.map((p) => [p.a, p.b])).toEqual([
+      ["one", "three"],
+      ["two", "three"],
+      ["three", "four"],
+    ]);
+    // one ~ two is too similar, but that is not this proposal's problem.
+    expect(report.ok).toBe(true);
+  });
+
+  it("fails when the focus is too similar to another proposal", () => {
+    const report = checkDistinctness(set(), { proposalId: "two" });
+    expect(report.ok).toBe(false);
+    expect(report.pairs.filter((p) => p.failed).map((p) => [p.a, p.b])).toEqual(
+      [["one", "two"]],
+    );
+  });
+
+  it("fails when the focus is generic, and ignores the generic look of the others", () => {
+    expect(checkDistinctness(set(), { proposalId: "four" }).ok).toBe(false);
+    expect(checkDistinctness(set(), { proposalId: "three" }).ok).toBe(true);
+  });
+
+  it("fails on an unknown focus instead of passing an empty report", () => {
+    expect(() => checkDistinctness(set(), { proposalId: "nope" })).toThrow(
+      'Unknown proposal "nope"',
+    );
+  });
+
+  it("leaves the unfocused report as before", () => {
+    const report = checkDistinctness(set());
+    expect(report).not.toHaveProperty("focus");
+    expect(report.timeouts).toEqual([]);
+    expect(report.proposals).toHaveLength(4);
+    expect(report.pairs).toHaveLength(6);
+  });
+
+  it("reads the focus in the plain report", () => {
+    const text = formatReport(
+      checkDistinctness(set(), { proposalId: "three" }),
+    );
+    expect(text).toContain(
+      "Distinctiveness of three (initial view) against 3 other proposals: PASS (3 pairs, 0 too similar, 0 generic)",
+    );
+    expect(text).not.toContain("one ~ two");
+  });
+});
+
+describe("documents that exceeded their budget", () => {
+  const timeouts = [
+    {
+      id: "slow",
+      message: "slow did not finish within 60 s",
+      elapsedMs: 60_001,
+    },
+  ];
+
+  it("fail the check and are named, while the rendered ones are still compared", () => {
+    const report = checkDistinctness([poster("one"), garden("two")], {
+      timeouts,
+    });
+    expect(report.ok).toBe(false);
+    expect(report.timeouts).toEqual(timeouts);
+    expect(report.pairs).toHaveLength(1);
+    const text = formatReport(report);
+    expect(text).toContain("Distinctiveness: FAIL");
+    expect(text).toContain("Timed out:");
+    expect(text).toContain("  slow: slow did not finish within 60 s");
+  });
+
+  it("keep the elapsed time of rendered proposals in the report", () => {
+    const report = checkDistinctness([
+      { ...poster("one"), elapsedMs: 700 },
+      garden("two"),
+    ]);
+    expect(report.proposals[0]!.elapsedMs).toBe(700);
+    expect(report.proposals[1]).not.toHaveProperty("elapsedMs");
+  });
+});
+
+describe("a sibling that timed out under --proposal", () => {
+  const sibling = {
+    id: "four",
+    message: "four did not finish within 10 s",
+    elapsedMs: 10_001,
+  };
+  const set = () => [poster("one"), poster("two"), garden("three")];
+
+  it("only drops the pairs with that sibling, reported as skipped, and does not fail the check", () => {
+    const report = checkDistinctness(set(), {
+      proposalId: "three",
+      timeouts: [sibling],
+    });
+    expect(report.ok).toBe(true);
+    expect(report.timeouts).toEqual([]);
+    expect(report.skippedPairs).toEqual([
+      {
+        a: "three",
+        b: "four",
+        message: sibling.message,
+        elapsedMs: 10_001,
+      },
+    ]);
+    expect(report.pairs).toHaveLength(2);
+    const text = formatReport(report);
+    expect(text).toContain("Distinctiveness of three");
+    expect(text).toContain("Skipped pairs (not a failure):");
+    expect(text).toContain("  three ~ four: four did not finish within 10 s");
+  });
+
+  it("still fails when the selected proposal itself timed out", () => {
+    const own = { ...sibling, id: "three" };
+    const report = checkDistinctness([poster("one"), poster("two")], {
+      proposalId: "three",
+      timeouts: [own],
+    });
+    expect(report.ok).toBe(false);
+    expect(report.timeouts).toEqual([own]);
+    expect(report.skippedPairs).toEqual([]);
+  });
+
+  it("fails on any timeout without a focus, as before", () => {
+    const report = checkDistinctness(set(), { timeouts: [sibling] });
+    expect(report.ok).toBe(false);
+    expect(report.skippedPairs).toEqual([]);
+  });
+});

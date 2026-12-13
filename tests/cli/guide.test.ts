@@ -48,6 +48,9 @@ const KNOWN: Record<string, string[]> = {
     "## Checking rendered distinctiveness",
     "## Checking layout quality",
     "`font-size` (hard)",
+    "## Checking accessibility",
+    "`keyboard-trap`",
+    "Solo lo roto",
   ],
   contract: [
     "## Free-mode proposals (optional)",

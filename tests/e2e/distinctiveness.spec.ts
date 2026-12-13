@@ -118,3 +118,21 @@ test("fewer than two free proposals is a usage error (exit 2)", async () => {
   expect(code).toBe(2);
   expect(JSON.parse(stderr).error).toMatch(/at least two free proposals/);
 });
+
+test("--proposal reports one proposal against the others; an unknown id is a usage error", async () => {
+  const names = ["poster-a", "poster-b", "grid"];
+  const all = await run(names, ["--json", "--proposal", "grid-is-not-an-id"]);
+  expect(all.code).toBe(2);
+  expect(JSON.parse(all.stderr).error).toMatch(
+    /^Unknown proposal "grid-is-not-an-id"/,
+  );
+  const probe = await run(names);
+  const [, , grid] = probe.ids;
+  const only = await run(names, ["--json", "--proposal", grid!]);
+  // poster-a and poster-b are near-duplicates, but only grid is judged.
+  expect(only.code).toBe(0);
+  const report = parse(only.stdout);
+  expect(report.focus).toBe(grid);
+  expect(report.proposals.map((p) => p.id)).toEqual([grid]);
+  expect(report.pairs).toHaveLength(2);
+});

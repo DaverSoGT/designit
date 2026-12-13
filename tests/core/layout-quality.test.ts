@@ -285,7 +285,12 @@ describe("large empty areas", () => {
 describe("classification", () => {
   it("pins which rules are hard (fail the check) and which only warn", () => {
     expect(HARD_RULES).toEqual(["font-size", "crossing", "overlap"]);
-    expect(WARNING_RULES).toEqual(["margin", "empty-area", "page-height"]);
+    expect(WARNING_RULES).toEqual([
+      "margin",
+      "empty-area",
+      "page-height",
+      "unsettled",
+    ]);
   });
 
   const tiny = (m: LayoutMeasurement) =>
@@ -377,5 +382,224 @@ describe("report and exit semantics", () => {
     expect(text).toMatch(/b: FAIL/);
     expect(text).toMatch(/error mobile font-size: .*“tiny” 6px/);
     expect(text).toMatch(/a: PASS\n/);
+  });
+});
+
+describe("declared views of a document", () => {
+  const home = { id: "home", route: "/" };
+  const settings = { id: "settings", route: "/settings" };
+  const frames = (desktop: LayoutMeasurement, mobile = clean(322, 680)) => ({
+    desktop,
+    mobile,
+  });
+  const tinyDesktop = clean();
+  tinyDesktop.texts.push(label("tiny", 6, rect(60, 650, 120, 660)));
+  const twoViews = (second: LayoutMeasurement) => ({
+    id: "spa",
+    declared: [
+      { view: home, frames: frames(clean()) },
+      { view: settings, frames: frames(second) },
+    ],
+  });
+
+  it("measures every view at both widths, in declaration order, naming the view on each entry", () => {
+    const report = checkLayout([twoViews(clean())]);
+    expect(
+      report.documents[0]!.views.map((v) => [
+        v.view,
+        v.viewport.width,
+        v.documentView,
+      ]),
+    ).toEqual([
+      ["desktop", 1118, home],
+      ["mobile", 322, home],
+      ["desktop", 1118, settings],
+      ["mobile", 322, settings],
+    ]);
+    expect(report).toMatchObject({ ok: true, errorCount: 0, warningCount: 0 });
+  });
+
+  it("fails on a hard finding that only the second view has, and the finding carries the view id and route", () => {
+    const report = checkLayout([twoViews(tinyDesktop)]);
+    expect(report).toMatchObject({ ok: false, errorCount: 1 });
+    const [doc] = report.documents;
+    expect(doc!.ok).toBe(false);
+    const hit = doc!.views.flatMap((v) => v.errors);
+    expect(hit).toHaveLength(1);
+    expect(hit[0]).toMatchObject({
+      rule: "font-size",
+      viewId: "settings",
+      route: "/settings",
+    });
+    expect(doc!.views[0]!.errors).toEqual([]);
+    expect(doc!.viewResults).toEqual([
+      { id: "home", route: "/", ok: true, errorCount: 0, warningCount: 0 },
+      {
+        id: "settings",
+        route: "/settings",
+        ok: false,
+        errorCount: 1,
+        warningCount: 0,
+      },
+    ]);
+  });
+
+  it("applies the page-height limit to each view on its own and stamps its warning", () => {
+    const tall = clean();
+    tall.pageHeight = 720 * (PAGE_MAX_VIEWPORTS.desktop + 1);
+    const report = checkLayout([twoViews(tall)]);
+    expect(report.ok).toBe(true);
+    const warnings = report.documents[0]!.views.flatMap((v) => v.warnings);
+    expect(warnings.map((f) => [f.rule, f.viewId])).toEqual([
+      ["page-height", "settings"],
+    ]);
+    expect(report.warningCount).toBe(1);
+  });
+
+  it("stamps the view on warnings and keeps every threshold", () => {
+    const m = clean();
+    m.texts = m.texts.map((t) => ({
+      ...t,
+      rect: rect(40, t.rect.top, 718, t.rect.bottom),
+    }));
+    const stamped = evaluateView("desktop", m, settings);
+    expect(stamped.documentView).toEqual(settings);
+    expect(stamped.warnings).toHaveLength(1);
+    expect(stamped.warnings[0]).toMatchObject({
+      rule: "margin",
+      viewId: "settings",
+      route: "/settings",
+    });
+    expect(stamped.warnings[0]!.message).toBe(
+      evaluateView("desktop", m).warnings[0]!.message,
+    );
+  });
+
+  it("leaves a document without declared views exactly as before", () => {
+    const report = checkLayout([
+      { id: "plain", views: { desktop: tinyDesktop, mobile: clean(322, 680) } },
+    ]);
+    const [doc] = report.documents;
+    expect(doc!.views.map((v) => v.view)).toEqual(["desktop", "mobile"]);
+    for (const v of doc!.views) expect(v).not.toHaveProperty("documentView");
+    expect(doc!.errors).toEqual([]);
+    expect(doc).not.toHaveProperty("viewResults");
+    const [finding] = doc!.views[0]!.errors;
+    expect(finding).not.toHaveProperty("viewId");
+    expect(finding).not.toHaveProperty("route");
+  });
+
+  it("names view and route in the plain report", () => {
+    const text = formatLayoutReport(checkLayout([twoViews(tinyDesktop)]));
+    expect(text).toContain(
+      "Layout: FAIL (1 error, 0 warnings; 1 of 1 document failing)",
+    );
+    expect(text).toContain("view home #/ desktop 1118px: min text 16px");
+    expect(text).toContain("view settings #/settings mobile 322px");
+    expect(text).toMatch(
+      /error desktop font-size \(view settings #\/settings\): .*“tiny” 6px/,
+    );
+    expect(text).not.toMatch(/\(view home/);
+  });
+});
+
+describe("a document that exceeded its budget", () => {
+  const timedOut = {
+    id: "slow",
+    timeout: "slow did not finish within 60 s",
+    elapsedMs: 60_012,
+  };
+
+  it("is a hard finding that fails the check, whatever the other documents say", () => {
+    const report = checkLayout([
+      { id: "ok", views: { desktop: clean(), mobile: clean(322, 680) } },
+      timedOut,
+    ]);
+    expect(report).toMatchObject({ ok: false, errorCount: 1 });
+    const slow = report.documents[1]!;
+    expect(slow).toMatchObject({
+      id: "slow",
+      ok: false,
+      errorCount: 1,
+      elapsedMs: 60_012,
+      views: [],
+    });
+    expect(slow.errors).toEqual([
+      { rule: "timeout", message: "slow did not finish within 60 s" },
+    ]);
+    expect(report.documents[0]!.ok).toBe(true);
+  });
+
+  it("is named in the plain report", () => {
+    const text = formatLayoutReport(checkLayout([timedOut]));
+    expect(text).toContain(
+      "Layout: FAIL (1 error, 0 warnings; 1 of 1 document failing)",
+    );
+    expect(text).toContain("  slow: FAIL");
+    expect(text).toContain("error timeout: slow did not finish within 60 s");
+  });
+
+  it("keeps the elapsed time of measured documents", () => {
+    const report = checkLayout([
+      {
+        id: "ok",
+        elapsedMs: 1234,
+        views: { desktop: clean(), mobile: clean(322, 680) },
+      },
+    ]);
+    expect(report.documents[0]!.elapsedMs).toBe(1234);
+  });
+
+  it("rejects an item with nothing measured and no timeout", () => {
+    expect(() => checkLayout([{ id: "empty" }])).toThrow(
+      "empty: nothing was measured",
+    );
+  });
+});
+
+describe("a view that was still changing after the settle wait", () => {
+  const settings = { id: "settings", route: "/settings" };
+  const still = { ...clean(), unsettledMs: 6_100 };
+  const doc = (m: LayoutMeasurement) => ({
+    id: "spa",
+    declared: [
+      {
+        view: { id: "home", route: "/" },
+        frames: { desktop: clean(), mobile: clean(322, 680) },
+      },
+      { view: settings, frames: { desktop: m, mobile: clean(322, 680) } },
+    ],
+  });
+
+  it("is a non-blocking warning with the view, the route and the waited ms", () => {
+    const report = checkLayout([doc(still)]);
+    expect(report).toMatchObject({ ok: true, errorCount: 0, warningCount: 1 });
+    const warning = report.documents[0]!.views.flatMap((v) => v.warnings)[0]!;
+    expect(warning).toMatchObject({
+      rule: "unsettled",
+      viewId: "settings",
+      route: "/settings",
+      detail: { waitedMs: 6_100 },
+    });
+    expect(warning.message).toBe(
+      "still changing after waiting 6100 ms; measured as it stood",
+    );
+    expect(report.documents[0]!.viewResults![1]).toMatchObject({
+      ok: true,
+      warningCount: 1,
+    });
+  });
+
+  it("is named in the plain report and never fails the check", () => {
+    const text = formatLayoutReport(checkLayout([doc(still)]));
+    expect(text).toContain("Layout: PASS with 1 warning (1 document)");
+    expect(text).toContain(
+      "warning desktop unsettled (view settings #/settings): still changing after waiting 6100 ms",
+    );
+  });
+
+  it("is absent when the view settled", () => {
+    expect(rules(clean())).toEqual([]);
+    expect(checkLayout([doc(clean())]).warningCount).toBe(0);
   });
 });

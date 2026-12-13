@@ -64,6 +64,8 @@ export interface RenderedProposal {
   text: TextSample[];
   /** Visible img, picture, video, canvas, svg or background-image boxes (not full-bleed textures). */
   visuals: number;
+  /** Wall time spent rendering it, ms; passed through to the report. */
+  elapsedMs?: number;
 }
 export type Axis = "palette" | "typography" | "composition";
 export interface TypeRole {
@@ -303,11 +305,32 @@ export interface ProposalFinding {
   visuals: number;
   palette: { hex: string; share: number }[];
   typography: TypeRoles;
+  elapsedMs?: number;
+}
+/** A proposal whose document exceeded its time budget: it could not be compared. */
+export interface ProposalTimeout {
+  id: string;
+  message: string;
+  elapsedMs: number;
 }
 export interface DistinctReport {
+  /** False when a pair is too similar, a proposal is generic or a document timed out. */
   ok: boolean;
+  /** Set when only one proposal was checked: `proposals` and `pairs` then hold only it and the pairs it is in. */
+  focus?: string;
   proposals: ProposalFinding[];
   pairs: PairFinding[];
+  /** Documents that exceeded their budget and make the check fail (with `focus`: only the focus's own). */
+  timeouts: ProposalTimeout[];
+  /** With `focus`: pairs with a sibling that timed out. They are left out, not a failure. */
+  skippedPairs: SkippedPair[];
+}
+export interface SkippedPair {
+  a: string;
+  b: string;
+  message: string;
+  /** How long the sibling ran before it timed out, ms. */
+  elapsedMs: number;
 }
 
 export function comparePair(a: Profile, b: Profile): PairFinding {
@@ -330,26 +353,62 @@ export function comparePair(a: Profile, b: Profile): PairFinding {
   };
 }
 
-export function checkDistinctness(items: RenderedProposal[]): DistinctReport {
-  const profiles = items.map(profileProposal);
-  const proposals = profiles.map((p): ProposalFinding => {
-    const reason = genericLook(p);
-    return {
-      id: p.id,
-      generic: reason !== null,
-      ...(reason && { reason }),
-      visuals: p.visuals,
-      palette: p.palette.map((s) => ({ hex: s.hex, share: round(s.share) })),
-      typography: p.roles,
-    };
-  });
-  const pairs = profiles.flatMap((a, i) =>
-    profiles.slice(i + 1).map((b) => comparePair(a, b)),
+/**
+ * Compares the initial views of the proposals (the check never looks at the
+ * other views of a document). With `proposalId`, every proposal is still
+ * compared with it but only it and its pairs are reported and judged.
+ */
+export function checkDistinctness(
+  items: RenderedProposal[],
+  options: { proposalId?: string; timeouts?: ProposalTimeout[] } = {},
+): DistinctReport {
+  const { proposalId: focus, timeouts: allTimeouts = [] } = options;
+  // Under a focus only the focus's own timeout fails; a sibling's drops its pairs.
+  const siblings = allTimeouts.filter(
+    (t) => focus !== undefined && t.id !== focus,
   );
+  const timeouts = allTimeouts.filter((t) => !siblings.includes(t));
+  if (
+    focus !== undefined &&
+    !items.some((item) => item.id === focus) &&
+    !allTimeouts.some((item) => item.id === focus)
+  )
+    throw new Error(`Unknown proposal "${focus}".`);
+  const elapsed = new Map(items.map((item) => [item.id, item.elapsedMs]));
+  const profiles = items.map(profileProposal);
+  const proposals = profiles
+    .filter((p) => focus === undefined || p.id === focus)
+    .map((p): ProposalFinding => {
+      const reason = genericLook(p);
+      const ms = elapsed.get(p.id);
+      return {
+        id: p.id,
+        generic: reason !== null,
+        ...(reason && { reason }),
+        visuals: p.visuals,
+        palette: p.palette.map((s) => ({ hex: s.hex, share: round(s.share) })),
+        typography: p.roles,
+        ...(ms !== undefined && { elapsedMs: ms }),
+      };
+    });
+  const pairs = profiles
+    .flatMap((a, i) => profiles.slice(i + 1).map((b) => comparePair(a, b)))
+    .filter((p) => focus === undefined || p.a === focus || p.b === focus);
   return {
-    ok: !pairs.some((p) => p.failed) && !proposals.some((p) => p.generic),
+    ok:
+      !pairs.some((p) => p.failed) &&
+      !proposals.some((p) => p.generic) &&
+      timeouts.length === 0,
+    ...(focus !== undefined && { focus }),
     proposals,
     pairs,
+    timeouts,
+    skippedPairs: siblings.map((t) => ({
+      a: focus!,
+      b: t.id,
+      message: t.message,
+      elapsedMs: t.elapsedMs,
+    })),
   };
 }
 
@@ -364,8 +423,12 @@ export function formatReport(report: DistinctReport): string {
   const generic = report.proposals.filter((p) => p.generic);
   const font = (r?: TypeRole) =>
     r ? `${r.family} ${r.size}px/${r.weight}` : "-";
+  const counts = `${report.pairs.length} pairs, ${failed.length} too similar, ${generic.length} generic`;
+  const others = report.pairs.length;
   return [
-    `Distinctiveness: ${report.ok ? "PASS" : "FAIL"} (${report.proposals.length} proposals, ${report.pairs.length} pairs, ${failed.length} too similar, ${generic.length} generic)`,
+    report.focus === undefined
+      ? `Distinctiveness: ${report.ok ? "PASS" : "FAIL"} (${report.proposals.length} proposals, ${counts})`
+      : `Distinctiveness of ${report.focus} (initial view) against ${others} other proposal${others === 1 ? "" : "s"}: ${report.ok ? "PASS" : "FAIL"} (${counts})`,
     ...report.proposals.map(
       (p) =>
         `  ${p.id}: ${p.palette
@@ -386,6 +449,15 @@ export function formatReport(report: DistinctReport): string {
       : []),
     ...(generic.length
       ? ["Generic look:", ...generic.map((p) => `  ${p.id}: ${p.reason}`)]
+      : []),
+    ...(report.skippedPairs.length
+      ? [
+          "Skipped pairs (not a failure):",
+          ...report.skippedPairs.map((p) => `  ${p.a} ~ ${p.b}: ${p.message}`),
+        ]
+      : []),
+    ...(report.timeouts.length
+      ? ["Timed out:", ...report.timeouts.map((t) => `  ${t.id}: ${t.message}`)]
       : []),
   ].join("\n");
 }

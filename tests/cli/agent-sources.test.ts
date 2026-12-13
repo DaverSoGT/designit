@@ -195,7 +195,9 @@ describe("no dependency on this repository", () => {
           "validate",
           "guide",
           "install-browser",
+          "assemble",
           "detect",
+          "timings",
         ];
         for (const [, command] of text().matchAll(/`designit ([a-z][a-z-]*)/g))
           expect(commands, `designit ${command}`).toContain(command);
@@ -233,23 +235,45 @@ describe("no dependency on this repository", () => {
   });
 });
 
-describe("probe libraries are installed in a temporary directory", () => {
-  for (const name of [
-    "design-implementer",
-    "design-implementer-fallback",
-    "design-verifier",
-  ])
-    it(`${name} installs @playwright/test and @axe-core/playwright outside the project and removes them`, () => {
+describe("no per-run installs of the probe libraries", () => {
+  const IMPLEMENTERS = ["design-implementer", "design-implementer-fallback"];
+  for (const name of [...IMPLEMENTERS, "design-verifier"])
+    it(`${name} installs nothing and never names axe's Playwright package`, () => {
       const text = read("agents", `${name}.md`);
-      expect(text).toContain("@playwright/test");
-      expect(text).toContain("@axe-core/playwright");
-      expect(text).toMatch(/npm install --prefix/);
-      expect(text).toMatch(/temporary directory|temp(orary)? dir/i);
-      expect(text).toMatch(/absolute path/);
-      expect(text).toMatch(/designit install-browser/);
-      expect(text).toMatch(/consent/);
-      expect(text).toMatch(/remove/i);
+      expect(text).not.toMatch(/npm install/);
+      expect(text).not.toContain("@axe-core");
     });
+
+  for (const name of IMPLEMENTERS)
+    it(`${name} does not install @playwright/test either: designit check a11y carries axe and the keyboard probe`, () => {
+      const text = read("agents", `${name}.md`);
+      expect(text).not.toContain("@playwright/test");
+      expect(text).not.toMatch(/node_modules/);
+      expect(text).toMatch(/Do not install anything/);
+      expect(text).toMatch(/axe[^.]*keyboard probe[^.]*`designit check a11y`/);
+    });
+
+  it("the verifier probes only what the CLI cannot see, with @playwright/test the task provides in a <probe-dir>", () => {
+    const text = read("agents", "design-verifier.md");
+    expect(text).toContain("@playwright/test");
+    expect(text).toMatch(/<probe-dir>[^ ]*node_modules/);
+    expect(text).toMatch(/absolute path/);
+    expect(text).toMatch(/you install nothing/i);
+    expect(text).toMatch(/not run, never as a pass/);
+  });
+
+  it("the skill installs @playwright/test once per round in a temporary directory and removes it", () => {
+    const text = read(SKILL_DIR, "SKILL.md");
+    expect(text).toMatch(/npm install --prefix <probe-dir> @playwright\/test/);
+    expect(text.match(/npm install/g)).toHaveLength(1);
+    expect(text).not.toContain("@axe-core");
+    expect(text).toMatch(/once per round/);
+    expect(text).toMatch(/temporary directory/);
+    expect(text).toMatch(/absolute path/);
+    expect(text).toMatch(/designit install-browser/);
+    expect(text).toMatch(/consent/);
+    expect(text).toMatch(/remove/i);
+  });
 });
 
 describe("existing projects (the 6/3 rule)", () => {
@@ -453,8 +477,12 @@ describe("surfaces and views (new designs and existing projects)", () => {
           expect(text, shell).toContain(shell);
         expect(text).toMatch(/initial view/);
         expect(text).toMatch(/focused[^.]*(brief|project) surface/);
-        expect(text).toMatch(/exploratory[^.]*(may change|another) [^.]*surface/);
-        expect(text).toMatch(/landing[^.]*(none|one) view[^.]*optional `components` view/);
+        expect(text).toMatch(
+          /exploratory[^.]*(may change|another) [^.]*surface/,
+        );
+        expect(text).toMatch(
+          /landing[^.]*(none|one) view[^.]*optional `components` view/,
+        );
         expect(text).toMatch(/follows? the rules of that surface/);
         expect(text).toMatch(/component sheet/);
         expect(text).toContain("`components`");
@@ -505,9 +533,13 @@ describe("surfaces and views (new designs and existing projects)", () => {
       it(`${name} follows the caps and views of each proposal's declared surface`, () => {
         const text = agent(name);
         expect(text).toMatch(/follow[^.]*declared surface/);
-        expect(text).toMatch(/landing[^.]*one view[^.]*optional `components` view/);
+        expect(text).toMatch(
+          /landing[^.]*one view[^.]*optional `components` view/,
+        );
         expect(text).toMatch(/at least two views/);
-        expect(text).toMatch(/exploratory[^.]*another surface[^.]*that surface's rules/);
+        expect(text).toMatch(
+          /exploratory[^.]*another surface[^.]*that surface's rules/,
+        );
       });
 
     for (const name of IMPLEMENTERS)
@@ -528,7 +560,6 @@ describe("surfaces and views (new designs and existing projects)", () => {
         expect(text).not.toMatch(/share of 64 KiB/);
         expect(text).not.toMatch(/1 MiB/);
         expect(text).toMatch(/share of the per-surface cap/);
-        expect(text).toMatch(/share of 4 MiB/);
       });
   });
 
@@ -548,9 +579,10 @@ describe("surfaces and views (new designs and existing projects)", () => {
       expect(text()).toMatch(/focused[^.]*surface[^.]*exploratory/);
     });
 
-    it("says the automated checks measure only the initial view and asks for a per-view pass by hand", () => {
-      expect(text()).toMatch(/measure only the initial view/);
-      expect(text()).toMatch(/per-view legibility pass[^.]*by hand/);
+    it("takes the per-view measures from the CLI checks and does not repeat them by hand", () => {
+      expect(text()).not.toMatch(/measure only the initial view/);
+      expect(text()).not.toMatch(/per-view legibility pass[^.]*by hand/);
+      expect(text()).toMatch(/every declared view/);
       expect(text()).toMatch(/1280/);
       expect(text()).toMatch(/390/);
     });
@@ -569,5 +601,476 @@ describe("surfaces and views (new designs and existing projects)", () => {
       expect(text()).toMatch(/128 KiB for the other surfaces/);
       expect(text()).not.toMatch(/each document is within 64 KiB\./);
     });
+  });
+});
+
+describe("round speed: parallel implementers, bounded loops, incremental verification", () => {
+  const skill = () => read(SKILL_DIR, "SKILL.md");
+  const IMPLEMENTERS = ["design-implementer", "design-implementer-fallback"];
+  const agent = (name: string) => read("agents", `${name}.md`);
+  /** One step of the skill's numbered flow, from its bold title to the next step. */
+  const step = (title: string) => {
+    const text = skill();
+    const from = text.indexOf(`**${title}**`);
+    expect(from, title).toBeGreaterThan(-1);
+    const next = text.slice(from + 1).search(/\n\d+\. \*\*/);
+    return text.slice(from, next < 0 ? undefined : from + 1 + next);
+  };
+
+  describe("the skill launches one implementer per proposal and assembles the bundle", () => {
+    it("launches one implementer per proposal in parallel, in batches when the host limits concurrency, and says so", () => {
+      const text = step("Implementation");
+      expect(text).toMatch(/one `design-implementer` per proposal/);
+      expect(text).toMatch(/in parallel/);
+      expect(text).toMatch(/nine at once/);
+      expect(text).toMatch(/host limits[^.]*batches/);
+      expect(text).toMatch(/tell the human/);
+      expect(text).toMatch(/fallback[^.]*that proposal only/);
+    });
+
+    it("gives each implementer its own directory and assets directory and nothing else to write", () => {
+      const text = step("Implementation");
+      expect(text).toContain("<round dir>/proposals/<id>/");
+      expect(text).toContain("<round dir>/assets/<id>/");
+      expect(text).toMatch(/writes only there/);
+      expect(text).toContain("`document.html`");
+      expect(text).toContain("`free.json`");
+    });
+
+    it("assembles bundle.json once with designit assemble, not with a script it writes", () => {
+      const text = step("Implementation");
+      expect(text).toMatch(/assemble `bundle\.json` once/);
+      expect(text).toContain("`designit assemble --round <round dir>`");
+      expect(text).not.toContain("assemble.mjs");
+      expect(text).not.toMatch(/small script/);
+      expect(text).toMatch(/no script of your own/);
+      expect(text).toContain("`<round dir>/work/structured.json`");
+      expect(text).toMatch(/in the bundle's own order/);
+      expect(text).toMatch(/same files give the same bytes/);
+      expect(text).toContain("`<round dir>/work/bundle.json`");
+      expect(text).toMatch(/never directly in `<round dir>`/);
+      expect(text).toMatch(/names every missing or invalid file/);
+      expect(text).toMatch(/implementers never write the bundle/);
+      expect(text).toContain(
+        "Valid bundle: 9 proposals, 9 free documents, 9 concepts.",
+      );
+    });
+
+    it("lists assemble among the commands that read nothing from stdin", () => {
+      expect(skill()).toMatch(
+        /except `install-browser`, `guide`, `detect`, `timings`, `assemble` and `to-design` reads/,
+      );
+    });
+
+    it("saves the structured bundle where designit assemble reads it, as the only copy", () => {
+      const text = step("Concepts");
+      expect(text).toContain("`<input dir>/structured.json`");
+      expect(text).toMatch(
+        /`<input dir>` the folder `<round dir>\/work`[^.]*the one `designit assemble` reads/,
+      );
+    });
+
+    it("leaves check distinct to itself after the assembly, since it needs all nine documents", () => {
+      const text = step("Implementation");
+      expect(text).toMatch(/`designit check distinct`[^.]*needs all nine/);
+      expect(step("Checks")).toContain("`designit check distinct");
+    });
+
+    it("tells every agent the timings file, to set it on its designit commands", () => {
+      const text = step("Implementation");
+      expect(text).toContain("DESIGNIT_TIMINGS=<round dir>/timings.jsonl");
+    });
+  });
+
+  describe("the skill checks the assembled bundle and re-checks only what changed", () => {
+    it("runs the three checks on the bundle under caffeinate -i on macOS when available", () => {
+      const text = step("Checks");
+      for (const check of ["distinct", "layout", "a11y"])
+        expect(text, check).toContain(`designit check ${check}`);
+      expect(text).toMatch(/macOS/);
+      expect(text).toContain("caffeinate -i");
+      // The round setup says how to detect it and why.
+      expect(skill()).toContain("command -v caffeinate");
+      expect(skill()).toContain("caffeinate -i designit check");
+      expect(skill()).toMatch(/sleeps hangs/);
+    });
+
+    it("re-checks only the changed documents with --proposal after a fix", () => {
+      const text = step("Checks");
+      expect(text).toContain("--proposal <id>");
+      expect(text).toMatch(/only[^.]*changed/);
+    });
+
+    it("keeps designit install-browser as the only download", () => {
+      expect(step("Checks")).toMatch(/designit install-browser/);
+    });
+  });
+
+  describe("the skill bounds the loops and routes blockers to the document's own implementer", () => {
+    it("allows at most 2 fix rounds per document and turns what is left into advisories", () => {
+      const text = skill();
+      expect(text).toMatch(/at most 2 fix rounds per document/);
+      expect(text).toMatch(/second[^.]*remaining[^.]*advisor/);
+      expect(text).toMatch(/advisories[^.]*carried into the preview message/);
+    });
+
+    it("sends each document's blockers to that document's implementer, in parallel", () => {
+      const text = step("Verification");
+      expect(text).toMatch(
+        /blockers? of a document[^.]*that document's (own )?implementer/,
+      );
+      expect(text).toMatch(/in parallel/);
+    });
+
+    it("separates blockers (only what is broken) from advisories", () => {
+      const text = skill();
+      expect(text).toMatch(/only what is broken/i);
+      for (const part of [
+        /contract that does not validate/,
+        /CLI check that (exits|fails)/,
+        /serious or critical/,
+        /keyboard trap/,
+        /(view|Save)[^.]*does not work/,
+        /overlapping text/,
+        /edge states/,
+        /long unbroken words/,
+        /nuances of the concept/,
+      ])
+        expect(text, String(part)).toMatch(part);
+      expect(text).toMatch(/advisor(y|ies) (is|are) never sent back/);
+    });
+
+    it("makes a wrong per-surface shape a blocker and keeps missing brief content an advisory", () => {
+      const text = skill();
+      const blockers = text.slice(
+        text.indexOf("A blocker is only what is broken"),
+        text.indexOf("Everything else is an advisory"),
+      );
+      expect(blockers).toMatch(/shape is not the one of its declared surface/);
+      expect(blockers).toMatch(/dashboard with no sidebar or top bar shell/);
+      expect(blockers).toMatch(/mobile app with no bottom tab bar or stack/);
+      expect(blockers).toMatch(/only stacked sections of one page/);
+      const advisories = text.slice(
+        text.indexOf("Everything else is an advisory"),
+        text.indexOf("An advisory is never sent back"),
+      );
+      expect(advisories).toMatch(/brief content that is missing/);
+      expect(advisories).not.toMatch(/shape/);
+    });
+  });
+
+  describe("the skill verifies incrementally on the session model", () => {
+    it("checks every document in the first pass and only the changed ones and the failed criteria later", () => {
+      const text = step("Verification");
+      expect(text).toMatch(/first pass[^.]*every document/);
+      expect(text).toMatch(
+        /later passes?[^.]*only the documents that changed[^.]*only the criteria that failed/i,
+      );
+    });
+
+    it("never widens the verifier's scope between passes, and starts a fresh verifier each pass", () => {
+      const text = step("Verification");
+      expect(text).toMatch(/never widen/i);
+      expect(text).toMatch(/deeper/);
+      expect(text).toMatch(/adversarial/);
+      expect(text).toMatch(/fresh/);
+      expect(text).toMatch(/model of this session/);
+    });
+
+    it("gives the verifier the probe directory, the timings file and the pass", () => {
+      const text = step("Verification");
+      expect(text).toContain("<probe-dir>");
+      expect(text).toContain("DESIGNIT_TIMINGS");
+      expect(text).toMatch(/which pass/);
+    });
+  });
+
+  describe("the skill records the round's timings and shows them", () => {
+    it("sets DESIGNIT_TIMINGS to <round dir>/timings.jsonl before the first designit command of the round", () => {
+      const text = skill();
+      const set = text.indexOf("DESIGNIT_TIMINGS=<round dir>/timings.jsonl");
+      expect(set).toBeGreaterThan(-1);
+      expect(set).toBeLessThan(text.indexOf("`designit detect`"));
+      expect(text).toMatch(/for the whole round/);
+    });
+
+    it("writes one line per phase in the shape of a timing record", () => {
+      const text = skill();
+      expect(text).toMatch(/phase/);
+      expect(text).toContain('"command":"phase <name>"');
+      expect(text).toContain('>> "$DESIGNIT_TIMINGS"');
+      for (const field of ['"at"', '"args"', '"ms"', '"exit"'])
+        expect(text, field).toContain(field);
+    });
+
+    it("shows designit timings --file <round dir>/timings.jsonl to the human after the preview", () => {
+      const text = skill();
+      const shown = text.indexOf(
+        "designit timings --file <round dir>/timings.jsonl",
+      );
+      expect(shown).toBeGreaterThan(text.indexOf("**Serve**"));
+      expect(step("Serve")).toMatch(/show[^.]*to the human/);
+    });
+  });
+
+  describe("the preview carries the advisories", () => {
+    it("shares the preview link with the advisory list next to it", () => {
+      const text = step("Serve");
+      expect(text).toMatch(/preview link/);
+      expect(text).toMatch(/advisory list/);
+      expect(text).toMatch(/per document/);
+      expect(text).toMatch(/never hide/i);
+    });
+  });
+
+  describe("the implementers", () => {
+    for (const name of IMPLEMENTERS) {
+      it(`${name} implements exactly one proposal and writes only its own directories`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/exactly one proposal/);
+        expect(text).toContain("<round dir>/proposals/<id>/");
+        expect(text).toContain("<round dir>/assets/<id>/");
+        expect(text).toMatch(/Write only inside your proposal directory/);
+        expect(text).toMatch(/never write[^.]*`bundle\.json`/i);
+        expect(text).toContain("`free.json`");
+        expect(text).toContain("`document.html`");
+      });
+
+      it(`${name} checks its own document with --proposal and leaves distinct to the skill`, () => {
+        const text = agent(name);
+        expect(text).toContain("designit check layout");
+        expect(text).toContain("designit check a11y");
+        expect(text.match(/--proposal <id>/g)!.length).toBeGreaterThanOrEqual(
+          2,
+        );
+        expect(text).toMatch(
+          /`designit check distinct`[^.]*needs all nine[^.]*(skill|assembl)/,
+        );
+        expect(text).not.toMatch(/designit serve/);
+      });
+
+      it(`${name} fixes only blockers, reports advisories and stops after 2 fix rounds`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/fix only blockers/i);
+        expect(text).toMatch(/only what is broken/i);
+        expect(text).toMatch(/serious or critical/);
+        expect(text).toMatch(/keyboard trap/);
+        expect(text).toMatch(/advisor/);
+        expect(text).toMatch(/at most 2 fix rounds/);
+        expect(text).toMatch(/second[^.]*advisories/);
+        expect(text).toMatch(/fix rounds used/i);
+      });
+
+      it(`${name} respects the per-surface caps and the per-view rules`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/64 KiB for a landing/);
+        expect(text).toMatch(/128 KiB for the other surfaces/);
+        expect(text).toMatch(/every view/);
+        expect(text).toMatch(/`unsettled`/);
+        expect(text).toMatch(/`modal-focus`/);
+      });
+
+      it(`${name} sets DESIGNIT_TIMINGS on its designit commands and uses caffeinate on macOS`, () => {
+        const text = agent(name);
+        expect(text).toContain("DESIGNIT_TIMINGS");
+        expect(text).toContain("caffeinate -i designit check");
+        expect(text).toContain("command -v caffeinate");
+      });
+    }
+  });
+
+  describe("the verifier", () => {
+    const text = () => agent("design-verifier");
+
+    it("has no model line, so it runs on the model of the session", () => {
+      const { fields } = parse(
+        sourceText(join("agents", "design-verifier.md")),
+      );
+      expect(fields.has("model")).toBe(false);
+      expect(text()).not.toMatch(/^model:/m);
+    });
+
+    it("checks every document in the first pass and only the changed ones and the failed criteria later", () => {
+      expect(text()).toMatch(/first pass[^.]*every document/);
+      expect(text()).toMatch(
+        /later passes?[^.]*only the documents[^.]*changed[^.]*only the criteria that failed/i,
+      );
+      expect(text()).toMatch(/never add a (document|criterion)/i);
+    });
+
+    it("takes text size, layout, axe and keyboard from the CLI output, not from hand probing", () => {
+      const body = text();
+      for (const check of ["distinct", "layout", "a11y"])
+        expect(body, check).toContain(`designit check ${check}`);
+      expect(body).toMatch(/--proposal <id>/);
+      expect(body).toMatch(/from the CLI output/);
+      expect(body).toMatch(/not (by )?hand probing/);
+      expect(body).toMatch(/Save/);
+      expect(body).toMatch(/concept promises/);
+      expect(body).toContain("DESIGNIT_TIMINGS");
+      expect(body).toContain("caffeinate -i designit check");
+    });
+
+    it("classifies each finding as a blocker or an advisory by the only-what-is-broken policy", () => {
+      const body = text();
+      expect(body).toMatch(/only what is broken/i);
+      for (const part of [
+        /contract that does not validate/,
+        /CLI check that (exits|fails)/,
+        /serious or critical/,
+        /keyboard trap/,
+        /(view|Save)[^.]*does not work/,
+        /overlapping text/,
+        /edge states/,
+        /long unbroken words/,
+        /nuances of the concept/,
+      ])
+        expect(body, String(part)).toMatch(part);
+      expect(body).toMatch(/advisor(y|ies)/);
+      expect(body).toMatch(/never promote an advisory/i);
+    });
+
+    it("makes a wrong per-surface shape a blocker and keeps missing brief content an advisory", () => {
+      const body = text();
+      const blockers = body.slice(
+        body.indexOf("A **blocker** is only what is broken"),
+        body.indexOf("Everything else is an **advisory**"),
+      );
+      expect(blockers).toMatch(/shape is not the one of its declared surface/);
+      expect(blockers).toMatch(/dashboard with no sidebar or top bar shell/);
+      const shape = body.slice(
+        body.indexOf("The per-surface shape"),
+        body.indexOf("With components in `project.json`"),
+      );
+      expect(shape).toMatch(
+        /\(a blocker when it does not hold, per document\)/,
+      );
+      expect(shape).toMatch(/reported as a blocker/);
+      expect(shape).not.toMatch(/advisory when it does not hold/);
+      expect(shape).not.toMatch(/reported as an advisory/);
+      expect(shape).toMatch(/missing or out of place[^.]*stays an advisory/);
+      expect(body).toMatch(
+        /long unbroken words, brief content that is missing or out of place/,
+      );
+    });
+
+    it("reports blockers per document so the skill can route them to that document's implementer", () => {
+      const body = text();
+      expect(body).toMatch(/per document/);
+      expect(body).toMatch(/that document's implementer/);
+      expect(body).toMatch(/<id>: (PASS|FAIL)/);
+    });
+  });
+});
+
+describe("round blocker and recheck scope", () => {
+  const section = (text: string, from: string, to: string) => {
+    const start = text.indexOf(from);
+    const end = text.indexOf(to, start);
+    expect(start, from).toBeGreaterThanOrEqual(0);
+    expect(end, to).toBeGreaterThan(start);
+    return text.slice(start, end);
+  };
+  const verifier = () => sourceText(join("agents", "design-verifier.md"));
+  const skill = () => sourceText(join(SKILL_DIR, "SKILL.md"));
+
+  for (const name of ["design-implementer", "design-implementer-fallback"]) {
+    it(`${name} treats wrong surface shape as a blocker and missing brief content as an advisory`, () => {
+      const text = sourceText(join("agents", `${name}.md`));
+      const blockers = section(
+        text,
+        "What blocks, only what is broken.",
+        "Everything else is an advisory",
+      );
+      expect(blockers).toMatch(/shape is not the one of its declared surface/);
+      expect(blockers).toMatch(/dashboard with no sidebar or top bar shell/);
+      expect(blockers).toMatch(/mobile app with no bottom tab bar or stack/);
+      expect(blockers).toMatch(/navigation shell/);
+      expect(blockers).toMatch(/only stacked sections of one page/);
+      const advisories = section(
+        text,
+        "Everything else is an advisory",
+        "Do not spend fix rounds on advisories",
+      );
+      expect(advisories).toMatch(/brief content that is missing or out of place/);
+      expect(advisories).not.toMatch(/shape/);
+    });
+  }
+
+  it("does not authorize the verifier to install its own tooling", () => {
+    const text = verifier();
+    expect(text).toMatch(/Do not install anything/);
+    expect(text).not.toMatch(/the only install you may run/i);
+    expect(text).not.toMatch(/only install[^.]*probe tooling/i);
+    expect(text).not.toMatch(/may run is the probe/i);
+    expect(text).not.toMatch(/npm install/);
+  });
+
+  it("re-runs a CLI check in a later pass only when its criterion failed", () => {
+    const text = verifier();
+    expect(text).toMatch(
+      /in a later pass[^.]*only the (CLI )?checks? of the criteria that failed/i,
+    );
+    expect(text).toMatch(/layout[^.]*criteria 2 and 4|criteria 2 and 4[^.]*layout/);
+    expect(text).toMatch(/a11y[^.]*criteria 8 and 9|criteria 8 and 9[^.]*a11y/);
+    expect(text).toMatch(/never (run )?a check whose criterion did not fail/i);
+    expect(text).toMatch(/failed only[^.]*Save[^.]*no (CLI )?check/i);
+    expect(text).not.toMatch(
+      /in a later pass, with `--proposal <id>` for each changed document/,
+    );
+    expect(text).toMatch(/the skill (already )?(runs|re-checks)[^.]*changed/i);
+  });
+
+  it("names one input directory for concepts.json and project.json in the skill and the verifier", () => {
+    const v = verifier();
+    const s = skill();
+    expect(v).toContain("`work/concepts.json`");
+    expect(v).toContain("`work/project.json`");
+    expect(v).not.toMatch(/round directory also holds `project\.json`/);
+    expect(s).toContain("`<round dir>/work/concepts.json`");
+    expect(s).toMatch(
+      /output directory[^.]*(is )?the same (folder|directory)[^.]*`<round dir>\/work`|same `<round dir>\/work`[^.]*output/i,
+    );
+    expect(s).toContain("`<round dir>/work/project.json`");
+    for (const name of ["design-concepts", "design-concepts-fallback"]) {
+      const c = sourceText(join("agents", `${name}.md`));
+      expect(c).toMatch(/The task names an input directory and an output directory/);
+      expect(c).toMatch(/Write two files in the output directory/);
+    }
+  });
+
+  it("names the commands that record timings instead of every designit command", () => {
+    const setup = section(
+      skill(),
+      "**Round setup, before the first command.**",
+      "**Blockers and advisories",
+    );
+    expect(setup).not.toMatch(/each `designit` command appends/);
+    for (const c of [
+      "`request`",
+      "`serve`",
+      "`validate`",
+      "`detect`",
+      "`check distinct`",
+      "`check layout`",
+      "`check a11y`",
+      "`to-design`",
+      "`guide`",
+      "`assemble`",
+    ])
+      expect(setup, c).toContain(c);
+    expect(setup).toMatch(/not (recorded|`timings`)[^.]*`install-browser`/);
+  });
+
+  it("keeps the browser coverage the CLI cannot give, and leaves axe and traps to designit check a11y", () => {
+    const text = verifier();
+    expect(text).toMatch(/visible focus indicator/i);
+    expect(text).toMatch(/browser Back/);
+    expect(text).toMatch(/noninitial/);
+    expect(text).toMatch(/both widths/);
+    expect(text).toMatch(
+      /axe and keyboard traps[^.]*every view at both widths[^.]*`designit check a11y`/i,
+    );
+    expect(text).toMatch(/do not repeat (them|axe)/i);
   });
 });

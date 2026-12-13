@@ -1,6 +1,6 @@
 // Pure helpers for scripts/prepare.mjs (kept separate so they can be unit
 // tested without running npm).
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, sep } from "node:path";
 
@@ -56,21 +56,38 @@ export function viteScript(root) {
 /**
  * Whether the build tools can be resolved from the package's own
  * node_modules (not from a parent directory or a global install).
+ *
+ * That is the intent of the containment check: a vite found in a parent
+ * directory's node_modules or in a global layout must not count, because the
+ * build would then depend on something outside this package. Both sides are
+ * compared by realpath, because node resolves symlinks (on macOS /var is a
+ * symlink to /private/var; a checkout can sit under a symlinked folder, and
+ * node_modules itself can be a symlink to a store). A tool is still refused
+ * when its real path is outside the real path of this package's node_modules.
  * @param {string} root package directory
- * @param {{ exists?: (path: string) => boolean, resolve?: (id: string) => string }} [io]
+ * @param {{ exists?: (path: string) => boolean, resolve?: (id: string) => string, realpath?: (path: string) => string }} [io]
  */
 export function buildToolsPresent(root, io = {}) {
   const exists = io.exists ?? existsSync;
   const resolve =
     io.resolve ?? createRequire(join(root, "package.json")).resolve;
-  const modules = join(root, "node_modules") + sep;
+  const realpath = io.realpath ?? realpathSync;
+  /** A path that does not exist (or cannot be read) stays as written. */
+  const real = (/** @type {string} */ path) => {
+    try {
+      return realpath(path);
+    } catch {
+      return path;
+    }
+  };
+  const modules = real(join(root, "node_modules")) + sep;
   const shim = ["vite", "vite.cmd"].some((name) =>
     exists(join(root, "node_modules", ".bin", name)),
   );
   if (!shim || !exists(viteScript(root))) return false;
   for (const id of ["esbuild", "@vitejs/plugin-react"]) {
     try {
-      if (!resolve(id).startsWith(modules)) return false;
+      if (!real(resolve(id)).startsWith(modules)) return false;
     } catch {
       return false;
     }

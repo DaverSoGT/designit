@@ -7,10 +7,31 @@ import {
   VIEWS,
   checkLayout,
   formatLayoutReport,
+  type DocumentMeasurements,
   type LayoutMeasurement,
   type LayoutReport,
   type ViewName,
 } from "../src/core/layout-quality";
+import {
+  CSP_PROBE_SCRIPT,
+  DOCUMENT_TIMEOUT_DEFAULT_MS,
+  FREEZE_MOTION_SCRIPT,
+  RunBudget,
+  closeWithin,
+  declaredViews,
+  documentBudgetMs,
+  hostPage,
+  launchWithin,
+  parseCheckArguments,
+  requireFreeProposal,
+  revealScript,
+  runBounded,
+  switchViewScript,
+  timeoutMessage,
+  type Closable,
+  type DeclaredView,
+  type SettleWait,
+} from "../src/core/check-views";
 import { composeFreeDocument, resolveAssetsDir } from "../server/free-document";
 import { launchChromium } from "../src/cli/chromium";
 import { readBounded } from "../server/input";
@@ -28,35 +49,51 @@ import {
  * scrolled once so scroll-triggered content appears, then measured in
  * document coordinates. Rules live in src/core/layout-quality.ts. Fully
  * offline: any attempted request or CSP violation is reported in `attempts`.
+ *
+ * A document that declares `views` is measured in each of them: one page per
+ * frame width (the two widths run side by side) loads the document once, then
+ * switches views by setting the hash `#/<route>` and waits for the layout to
+ * settle (no change for VIEW_QUIET_MS, at most VIEW_SETTLE_MAX_MS) before the
+ * same scroll pass and measurement. The first view is the initial one and is
+ * measured as a document without views is: no hash is set. Every document has
+ * a time budget and the run a global bound (src/core/check-views.ts); a
+ * document that exceeds it is reported as a `timeout` finding and its pages
+ * are closed.
  */
-/** Time for scripts and transitions to settle before measuring. */
+/** Time for scripts and transitions to settle before measuring the initial view. */
 export const SETTLE_MS = 400;
 /** Wait after each scroll step so reveal-on-scroll scripts can run. */
 export const SCROLL_STEP_MS = 60;
-/** Upper bound for rendering and measuring one document in one view. */
+/** After switching view: the layout must not change for this long (ms)... */
+export const VIEW_QUIET_MS = 200;
+/** ...but the wait for it ends after this long (ms) so a layout that never stops moving cannot stall the check. */
+export const VIEW_SETTLE_MAX_MS = 3_000;
+/** Playwright's own wait for page operations (loading the frame), per call. */
 export const RENDER_TIMEOUT_MS = 30_000;
 
 export interface CheckOutput extends LayoutReport {
-  /** Proposals without a free document; not measured. */
+  /** Set when `--proposal` limited the check to one proposal. */
+  focus?: string;
+  /** Proposals without a free document; not measured (none listed under `--proposal`). */
   skipped: string[];
   /** Per proposal: requests that reached the network layer or CSP violations (all blocked). */
   attempts: Record<string, string[]>;
 }
 
 const host = (view: ViewName) =>
-  `<!doctype html><meta http-equiv="Content-Security-Policy" content="frame-src about:"><style>html,body{margin:0;overflow:hidden}iframe{border:0;display:block;width:${VIEWS[view].width}px;height:${VIEWS[view].height}px}</style><iframe sandbox="allow-scripts"></iframe>`;
-const CSP_PROBE = `document.addEventListener("securitypolicyviolation", (e) => { (window.__csp = window.__csp || []).push(e.blockedURI + " (" + e.violatedDirective + ")"); });`;
-// Finite animations jump to their end state; reveal-on-scroll scripts get one pass over the page.
-const PREPARE = `(async () => {
-  const s = document.createElement("style");
-  s.textContent = "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;scroll-behavior:auto!important}";
-  document.head.appendChild(s);
-  const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-  const step = Math.max(200, innerHeight * 0.8);
-  for (let y = 0, n = 0; y < h && n < 80; y += step, n++) { scrollTo(0, y); await new Promise((r) => setTimeout(r, ${SCROLL_STEP_MS})); }
-  scrollTo(0, 0);
-  await new Promise((r) => setTimeout(r, ${SETTLE_MS}));
-})()`;
+  hostPage(VIEWS[view].width, VIEWS[view].height);
+/** The initial view: one scroll pass, then a fixed wait. */
+const PREPARE_INITIAL = revealScript(
+  `await new Promise((r) => setTimeout(r, ${SETTLE_MS}));`,
+  SCROLL_STEP_MS,
+);
+/** Another view: switch by hash, wait for it to settle, one scroll pass, wait for it to settle again (each wait returns `{ capped, waited }`). */
+const SWITCH = (route: string) =>
+  switchViewScript(route, VIEW_QUIET_MS, VIEW_SETTLE_MAX_MS);
+const PREPARE_VIEW = revealScript(
+  `return settle(${VIEW_QUIET_MS}, ${VIEW_SETTLE_MAX_MS});`,
+  SCROLL_STEP_MS,
+);
 
 const MAX_TEXTS = 4000;
 const MAX_BLOCKS = 2000;
@@ -147,88 +184,145 @@ const EXTRACT = `(() => {
   .replace(/MIN_BOX_PX/g, String(MIN_BOX_PX))
   .replace(/MIN_VISUAL_PX/g, String(MIN_VISUAL_PX));
 
-function withTimeout<T>(
-  work: Promise<T>,
-  ms: number,
-  what: string,
-): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`${what} did not finish within ${ms / 1000} s`)),
-      ms,
-    );
-  });
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
-}
-
-async function measure(
+/**
+ * Measures a document at one frame width in every target view: loads it once
+ * in a fresh page, then measures the initial view as is and switches to each
+ * other view by hash. A target of `undefined` is a document without views.
+ */
+async function measureWidth(
   browser: Browser,
   document: string,
   view: ViewName,
-): Promise<{ measurement: LayoutMeasurement; attempts: string[] }> {
-  const context = await browser.newContext({
-    viewport: VIEWS[view],
-    deviceScaleFactor: 1,
-    colorScheme: "light",
-    serviceWorkers: "block",
-  });
+  targets: (DeclaredView | undefined)[],
+  track: <C extends Closable>(item: C) => C,
+): Promise<{ measurements: LayoutMeasurement[]; attempts: string[] }> {
+  const context = track(
+    await browser.newContext({
+      viewport: VIEWS[view],
+      deviceScaleFactor: 1,
+      colorScheme: "light",
+      serviceWorkers: "block",
+    }),
+  );
   const attempts = new Set<string>();
-  try {
-    await context.route("**/*", (route) => {
-      attempts.add(route.request().url());
-      return route.abort();
-    });
-    await context.addInitScript(CSP_PROBE);
-    const page = await context.newPage();
-    page.setDefaultTimeout(RENDER_TIMEOUT_MS);
-    await page.setContent(host(view));
-    await page.evaluate(
-      `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = () => done(); f.srcdoc = ${JSON.stringify(document)}; })`,
-    );
-    const frame = await (await page
-      .locator("iframe")
-      .elementHandle())!.contentFrame();
-    if (!frame) throw new Error("the document frame did not load");
-    await frame.evaluate(PREPARE);
+  await context.route("**/*", (route) => {
+    attempts.add(route.request().url());
+    return route.abort();
+  });
+  await context.addInitScript(CSP_PROBE_SCRIPT);
+  const page = await context.newPage();
+  page.setDefaultTimeout(RENDER_TIMEOUT_MS);
+  await page.setContent(host(view));
+  await page.evaluate(
+    `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = () => done(); f.srcdoc = ${JSON.stringify(document)}; })`,
+  );
+  const frame = await (await page
+    .locator("iframe")
+    .elementHandle())!.contentFrame();
+  if (!frame) throw new Error("the document frame did not load");
+  await frame.evaluate(FREEZE_MOTION_SCRIPT);
+  const measurements: LayoutMeasurement[] = [];
+  for (const [index, target] of targets.entries()) {
+    if (index === 0) await frame.evaluate(PREPARE_INITIAL);
+    let waits: SettleWait[] = [];
+    if (index > 0)
+      waits = [
+        (await frame.evaluate(SWITCH(target!.route))) as (typeof waits)[0],
+        (await frame.evaluate(PREPARE_VIEW)) as (typeof waits)[0],
+      ];
     const { measurement, csp } = (await frame.evaluate(EXTRACT)) as {
       measurement: LayoutMeasurement;
       csp: string[];
     };
     for (const entry of csp) attempts.add(entry);
-    return {
-      measurement,
-      attempts: [...attempts]
-        .filter((url) => !/^(data|about):/.test(url))
-        .map((url) => url.slice(0, 120)),
-    };
-  } finally {
-    // A script stuck in a loop can block the page; do not wait for it forever.
-    await Promise.race([
-      context.close().catch(() => undefined),
-      new Promise((done) => setTimeout(done, 5_000)),
-    ]);
+    // A view still changing when a settle wait gave up is measured as it stood, and flagged.
+    measurements.push(
+      waits.some((wait) => wait.capped)
+        ? {
+            ...measurement,
+            unsettledMs: waits.reduce((sum, wait) => sum + wait.waited, 0),
+          }
+        : measurement,
+    );
   }
+  return {
+    measurements,
+    attempts: [...attempts]
+      .filter((url) => !/^(data|about):/.test(url))
+      .map((url) => url.slice(0, 120)),
+  };
 }
 
-/** Composes, renders and measures the free proposals of a bundle. Throws on invalid input, unrenderable documents or a timeout. */
+/** Measures every declared view (or the one state) of a document at both widths; the two widths run side by side. */
+async function measureDocument(
+  browser: Browser,
+  id: string,
+  document: string,
+  views: DeclaredView[],
+  track: <C extends Closable>(item: C) => C,
+): Promise<{ item: DocumentMeasurements; attempts: string[] }> {
+  const targets = views.length ? views : [undefined];
+  const widths = Object.keys(VIEWS) as ViewName[];
+  const results = await Promise.all(
+    widths.map((width) =>
+      measureWidth(browser, document, width, targets, track),
+    ),
+  );
+  const frames = (index: number) =>
+    Object.fromEntries(
+      widths.map((width, w) => [width, results[w]!.measurements[index]!]),
+    ) as Record<ViewName, LayoutMeasurement>;
+  const attempts = [...new Set(results.flatMap((result) => result.attempts))];
+  return {
+    item: views.length
+      ? {
+          id,
+          declared: views.map((view, index) => ({
+            view,
+            frames: frames(index),
+          })),
+        }
+      : { id, views: frames(0) },
+    attempts,
+  };
+}
+
+/**
+ * Composes, renders and measures the free proposals of a bundle (only
+ * `proposalId` when given). Throws on invalid input, an unknown proposal or an
+ * unrenderable document; a document that exceeds its time budget is reported
+ * as a `timeout` finding, not thrown.
+ */
 export async function checkBundle(
   input: string,
   options: {
     assetsDir?: string | undefined;
-    timeoutMs?: number;
+    /** Check only this proposal. */
+    proposalId?: string | undefined;
+    /** Time budget of every document in ms (default: DOCUMENT_TIMEOUT_DEFAULT_MS plus PER_VIEW_ALLOWANCE_MS for each view after the first). */
+    timeoutMs?: number | undefined;
+    /** Bound of the whole run in ms (default: the budgets plus RUN_SETUP_ALLOWANCE_MS, at most RUN_TIMEOUT_MAX_MS). */
+    runTimeoutMs?: number | undefined;
     /** Replaces the default Chromium launch (the CLI passes one that offers to install it). */
     launch?: () => Promise<Browser>;
   } = {},
 ): Promise<CheckOutput> {
+  const startedAt = Date.now();
   const bundle = importAdaptiveBundle(input);
+  if (options.proposalId !== undefined)
+    requireFreeProposal(bundle.proposals, options.proposalId);
   const assetsRoot = options.assetsDir
     ? await resolveAssetsDir(options.assetsDir, [])
     : undefined;
-  const free = bundle.proposals.filter((spec) => spec.free);
+  const free = bundle.proposals.filter(
+    (spec) =>
+      spec.free &&
+      (options.proposalId === undefined || spec.id === options.proposalId),
+  );
   if (free.length < 1)
     throw new Error("The bundle needs at least one free proposal to measure.");
-  const composed: { id: string; document: string }[] = [];
+  const composed: { id: string; document: string; views: DeclaredView[] }[] =
+    [];
   const problems: string[] = [];
   for (const spec of free)
     try {
@@ -239,6 +333,7 @@ export async function checkBundle(
           free: spec.free!,
           assetsRoot,
         }),
+        views: declaredViews(spec.free!),
       });
     } catch (error) {
       problems.push(
@@ -247,38 +342,60 @@ export async function checkBundle(
     }
   if (problems.length)
     throw new Error(`Cannot compose: ${problems.join(" | ")}`);
-  const browser = await (options.launch ?? launchChromium)();
+  // Each document's default budget grows with its views; --timeout-ms replaces it for every document.
+  const budgets = composed.map(
+    ({ views }) => options.timeoutMs ?? documentBudgetMs(views.length),
+  );
+  const budget = new RunBudget({
+    documentMs: DOCUMENT_TIMEOUT_DEFAULT_MS,
+    startedAt,
+    runMs: options.runTimeoutMs ?? RunBudget.runBound(budgets),
+  });
+  const browser = await launchWithin(
+    budget.leftMs(),
+    options.launch ?? launchChromium,
+  );
   try {
     const attempts: Record<string, string[]> = {};
-    const items = [];
-    for (const { id, document } of composed) {
-      const views = {} as Record<ViewName, LayoutMeasurement>;
-      for (const view of Object.keys(VIEWS) as ViewName[]) {
-        const result = await withTimeout(
-          measure(browser, document, view),
-          options.timeoutMs ?? RENDER_TIMEOUT_MS,
-          `${id} (${view} frame)`,
-        );
-        views[view] = result.measurement;
-        if (result.attempts.length)
-          attempts[id] = [
-            ...new Set([...(attempts[id] ?? []), ...result.attempts]),
-          ];
+    const items: DocumentMeasurements[] = [];
+    for (const [index, { id, document, views }] of composed.entries()) {
+      const { ms, limit } = budget.next(budgets[index]);
+      const started = Date.now();
+      const outcome =
+        ms > 0
+          ? await runBounded(ms, (track) =>
+              measureDocument(browser, id, document, views, track),
+            )
+          : { timedOut: true as const };
+      const elapsedMs = Date.now() - started;
+      if (outcome.timedOut) {
+        items.push({
+          id,
+          elapsedMs,
+          timeout: timeoutMessage(
+            id,
+            limit,
+            limit === "document" ? budgets[index]! : budget.runBoundMs,
+          ),
+        });
+        continue;
       }
-      items.push({ id, views });
+      items.push({ ...outcome.value.item, elapsedMs });
+      if (outcome.value.attempts.length) attempts[id] = outcome.value.attempts;
     }
     return {
       ...checkLayout(items),
-      skipped: bundle.proposals
-        .filter((spec) => !spec.free)
-        .map((spec) => spec.id),
+      ...(options.proposalId !== undefined && { focus: options.proposalId }),
+      skipped:
+        options.proposalId !== undefined
+          ? []
+          : bundle.proposals
+              .filter((spec) => !spec.free)
+              .map((spec) => spec.id),
       attempts,
     };
   } finally {
-    await Promise.race([
-      browser.close().catch(() => undefined),
-      new Promise((done) => setTimeout(done, 5_000)),
-    ]);
+    await closeWithin(browser, budget.leftMs());
   }
 }
 
@@ -292,21 +409,24 @@ export function formatOutput(output: CheckOutput): string {
     ...(output.skipped.length
       ? [`Not measured (no free document): ${output.skipped.join(", ")}`]
       : []),
+    ...(output.focus !== undefined
+      ? [
+          `Checked only ${output.focus} (--proposal); the other proposals were not measured.`,
+        ]
+      : []),
   ].join("\n");
 }
 
 const usage =
-  "Usage: tsx scripts/check-layout.ts [--assets <dir>] [--json] < bundle.json";
-/** Parses the arguments after the script name; throws the usage text on anything else. */
+  "Usage: tsx scripts/check-layout.ts [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json] < bundle.json";
+/** Parses the arguments after the script name; throws a `CheckUsageError` (the usage text, with the reason when there is one) on anything else. */
 export function parseArguments(args: string[]) {
-  let [assetsDir, json] = [undefined as string | undefined, false];
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--json") json = true;
-    else if (args[i] === "--assets" && args[i + 1])
-      assetsDir = resolve(args[++i]!);
-    else throw new Error(usage);
-  }
-  return { assetsDir, json };
+  const parsed = parseCheckArguments(args, usage);
+  return {
+    ...parsed,
+    assetsDir:
+      parsed.assetsDir === undefined ? undefined : resolve(parsed.assetsDir),
+  };
 }
 
 /** Streams a run reads and writes; `process` supplies them for the real command, tests and the bundled CLI inject their own. */
@@ -319,7 +439,7 @@ export interface CheckIo {
 /**
  * The whole command: arguments (without node and the script), bundle on
  * `io.stdin`, report on `io.stdout`, errors as `{"error"}` JSON on `io.stderr`.
- * Returns the exit code instead of setting it: 0: no hard finding (warnings may exist), 1: a hard finding (small text, crossing, overlap), 2: could not run.
+ * Returns the exit code instead of setting it: 0: no hard finding (warnings may exist), 1: a hard finding (small text, crossing, overlap, a document that timed out), 2: could not run (wrong arguments, unknown proposal, invalid bundle, no browser).
  */
 export async function run(
   argv: string[],
@@ -327,10 +447,10 @@ export async function run(
   options: { launch?: () => Promise<Browser> } = {},
 ): Promise<number> {
   try {
-    const { assetsDir, json } = parseArguments(argv);
+    const { assetsDir, json, proposalId, timeoutMs } = parseArguments(argv);
     const output = await checkBundle(
       await readBounded(io.stdin, MAX_BUNDLE_BYTES),
-      { assetsDir, launch: options.launch },
+      { assetsDir, proposalId, timeoutMs, launch: options.launch },
     );
     io.stdout.write(
       `${json ? JSON.stringify(output) : formatOutput(output)}\n`,
@@ -361,7 +481,7 @@ if (
     stream.on("error", () => undefined);
   void run(process.argv.slice(2), process).then((code) => {
     process.exitCode = code;
-    // A hung page must not keep the process alive after the result is known.
-    setTimeout(() => process.exit(process.exitCode), 100).unref();
+    const leave = () => process.exit(code);
+    process.stderr.write("", () => process.stdout.write("", leave));
   });
 }
