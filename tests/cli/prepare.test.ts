@@ -207,4 +207,17 @@ describe("buildToolsPresent on real directories", () => {
     linkDir(base, join(base, "link"));
     expect(buildToolsPresent(join(base, "link", "proj"))).toBe(false);
   });
+
+  it("rejects parent-only packages even with a local Vite installation", () => {
+    const base = temp();
+    installTools(join(base, "node_modules"));
+    const project = join(base, "project");
+    const modules = join(project, "node_modules");
+    put(join(modules, ".bin", "vite"));
+    put(join(modules, "vite", "bin", "vite.js"));
+    expect(buildToolsPresent(project)).toBe(false);
+    const alias = join(base, "alias");
+    linkDir(project, alias);
+    expect(buildToolsPresent(alias)).toBe(false);
+  });
 });
