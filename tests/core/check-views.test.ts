@@ -203,10 +203,10 @@ describe("timeouts", () => {
     expect(documentBudgetMs(9)).toBe(
       DOCUMENT_TIMEOUT_DEFAULT_MS + 8 * PER_VIEW_ALLOWANCE_MS,
     );
-    // Worst case of one view: two settle waits at the 3 s cap, the Tab and Shift+Tab presses (100 each, 50 ms a press with its read-back),
-    // one Escape wait of 500 ms and 5 s for axe.
+    // Worst case of one view: two settle waits at the 3 s cap, the scroll pass (3 s), the Tab and Shift+Tab presses
+    // (100 each, 50 ms a press with its read-back) and 5 s for axe; there is no wait after Escape (the check never presses it).
     expect(A11Y_PER_VIEW_ALLOWANCE_MS).toBeGreaterThanOrEqual(
-      2 * 3_000 + 2 * 100 * 50 + 500 + 5_000,
+      2 * 3_000 + 3_000 + 2 * 100 * 50 + 5_000,
     );
     expect(A11Y_PER_VIEW_ALLOWANCE_MS).toBeGreaterThan(PER_VIEW_ALLOWANCE_MS);
   });

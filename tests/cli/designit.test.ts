@@ -201,6 +201,17 @@ describe("designit --help and --version", () => {
 `);
   });
 
+  it("states the per-view time allowance of each check: 12 s in layout, 25 s in a11y", async () => {
+    const result = await run(["--help"]);
+    const text = result.stdout.replace(/\s+/g, " ");
+    expect(text).toContain(
+      "default 60 s, plus 12 s per view after the first in layout and 25 s in a11y",
+    );
+    expect(text).not.toContain(
+      "12 s per view after the first in layout and a11y",
+    );
+  });
+
   it("prints the package version", async () => {
     for (const flag of ["--version", "-v"]) {
       const result = await run([flag]);

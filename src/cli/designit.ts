@@ -131,7 +131,7 @@ Usage:
       unsettled warning applies as in check layout. --proposal <id>
       checks only that proposal's document.
       The checks bound each document (--timeout-ms, 1000 to 300000; default
-      60 s, plus 12 s per view after the first in layout and a11y) and the
+      60 s, plus 12 s per view after the first in layout and 25 s in a11y) and the
       whole run (the budgets plus 30 s, at most 30 minutes): a document that
       exceeds it is reported as a timeout finding (exit 1), never waited for,
       and the browser is always closed. --json also gives each document's

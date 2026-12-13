@@ -216,6 +216,22 @@ describe("suspectTrap and judgeRun", () => {
     expect(judgeRun("forward", { states })).toEqual({ stops: 4 });
   });
 
+  it("gives no modal warning (and no trap) when the pass reaches a page element and then loops inside a dialog", () => {
+    const states = [el(1), el(2, 9), el(3, 9), el(2, 9), el(3, 9)];
+    expect(suspectTrap(states)).toMatchObject({ kind: "cycle", modal: 9 });
+    expect(judgeRun("forward", { states, unreached: 4 })).toEqual({
+      stops: 3,
+    });
+    const stuck = [el(1), el(2, 9), el(2, 9), el(2, 9)];
+    expect(judgeRun("forward", { states: stuck })).toEqual({ stops: 2 });
+  });
+
+  it("gives no modal warning when a pass with no loop visits controls in two different dialogs", () => {
+    const states = [el(1, 8), el(2, 8), el(3, 9), out];
+    expect(suspectTrap(states)).toBeUndefined();
+    expect(judgeRun("forward", { states })).toEqual({ stops: 3 });
+  });
+
   it("does not excuse a cycle whose elements are not all in the same modal dialog", () => {
     const states = [el(1, 9), el(2), el(1, 9), el(2)];
     expect(suspectTrap(states)).toMatchObject({ kind: "cycle" });

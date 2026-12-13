@@ -71,8 +71,9 @@ export const RUN_SETUP_ALLOWANCE_MS = 30_000;
 export const RUN_TIMEOUT_MAX_MS = 1_800_000;
 
 /**
- * `check a11y` does more per view than layout: besides the two settle waits it runs axe, up to 100 Tab and 100 Shift+Tab presses
- * (each read back) and, for a modal dialog, a wait of up to 500 ms after Escape.
+ * `check a11y` does more per view than layout: besides the two settle waits (3 s cap each) and the scroll pass (3 s) it runs axe
+ * (5 s allowed) and up to 100 Tab and 100 Shift+Tab presses (50 ms each with its read-back): 24 s in the worst case, 25 s with margin.
+ * The probe never presses Escape, so there is no wait after it.
  */
 export const A11Y_PER_VIEW_ALLOWANCE_MS = 25_000;
 

@@ -560,6 +560,42 @@ describe.skipIf(!hasChromium)("check a11y checks every declared view", () => {
     ]);
   }, 60_000);
 
+  it("does not let the document break the CSP collection: a non-iterable window.__csp does not abort any view", async () => {
+    const clean = await spa("views-clean");
+    for (const value of ["5", "{}", "true", "new Proxy({}, {})"]) {
+      const document = clean.document.replace(
+        "</body>",
+        `<script>window.__csp = ${value};</script></body>`,
+      );
+      const result = await runCheck(
+        ["--json"],
+        bundleOf([{ ...clean, document }]),
+      );
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect(result.json!.documents[0].viewResults).toHaveLength(2);
+      expect(result.json!.attempts).toEqual({});
+    }
+  }, 120_000);
+
+  it("does not report attempts the document makes up: window.__csp entries and forged violation events", async () => {
+    const clean = await spa("views-clean");
+    const document = clean.document.replace(
+      "</body>",
+      `<script>window.__csp = ["https://forged.invalid/a (connect-src)"];
+document.dispatchEvent(new SecurityPolicyViolationEvent("securitypolicyviolation", { blockedURI: "https://forged.invalid/b", violatedDirective: "connect-src" }));
+fetch("https://example.invalid/real").catch(() => {});</script></body>`,
+    );
+    const result = await runCheck(
+      ["--json"],
+      bundleOf([{ ...clean, document }]),
+    );
+    expect(result.code).toBe(0);
+    expect(result.json!.attempts[ids[0]!]).toEqual([
+      expect.stringMatching(/^https:\/\/example\.invalid\/real \(connect-src/),
+    ]);
+  }, 60_000);
+
   it("checks a document without views once per width, with no view fields", async () => {
     const result = await runCheck(
       ["--json"],

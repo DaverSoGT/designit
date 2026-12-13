@@ -202,10 +202,12 @@ const modalWarning = (label: string): A11yFinding => ({
 /**
  * Tab stops of a run and, when focus is held, the trap. A trap: focus that
  * does not move on, or a cycle that leaves focusable elements out of reach.
- * Not a trap, but a `modal-focus` warning: focus held in a modal dialog (a loop
- * inside it, or every element reached is inside one, though the browser's own
- * chrome may interrupt the order). Not a trap at all: a cycle through
- * everything that can be focused.
+ * Not a trap, but a `modal-focus` warning: focus held in one modal dialog, that
+ * is, every element the pass reached is inside the same dialog (a loop inside it,
+ * or an order the browser's own chrome interrupts). Not a trap and no warning:
+ * a loop inside a dialog after the pass reached elements outside it, or a pass
+ * with no loop that visits controls in different dialogs. Not a trap at all: a
+ * cycle through everything that can be focused.
  */
 export function judgeRun(
   direction: Direction,
@@ -216,16 +218,15 @@ export function judgeRun(
   );
   const stops = new Set(elements.map((state) => state.id)).size;
   const suspect = suspectTrap(run.states);
-  const contained = suspect
-    ? suspect.modal !== undefined
-    : elements.length > 0 && elements.every((s) => s.modal !== undefined);
-  if (contained) {
-    const dialog = elements.find(
-      (s) => s.modal !== undefined && (!suspect || s.modal === suspect.modal),
-    );
-    return { stops, warning: modalWarning(dialog?.modalLabel ?? "dialog") };
-  }
-  if (!suspect) return { stops };
+  // A modal advisory means focus stayed in one dialog: every element the pass reached is inside the same one.
+  const first = elements[0]?.modal;
+  if (first !== undefined && elements.every((s) => s.modal === first))
+    return {
+      stops,
+      warning: modalWarning(elements[0]!.modalLabel ?? "dialog"),
+    };
+  // A loop inside a dialog after the pass reached other elements is the documented outside-focus exception: neither a trap nor a warning.
+  if (!suspect || suspect.modal !== undefined) return { stops };
   const key = direction === "forward" ? "Tab" : "Shift+Tab";
   const unreached = run.unreached ?? 0;
   const labels = suspect.labels.slice(0, MAX_TARGETS_PER_FINDING);

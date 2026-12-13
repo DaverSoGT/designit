@@ -18,7 +18,6 @@ import {
 import { VIEWS, type ViewName } from "../src/core/layout-quality";
 import {
   A11Y_PER_VIEW_ALLOWANCE_MS,
-  CSP_PROBE_SCRIPT,
   DOCUMENT_TIMEOUT_DEFAULT_MS,
   FREEZE_MOTION_SCRIPT,
   RunBudget,
@@ -73,6 +72,21 @@ import {
  * that exceeds it is a `timeout` finding and its pages are closed. Fully
  * offline: any attempted request or CSP violation is reported in `attempts`.
  */
+/** The isolated world of the checks: axe, the keyboard helpers and the CSP collector live there, out of the document's reach. */
+const WORLD_NAME = "designit-checks";
+/**
+ * Records the document's CSP violations (reported as blocked requests) in the
+ * isolated world, from the first script on: only trusted events count (the
+ * document cannot dispatch one), and nothing in the document's own world
+ * (`window.__csp` included) is read.
+ */
+const CSP_COLLECTOR = `(() => {
+  const seen = [];
+  document.addEventListener("securitypolicyviolation", (e) => {
+    if (e.isTrusted && seen.length < 200) seen.push(String(e.blockedURI) + " (" + String(e.violatedDirective) + ")");
+  }, true);
+  window.__designitCsp = seen;
+})()`;
 /** The most Tab (or Shift+Tab) presses per direction and view. */
 export const MAX_TAB_STEPS = 100;
 /** Presses beyond what the focusable elements take (one each, more for a time or date field): leaving the page and coming back in. */
@@ -277,9 +291,23 @@ async function checkWidth(
     attempts.add(route.request().url());
     return route.abort();
   });
-  await context.addInitScript(CSP_PROBE_SCRIPT);
   const page = await context.newPage();
   page.setDefaultTimeout(RENDER_TIMEOUT_MS);
+  // The collector is installed in the isolated world before the document loads, so a violation during load is seen.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: CSP_COLLECTOR,
+    worldName: WORLD_NAME,
+  });
+  // That world is the one axe and the keyboard helpers use: its execution context of each frame, as the browser reports it.
+  const worlds = new Map<string, number>();
+  cdp.on("Runtime.executionContextCreated", ({ context: created }) => {
+    const frameId = (created.auxData as { frameId?: string } | undefined)
+      ?.frameId;
+    if (created.name === WORLD_NAME && frameId) worlds.set(frameId, created.id);
+  });
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
   await page.setContent(hostPage(VIEWS[width].width, VIEWS[width].height));
   await page.evaluate(
     `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = () => done(); f.srcdoc = ${JSON.stringify(document)}; })`,
@@ -289,8 +317,7 @@ async function checkWidth(
     .elementHandle())!.contentFrame();
   if (!frame) throw new Error("the document frame did not load");
   await frame.evaluate(FREEZE_MOTION_SCRIPT);
-  // axe and the keyboard helpers run in an isolated world of the frame: they see the DOM but the document's own scripts cannot reach (or replace) them.
-  const cdp = await context.newCDPSession(page);
+  // axe, the keyboard helpers and the CSP collector run in an isolated world of the frame: they see the DOM but the document's own scripts cannot reach (or replace) them.
   // The frame is the one the iframe element owns, not whichever frame comes first.
   const { result: iframe } = await cdp.send("Runtime.evaluate", {
     expression: `document.querySelector("iframe")`,
@@ -298,10 +325,9 @@ async function checkWidth(
   const { node } = await cdp.send("DOM.describeNode", {
     objectId: iframe.objectId!,
   });
-  const { executionContextId: contextId } = await cdp.send(
-    "Page.createIsolatedWorld",
-    { frameId: node.frameId!, worldName: "designit-checks" },
-  );
+  const contextId = worlds.get(node.frameId!);
+  if (contextId === undefined)
+    throw new Error("the document frame has no isolated world");
   const inWorld: Evaluate = async (expression) => {
     const result = await cdp.send("Runtime.evaluate", {
       expression,
@@ -328,10 +354,10 @@ async function checkWidth(
         (await frame.evaluate(PREPARE_VIEW)) as SettleWait,
       ];
     const violations = (await inWorld(AXE_RUN)) as AxeViolation[];
-    for (const entry of (await frame.evaluate(
-      `window.__csp || []`,
-    )) as string[])
-      attempts.add(entry);
+    const reported = await inWorld(`window.__designitCsp.splice(0)`);
+    if (Array.isArray(reported))
+      for (const entry of reported)
+        if (typeof entry === "string") attempts.add(entry);
     const keyboard = await probeKeyboard(page, inWorld);
     // A view still changing when a settle wait gave up is checked as it stood, and flagged.
     measurements.push({
