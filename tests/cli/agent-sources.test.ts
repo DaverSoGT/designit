@@ -195,6 +195,7 @@ describe("no dependency on this repository", () => {
           "validate",
           "guide",
           "install-browser",
+          "assemble",
           "detect",
           "timings",
         ];
@@ -263,9 +264,7 @@ describe("no per-run installs of the probe libraries", () => {
 
   it("the skill installs @playwright/test once per round in a temporary directory and removes it", () => {
     const text = read(SKILL_DIR, "SKILL.md");
-    expect(text).toMatch(
-      /npm install --prefix <probe-dir> @playwright\/test/,
-    );
+    expect(text).toMatch(/npm install --prefix <probe-dir> @playwright\/test/);
     expect(text.match(/npm install/g)).toHaveLength(1);
     expect(text).not.toContain("@axe-core");
     expect(text).toMatch(/once per round/);
@@ -478,8 +477,12 @@ describe("surfaces and views (new designs and existing projects)", () => {
           expect(text, shell).toContain(shell);
         expect(text).toMatch(/initial view/);
         expect(text).toMatch(/focused[^.]*(brief|project) surface/);
-        expect(text).toMatch(/exploratory[^.]*(may change|another) [^.]*surface/);
-        expect(text).toMatch(/landing[^.]*(none|one) view[^.]*optional `components` view/);
+        expect(text).toMatch(
+          /exploratory[^.]*(may change|another) [^.]*surface/,
+        );
+        expect(text).toMatch(
+          /landing[^.]*(none|one) view[^.]*optional `components` view/,
+        );
         expect(text).toMatch(/follows? the rules of that surface/);
         expect(text).toMatch(/component sheet/);
         expect(text).toContain("`components`");
@@ -530,9 +533,13 @@ describe("surfaces and views (new designs and existing projects)", () => {
       it(`${name} follows the caps and views of each proposal's declared surface`, () => {
         const text = agent(name);
         expect(text).toMatch(/follow[^.]*declared surface/);
-        expect(text).toMatch(/landing[^.]*one view[^.]*optional `components` view/);
+        expect(text).toMatch(
+          /landing[^.]*one view[^.]*optional `components` view/,
+        );
         expect(text).toMatch(/at least two views/);
-        expect(text).toMatch(/exploratory[^.]*another surface[^.]*that surface's rules/);
+        expect(text).toMatch(
+          /exploratory[^.]*another surface[^.]*that surface's rules/,
+        );
       });
 
     for (const name of IMPLEMENTERS)
@@ -630,21 +637,37 @@ describe("round speed: parallel implementers, bounded loops, incremental verific
       expect(text).toContain("`free.json`");
     });
 
-    it("assembles bundle.json once itself, from the nine outputs, in the bundle's own order", () => {
+    it("assembles bundle.json once with designit assemble, not with a script it writes", () => {
       const text = step("Implementation");
       expect(text).toMatch(/assemble `bundle\.json` once/);
-      expect(text).toContain("`assemble.mjs`");
-      expect(text).toContain("`structured.json`");
+      expect(text).toContain("`designit assemble --round <round dir>`");
+      expect(text).not.toContain("assemble.mjs");
+      expect(text).not.toMatch(/small script/);
+      expect(text).toMatch(/no script of your own/);
+      expect(text).toContain("`<round dir>/work/structured.json`");
       expect(text).toMatch(/in the bundle's own order/);
       expect(text).toMatch(/same files give the same bytes/);
+      expect(text).toContain("`<round dir>/work/bundle.json`");
+      expect(text).toMatch(/never directly in `<round dir>`/);
+      expect(text).toMatch(/names every missing or invalid file/);
       expect(text).toMatch(/implementers never write the bundle/);
       expect(text).toContain(
         "Valid bundle: 9 proposals, 9 free documents, 9 concepts.",
       );
     });
 
-    it("saves the structured bundle in the input directory for the assembly", () => {
-      expect(step("Concepts")).toContain("`<input dir>/structured.json`");
+    it("lists assemble among the commands that read nothing from stdin", () => {
+      expect(skill()).toMatch(
+        /except `install-browser`, `guide`, `detect`, `timings`, `assemble` and `to-design` reads/,
+      );
+    });
+
+    it("saves the structured bundle where designit assemble reads it, as the only copy", () => {
+      const text = step("Concepts");
+      expect(text).toContain("`<input dir>/structured.json`");
+      expect(text).toMatch(
+        /`<input dir>` the folder `<round dir>\/work`[^.]*the one `designit assemble` reads/,
+      );
     });
 
     it("leaves check distinct to itself after the assembly, since it needs all nine documents", () => {
@@ -715,6 +738,24 @@ describe("round speed: parallel implementers, bounded loops, incremental verific
       ])
         expect(text, String(part)).toMatch(part);
       expect(text).toMatch(/advisor(y|ies) (is|are) never sent back/);
+    });
+
+    it("makes a wrong per-surface shape a blocker and keeps missing brief content an advisory", () => {
+      const text = skill();
+      const blockers = text.slice(
+        text.indexOf("A blocker is only what is broken"),
+        text.indexOf("Everything else is an advisory"),
+      );
+      expect(blockers).toMatch(/shape is not the one of its declared surface/);
+      expect(blockers).toMatch(/dashboard with no sidebar or top bar shell/);
+      expect(blockers).toMatch(/mobile app with no bottom tab bar or stack/);
+      expect(blockers).toMatch(/only stacked sections of one page/);
+      const advisories = text.slice(
+        text.indexOf("Everything else is an advisory"),
+        text.indexOf("An advisory is never sent back"),
+      );
+      expect(advisories).toMatch(/brief content that is missing/);
+      expect(advisories).not.toMatch(/shape/);
     });
   });
 
@@ -842,7 +883,9 @@ describe("round speed: parallel implementers, bounded loops, incremental verific
     const text = () => agent("design-verifier");
 
     it("has no model line, so it runs on the model of the session", () => {
-      const { fields } = parse(sourceText(join("agents", "design-verifier.md")));
+      const { fields } = parse(
+        sourceText(join("agents", "design-verifier.md")),
+      );
       expect(fields.has("model")).toBe(false);
       expect(text()).not.toMatch(/^model:/m);
     });
@@ -885,6 +928,30 @@ describe("round speed: parallel implementers, bounded loops, incremental verific
         expect(body, String(part)).toMatch(part);
       expect(body).toMatch(/advisor(y|ies)/);
       expect(body).toMatch(/never promote an advisory/i);
+    });
+
+    it("makes a wrong per-surface shape a blocker and keeps missing brief content an advisory", () => {
+      const body = text();
+      const blockers = body.slice(
+        body.indexOf("A **blocker** is only what is broken"),
+        body.indexOf("Everything else is an **advisory**"),
+      );
+      expect(blockers).toMatch(/shape is not the one of its declared surface/);
+      expect(blockers).toMatch(/dashboard with no sidebar or top bar shell/);
+      const shape = body.slice(
+        body.indexOf("The per-surface shape"),
+        body.indexOf("With components in `project.json`"),
+      );
+      expect(shape).toMatch(
+        /\(a blocker when it does not hold, per document\)/,
+      );
+      expect(shape).toMatch(/reported as a blocker/);
+      expect(shape).not.toMatch(/advisory when it does not hold/);
+      expect(shape).not.toMatch(/reported as an advisory/);
+      expect(shape).toMatch(/missing or out of place[^.]*stays an advisory/);
+      expect(body).toMatch(
+        /long unbroken words, brief content that is missing or out of place/,
+      );
     });
 
     it("reports blockers per document so the skill can route them to that document's implementer", () => {

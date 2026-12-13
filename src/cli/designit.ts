@@ -27,6 +27,14 @@ import {
   MAX_BUNDLE_BYTES,
 } from "../studio/adaptive-import";
 import {
+  ASSEMBLE_USAGE,
+  AssembleError,
+  AssembleUsageError,
+  assemble,
+  bundleSummary,
+  parseAssembleArguments,
+} from "./assemble";
+import {
   parseToDesignArguments,
   ToDesignError,
   ToDesignUsageError,
@@ -85,6 +93,7 @@ const COMMANDS = {
   layout:
     "designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
   a11y: "designit check a11y [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
+  assemble: ASSEMBLE_USAGE,
   toDesign: TO_DESIGN_USAGE,
   detect: DETECT_USAGE,
   validate: "designit validate",
@@ -150,6 +159,20 @@ Usage:
       and the browser is always closed. --json also gives each document's
       elapsed ms. The report is written when the run ends and the command
       leaves after it is written: read stdout to the end, or close the pipe.
+  ${COMMANDS.assemble}
+      Builds the bundle of a round from its files and validates it. Reads
+      <dir>/work/structured.json (the brief and the structured proposals, no
+      free) and, for each proposal in its order, <dir>/proposals/<id>/free.json
+      (concept, surface, views, assets) and <dir>/proposals/<id>/document.html
+      (free.document). Writes the bundle compactly, with nothing that varies
+      (the same files give the same bytes), to --out (a file inside <dir>;
+      default <dir>/work/bundle.json, never <dir>/bundle.json, which serve
+      --out owns), checks the 4 MiB limit, validates it like designit validate
+      and prints that one-line summary. Exit 1 names every missing or invalid
+      file and writes nothing. A folder of proposals/ that structured.json
+      does not list is ignored with one warning on stderr. Every path stays
+      inside <dir>: a file that resolves outside it (a symlink) is refused.
+      Reads nothing from stdin.
   ${COMMANDS.toDesign}
       Hands the proposal chosen in a round saved by serve --out to
       gentle-design. Writes <root>/design/<slug>/ (root defaults to the
@@ -211,7 +234,7 @@ Options:
   -v, --version    Show the version.
 
 Environment:
-  ${TIMINGS_ENV}=<file>  Every run of request, serve, validate, detect, check
+  ${TIMINGS_ENV}=<file>  Every run of request, serve, validate, assemble, detect, check
       (distinct, layout, a11y), to-design and guide appends one JSON line to
       <file> (created with its folders): {at, command, args, ms, exit} and,
       when known, proposal (--proposal), documents and views (counted from the
@@ -222,7 +245,7 @@ Environment:
       stderr ({"warning": "..."}) and never changes the exit code.
       Read it with designit timings.
 
-Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding, including a timeout; to-design: an unusable round or an existing slug;
+Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding, including a timeout; assemble: a missing or invalid file of the round; to-design: an unusable round or an existing slug;
 agents install: a missing project directory or package files, or files that differ without --force);
 2 usage error or the command could not run (for example, Chromium is missing, a check's --proposal is unknown, or detect's root is missing or unreadable).
 Errors are printed to stderr as {"error": "..."}.
@@ -402,6 +425,28 @@ async function execute(
         throw error;
       }
     }
+    case "assemble": {
+      let parsed;
+      try {
+        parsed = parseAssembleArguments(rest);
+      } catch (error) {
+        if (error instanceof AssembleUsageError)
+          return usage(`Usage: ${ASSEMBLE_USAGE}`);
+        throw error;
+      }
+      try {
+        const result = await assemble(parsed, options.cwd ?? process.cwd());
+        io.stdout.write(result.summary);
+        for (const warning of result.warnings)
+          io.stderr.write(`${JSON.stringify({ warning })}\n`);
+        return { code: 0 };
+      } catch (error) {
+        if (error instanceof AssembleUsageError)
+          return usage(`${error.reason} Usage: ${ASSEMBLE_USAGE}`);
+        if (error instanceof AssembleError) return fail(io, error.message, 1);
+        throw error;
+      }
+    }
     case "detect": {
       let parsed;
       try {
@@ -429,13 +474,7 @@ async function execute(
         const bundle = importAdaptiveBundle(
           await readBounded(io.stdin, MAX_BUNDLE_BYTES),
         );
-        const free = bundle.proposals.filter((spec) => spec.free);
-        const concepts = free.filter((spec) => spec.free?.concept);
-        const count = (n: number, noun: string) =>
-          `${n} ${noun}${n === 1 ? "" : "s"}`;
-        io.stdout.write(
-          `Valid bundle: ${count(bundle.proposals.length, "proposal")}, ${count(free.length, "free document")}, ${count(concepts.length, "concept")}.\n`,
-        );
+        io.stdout.write(bundleSummary(bundle));
         return { code: 0 };
       } catch (error) {
         return fail(

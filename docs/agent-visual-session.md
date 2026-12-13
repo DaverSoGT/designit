@@ -66,6 +66,24 @@ These redirects illustrate stdin; the agent can pipe JSON directly and need not 
 - **Not done here.** It does not run gentle-design, create `design/system.md`, write the ODD Log entry or decide the starter system; those are steps of the agent's flow (the `designit` project skill). The tokens it copies are the proposal's own values (`color.*`, `typography.family`, `spacing.gap`), not project tokens, until the person accepts them.
 - **Evidence.** `tests/cli/to-design.test.ts` (round fixtures written to a temporary directory: exact `design.json`, byte-identical artboard, `--feature`/`--height`, fallbacks, existing and bad slugs, missing round files, concurrency, usage errors) and `tests/cli/designit.test.ts` (help, usage and the built command).
 
+## Assembling the round's bundle (`designit assemble`)
+
+`designit assemble --round <dir> [--out <file>]` builds the bundle of a round from the files its implementers leave, so nobody writes an assembly script. It needs no session, no network, no browser and no stdin.
+
+| Input (below `<dir>`)          | Used for                                                                          |
+| ------------------------------ | --------------------------------------------------------------------------------- |
+| `work/structured.json`         | The brief and the structured proposals, with no `free`; its proposal order is the bundle's order. |
+| `proposals/<id>/free.json`     | The proposal's `free` without `document`: `concept`, `surface`, `views`, `assets`. |
+| `proposals/<id>/document.html` | `free.document`, as text (UTF-8; a leading byte order mark is kept).              |
+
+- **Output.** The bundle written compactly (one line and a final newline), with the keys of `free` in the contract's order and nothing that varies (no timestamp), so the same files give the same bytes whatever order or indentation `free.json` was written in. It goes to `--out`, a file inside the round (a relative path resolves against the working directory), by default `<dir>/work/bundle.json`; never `<dir>/bundle.json`, which `serve --out` owns and rewrites, and never an input (`work/structured.json`, anything below `proposals/`): those are refused with exit 2. The file is written to a temporary name in its folder and renamed into place, and only after the bundle validates, so a failed run leaves an earlier output untouched.
+- **Checked.** The bundle goes through the same import `designit validate` uses: the 4 MiB limit (`Bundle exceeds the 4 MiB UTF-8 size limit.`, also when one input file alone is larger than the limit) and the whole contract. On success it prints that command's one-line summary, for example `Valid bundle: 9 proposals, 9 free documents, 9 concepts.`
+- **Files it cannot use.** Exit 1, one `{"error": "..."}` line that names every missing or invalid file (a `free.json` that is not valid JSON, not an object or that carries `document`; an empty or non-UTF-8 `document.html`; a missing `work/structured.json`; a proposal id that is not a plain id) and nothing written.
+- **Proposals that structured.json does not list.** A folder below `proposals/` whose name is not an id in `work/structured.json` is ignored (the bundle holds only the proposals of the structured bundle, in its order) and reported in one `{"warning": "..."}` line on stderr; the exit code stays 0. A stale folder cannot end up in the bundle, and a typo in a folder name shows as the missing files of the real proposal.
+- **Paths stay inside the round.** Proposal ids are plain ids (`[a-z0-9][a-z0-9-]*`), so no id can become a path with `..`. Every file is resolved with its symlinks before it is read; a file or folder that resolves outside the round is refused (`resolves outside the round`), while a symlink that stays inside is fine. `--out` is resolved the same way, so a symlinked folder cannot lead the write outside.
+- **Exit codes.** 0 success; 1 a missing or invalid file, or a bundle that does not validate or exceeds the limit; 2 usage error (a missing, repeated or unknown option, a value that is another option, an `--out` that is not allowed).
+- **Evidence.** `tests/cli/assemble.test.ts` (nine proposals byte-identical on two runs and on reordered `free.json` keys, the structured order, missing and invalid files, the cap, an unlisted proposal, symlinks, `--out` limits, usage and the timings line).
+
 ## Guidance from the installed command (`designit guide`)
 
 `designit guide [topic]` prints the authoring guidance for an agent that has no checkout of this repository. Without a topic it lists them; with one it prints Markdown on stdout and exits 0; an unknown topic, or more than one argument, exits 2 (`{"error": "…"}` on stderr, naming the valid topics). It reads no file, stdin or network.
@@ -84,7 +102,7 @@ These redirects illustrate stdin; the agent can pipe JSON directly and need not 
 
 ## Timings
 
-A round that feels slow should say where the time went. With `DESIGNIT_TIMINGS=<file>` set (the agent sets it once for the round, for example to `<round dir>/timings.jsonl`), each `designit` run of `request`, `serve`, `validate`, `detect`, `check distinct|layout|a11y`, `to-design` and `guide` appends one JSON line:
+A round that feels slow should say where the time went. With `DESIGNIT_TIMINGS=<file>` set (the agent sets it once for the round, for example to `<round dir>/timings.jsonl`), each `designit` run of `request`, `serve`, `validate`, `assemble`, `detect`, `check distinct|layout|a11y`, `to-design` and `guide` appends one JSON line:
 
 ```json
 {"at":"2026-01-01T10:00:00.000Z","command":"check a11y","args":["--proposal","calm-grid","--json"],"ms":18342,"exit":0,"proposal":"calm-grid","documents":1,"views":3}
