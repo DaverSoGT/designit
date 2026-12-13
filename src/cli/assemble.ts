@@ -10,6 +10,7 @@ import {
   unlink,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { AdaptiveFreeSchema } from "../core/adaptive";
 import {
   importAdaptiveBundle,
   MAX_BUNDLE_BYTES,
@@ -116,7 +117,7 @@ const inside = (root: string, path: string) => {
 const code = (error: unknown) =>
   (error as NodeJS.ErrnoException | undefined)?.code ?? "error";
 
-type Read = { text: string } | { problem: string };
+type Read = { text: string; path: string } | { problem: string };
 
 /** A regular file inside the round as text, or the problem with it, named by its path below the round. */
 async function readInside(root: string, names: string[]): Promise<Read> {
@@ -141,6 +142,7 @@ async function readInside(root: string, names: string[]): Promise<Read> {
     const bytes = await readFile(resolved);
     // ignoreBOM keeps a leading BOM in the text, as the contract allows it before the doctype.
     return {
+      path: resolved,
       text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
         bytes,
       ),
@@ -266,8 +268,15 @@ export async function assemble(
   const out = await outTarget(root, cwd, args.out);
 
   const problems: string[] = [];
+  // The real paths of the inputs read, which `out` (also a real path) must not be.
+  const inputs = new Set<string>();
+  const readInput = async (names: string[]) => {
+    const read = await readInside(root, names);
+    if ("path" in read) inputs.add(read.path);
+    return read;
+  };
   const structuredLabel = STRUCTURED_PATH.join("/");
-  const structuredFile = await readInside(root, STRUCTURED_PATH);
+  const structuredFile = await readInput(STRUCTURED_PATH);
   if ("problem" in structuredFile)
     throw new AssembleError(`Cannot assemble: ${structuredFile.problem}.`);
   const parsed = parseJson(structuredFile.text);
@@ -298,8 +307,8 @@ export async function assemble(
   const free = new Map<string, Record<string, unknown>>();
   for (const id of ids) {
     const [freeFile, documentFile] = await Promise.all([
-      readInside(root, ["proposals", id, "free.json"]),
-      readInside(root, ["proposals", id, "document.html"]),
+      readInput(["proposals", id, "free.json"]),
+      readInput(["proposals", id, "document.html"]),
     ]);
     const freeLabel = `proposals/${id}/free.json`;
     let content: Record<string, unknown> | undefined;
@@ -336,8 +345,22 @@ export async function assemble(
       );
     }
   }
-  if (problems.length)
+  if (inputs.has(out))
+    throw new AssembleUsageError(
+      `--out ${clip(out, 200)} would overwrite an input of the assembly.`,
+    );
+  if (problems.length) {
+    // The documents that are complete still get the check of the contract that
+    // needs no other file, so one message names every bad file.
+    for (const [id, entry] of free) {
+      const checked = AdaptiveFreeSchema.safeParse(entry);
+      if (!checked.success)
+        for (const issue of checked.error.issues)
+          if (issue.path[0] === "document")
+            problems.push(`proposals/${id}/document.html: ${issue.message}`);
+    }
     throw new AssembleError(`Cannot assemble: ${problems.join("; ")}.`);
+  }
 
   const text = JSON.stringify({
     ...structured,

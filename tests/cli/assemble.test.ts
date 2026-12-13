@@ -3,6 +3,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   stat,
   symlink,
@@ -256,6 +257,18 @@ describe("designit assemble", () => {
       expect(await exists(bundlePath(round))).toBe(false);
     });
 
+    it("names a missing file and a document without the doctype together", async () => {
+      const { round, data } = await makeRound("mixed");
+      const [a, b] = data.ids as [string, string];
+      await rm(join(round, "proposals", a, "free.json"));
+      await writeFile(join(round, "proposals", b, "document.html"), "<p>x</p>");
+      const result = await cli(["assemble", "--round", round]);
+      expect(result.code).toBe(1);
+      expect(errorOf(result.stderr)).toContain(`proposals/${a}/free.json`);
+      expect(errorOf(result.stderr)).toContain(`proposals/${b}/document.html`);
+      expect(await exists(bundlePath(round))).toBe(false);
+    });
+
     it("names every invalid free.json and empty document", async () => {
       const { round, data } = await makeRound("invalid");
       const [a, b, c, d] = data.ids as [string, string, string, string];
@@ -445,6 +458,38 @@ describe("designit assemble", () => {
       expect(await exists(outside)).toBe(false);
       expect(await exists(join(scratch, "up.json"))).toBe(false);
       expect(await exists(join(round, "bundle.json"))).toBe(false);
+    });
+
+    it("refuses an --out that is an input reached through a symlink, leaving the input unchanged", async () => {
+      const structured = join("work", "structured.json");
+      const linked = await makeRound("out-dir-link");
+      await rename(join(linked.round, "work"), join(linked.round, "real"));
+      await symlink("real", join(linked.round, "work"));
+      const doc = await makeRound("out-doc-link");
+      const target = join(doc.round, "work", "target.json");
+      const document = join(
+        doc.round,
+        "proposals",
+        doc.data.ids[0]!,
+        "document.html",
+      );
+      await rm(document);
+      await writeFile(target, doc.data.documents[doc.data.ids[0]!]!);
+      await symlink(target, document);
+      for (const [round, out, input] of [
+        [
+          linked.round,
+          join(linked.round, structured),
+          join(linked.round, "real", "structured.json"),
+        ],
+        [doc.round, target, target],
+      ] as const) {
+        const before = await readFile(input, "utf8");
+        const result = await cli(["assemble", "--round", round, "--out", out]);
+        expect(result.code, out).toBe(2);
+        expect(errorOf(result.stderr), out).toContain("--out");
+        expect(await readFile(input, "utf8")).toBe(before);
+      }
     });
 
     it("refuses an --out whose folder is a symlink to outside the round", async () => {
