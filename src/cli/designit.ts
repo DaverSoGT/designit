@@ -41,6 +41,18 @@ import {
   parseDetectArguments,
 } from "./detect";
 import {
+  TIMINGS_ENV,
+  TIMINGS_USAGE,
+  TimingsError,
+  TimingsUsageError,
+  appendTiming,
+  parseTimingsArguments,
+  recordedCommand,
+  renderTimings,
+  summarizeTimings,
+  timingRecord,
+} from "./timings";
+import {
   GUIDE_TOPICS,
   GUIDE_USAGE,
   renderGuide,
@@ -77,6 +89,7 @@ const COMMANDS = {
   detect: DETECT_USAGE,
   validate: "designit validate",
   guide: GUIDE_USAGE,
+  timings: TIMINGS_USAGE,
   agentsInstall: AGENTS_INSTALL_USAGE,
   agentsList: AGENTS_LIST_USAGE,
   install: "designit install-browser",
@@ -165,6 +178,11 @@ Usage:
       Prints the authoring guidance bundled in this package, as Markdown:
       without a topic, the topics (${GUIDE_TOPICS.map((topic) => topic.name).join(", ")}) with a line each;
       with one, its text. Needs no repository files, network or stdin.
+  ${COMMANDS.timings}
+      Summarizes a timings file (--file, default $${TIMINGS_ENV}): the runs, the
+      total wall time and count by command, the five slowest runs and the
+      failures, as plain text or --json. Lines that are not a record are
+      skipped and counted. Reads nothing from stdin.
   ${COMMANDS.agentsInstall}
       Installs the five design agents and the designit skill that ship in
       this package, so Pi finds them in any project:
@@ -192,6 +210,18 @@ Options:
   -h, --help       Show this help.
   -v, --version    Show the version.
 
+Environment:
+  ${TIMINGS_ENV}=<file>  Every run of request, serve, validate, detect, check
+      (distinct, layout, a11y), to-design and guide appends one JSON line to
+      <file> (created with its folders): {at, command, args, ms, exit} and,
+      when known, proposal (--proposal), documents and views (counted from the
+      bundle on stdin). args keeps flag names (and the values of --proposal,
+      --timeout-ms, --height and --slug), never paths or input. For serve, ms
+      is the time until the session is up. Unset or empty: nothing is written
+      and nothing changes. A file that cannot be written gives one warning on
+      stderr ({"warning": "..."}) and never changes the exit code.
+      Read it with designit timings.
+
 Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding, including a timeout; to-design: an unusable round or an existing slug;
 agents install: a missing project directory or package files, or files that differ without --force);
 2 usage error or the command could not run (for example, Chromium is missing, a check's --proposal is unknown, or detect's root is missing or unreadable).
@@ -202,6 +232,8 @@ Errors are printed to stderr as {"error": "..."}.
 export type CliIo = SessionIo;
 
 export interface CliOptions {
+  /** Replaces `process.env` when reading ${TIMINGS_ENV} (tests). */
+  env?: NodeJS.ProcessEnv;
   /** Replaces Playwright's `chromium` for the checks. */
   launcher?: ChromiumLauncher;
   /** Replaces the Chromium download of `install-browser`. */
@@ -239,6 +271,60 @@ export async function runCli(
   argv: string[],
   io: CliIo,
   options: CliOptions = {},
+): Promise<CliResult> {
+  const timingsFile = (options.env ?? process.env)[TIMINGS_ENV];
+  if (!timingsFile || recordedCommand(argv) === undefined)
+    return execute(argv, io, options);
+
+  // Timed run: stdin is copied (up to the bundle limit) only to count documents and views; it is never written out.
+  const startedAt = new Date();
+  const clock = performance.now();
+  const copied: Uint8Array[] = [];
+  let copiedBytes = 0;
+  let read = false;
+  const timedIo: CliIo = {
+    ...io,
+    stdin: (async function* () {
+      read = true;
+      for await (const chunk of io.stdin) {
+        if (copiedBytes <= MAX_BUNDLE_BYTES) {
+          copied.push(chunk);
+          copiedBytes += chunk.byteLength;
+        }
+        yield chunk;
+      }
+    })(),
+  };
+  let code = 1;
+  try {
+    const result = await execute(argv, timedIo, options);
+    code = result.code;
+    return result;
+  } finally {
+    const record = timingRecord({
+      argv,
+      startedAt,
+      ms: performance.now() - clock,
+      exit: code,
+      input:
+        read && copiedBytes <= MAX_BUNDLE_BYTES
+          ? Buffer.concat(copied).toString("utf8")
+          : undefined,
+    });
+    if (record) {
+      const warning = await appendTiming(
+        resolve(options.cwd ?? process.cwd(), timingsFile),
+        record,
+      );
+      if (warning) io.stderr.write(`${JSON.stringify({ warning })}\n`);
+    }
+  }
+}
+
+async function execute(
+  argv: string[],
+  io: CliIo,
+  options: CliOptions,
 ): Promise<CliResult> {
   const [command, ...rest] = argv;
   const usage = (text = SHORT_USAGE) => fail(io, text, 2);
@@ -369,6 +455,34 @@ export async function runCli(
         );
       io.stdout.write(text);
       return { code: 0 };
+    }
+    case "timings": {
+      let parsed;
+      try {
+        parsed = parseTimingsArguments(rest);
+      } catch (error) {
+        if (error instanceof TimingsUsageError)
+          return usage(`Usage: ${TIMINGS_USAGE}`);
+        throw error;
+      }
+      const file = parsed.file ?? (options.env ?? process.env)[TIMINGS_ENV];
+      if (!file)
+        return usage(
+          `Usage: ${TIMINGS_USAGE}. Name the file or set ${TIMINGS_ENV}.`,
+        );
+      try {
+        const summary = await summarizeTimings(
+          file,
+          options.cwd ?? process.cwd(),
+        );
+        io.stdout.write(
+          parsed.json ? `${JSON.stringify(summary)}\n` : renderTimings(summary),
+        );
+        return { code: 0 };
+      } catch (error) {
+        if (error instanceof TimingsError) return fail(io, error.message, 2);
+        throw error;
+      }
     }
     case "agents":
       return {
