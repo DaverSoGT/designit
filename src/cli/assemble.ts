@@ -27,14 +27,16 @@ import {
  *
  * For each proposal of structured.json, in its own order, `free` is the content
  * of free.json (keys in the contract's order) plus `document`. The bundle is
- * written compactly (one line and a final newline) with nothing that varies, so
- * the same files give the same bytes, to `--out` (default `<dir>/work/bundle.json`;
- * never `<dir>/bundle.json`, which `serve --out` owns) through a temporary file
- * and a rename. It is validated with the bundle import the other commands use
- * (its size limit included) before anything is written; a bundle that does not
- * validate leaves an earlier output untouched. Every path stays inside the
- * round: proposal ids are plain ids, and a file or folder that resolves outside
- * it (a symlink) is refused.
+ * written indented with 2 spaces and a final newline (a file an agent reads
+ * must not be one long line) with nothing that varies, so the same files give
+ * the same bytes whether the inputs are compact or indented, to `--out`
+ * (default `<dir>/work/bundle.json`; never `<dir>/bundle.json`, which
+ * `serve --out` owns) through a temporary file and a rename. It is validated
+ * with the bundle import the other commands use (its size limit included,
+ * checked on the exact bytes to write, final newline too) before anything is
+ * written; a bundle that does not validate leaves an earlier output untouched.
+ * Every path stays inside the round: proposal ids are plain ids, and a file or
+ * folder that resolves outside it (a symlink) is refused.
  */
 
 export const ASSEMBLE_USAGE = "designit assemble --round <dir> [--out <file>]";
@@ -362,13 +364,18 @@ export async function assemble(
     throw new AssembleError(`Cannot assemble: ${problems.join("; ")}.`);
   }
 
-  const text = JSON.stringify({
-    ...structured,
-    proposals: specs.map((spec) => ({
-      ...(spec as Record<string, unknown>),
-      free: free.get((spec as { id: string }).id),
-    })),
-  });
+  // The exact text that is written: the cap is checked on these bytes, newline included.
+  const text = `${JSON.stringify(
+    {
+      ...structured,
+      proposals: specs.map((spec) => ({
+        ...(spec as Record<string, unknown>),
+        free: free.get((spec as { id: string }).id),
+      })),
+    },
+    null,
+    2,
+  )}\n`;
   let summary: string;
   try {
     summary = bundleSummary(importAdaptiveBundle(text));
@@ -378,7 +385,7 @@ export async function assemble(
     );
   }
   try {
-    await writeAtomic(out, `${text}\n`);
+    await writeAtomic(out, text);
   } catch (error) {
     throw new AssembleError(
       `Could not write ${out} (${code(error)}); the bundle was not saved.`,

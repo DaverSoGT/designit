@@ -147,10 +147,11 @@ describe("designit assemble", () => {
       expect(free.views).toEqual(multiViews);
       expect(free.assets).toEqual([]);
     }
-    // Compact: no indentation, one line and a final newline; no timestamps.
-    expect(text.endsWith("\n")).toBe(true);
-    expect(text.trimEnd()).not.toContain("\n");
-    expect(text).not.toMatch(/": /);
+    // Indented with 2 spaces and a final newline (every JSON file of a round an
+    // agent may read is readable by line); no timestamps.
+    expect(text).toBe(`${JSON.stringify(bundle, null, 2)}\n`);
+    expect(text.startsWith('{\n  "')).toBe(true);
+    expect(text.split("\n").length).toBeGreaterThan(100);
     expect(text).not.toMatch(/\d{4}-\d\d-\d\dT\d\d:/);
     // The bundle of the round directory belongs to `serve --out`.
     expect(await exists(join(round, "bundle.json"))).toBe(false);
@@ -163,6 +164,25 @@ describe("designit assemble", () => {
     const second = await cli(["assemble", "--round", round]);
     expect(second).toEqual(first);
     expect((await readFile(bundlePath(round))).equals(bytes)).toBe(true);
+  });
+
+  it("gives the same bytes whether structured.json and free.json are compact or indented", async () => {
+    const one = await makeRound("format-a");
+    const two = await makeRound("format-b");
+    await writeFile(
+      join(two.round, "work", "structured.json"),
+      JSON.stringify(two.data.structured),
+    );
+    for (const id of two.data.ids)
+      await writeFile(
+        join(two.round, "proposals", id, "free.json"),
+        JSON.stringify(two.data.free[id]),
+      );
+    expect((await cli(["assemble", "--round", one.round])).code).toBe(0);
+    expect((await cli(["assemble", "--round", two.round])).code).toBe(0);
+    const bytes = await readFile(bundlePath(one.round));
+    expect((await readFile(bundlePath(two.round))).equals(bytes)).toBe(true);
+    expect(bytes.toString("utf8").split("\n").length).toBeGreaterThan(100);
   });
 
   it("gives the same bytes from the same content however free.json is written or the directory is named", async () => {
@@ -340,6 +360,47 @@ describe("designit assemble", () => {
   });
 
   describe("the 4 MiB cap", () => {
+    /**
+     * A round whose written bundle is exactly `bytes` long. A control character
+     * takes six bytes of the indented JSON (a Unicode escape) and one of the
+     * document, so the nine documents stay under their own cap; the rest is
+     * filled in single bytes.
+     */
+    async function roundOfSize(name: string, bytes: number) {
+      const { round, data } = await makeRound(name);
+      const at = (id: string) => join(round, "proposals", id, "document.html");
+      const pad = async (each: number, rest: number) => {
+        for (const [index, id] of data.ids.entries())
+          await writeFile(
+            at(id),
+            `${data.documents[id]}<!--${"\u0001".repeat(each)}${index === 0 ? "x".repeat(rest) : ""}-->`,
+          );
+      };
+      await pad(0, 0);
+      expect((await cli(["assemble", "--round", round])).code).toBe(0);
+      const need = bytes - (await stat(bundlePath(round))).size;
+      const each = Math.floor(need / 6 / data.ids.length);
+      await pad(each, need - each * 6 * data.ids.length);
+      return round;
+    }
+
+    it("accepts a bundle whose written bytes, the final newline included, are exactly 4 MiB", async () => {
+      const round = await roundOfSize("cap-exact", 4 * 1024 * 1024);
+      const result = await cli(["assemble", "--round", round]);
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect((await stat(bundlePath(round))).size).toBe(4 * 1024 * 1024);
+    });
+
+    it("refuses a bundle that is one byte over 4 MiB only with its final newline, writing nothing", async () => {
+      const round = await roundOfSize("cap-newline", 4 * 1024 * 1024 + 1);
+      const before = await readFile(bundlePath(round));
+      const result = await cli(["assemble", "--round", round]);
+      expect(result.code).toBe(1);
+      expect(errorOf(result.stderr)).toBe(CAP_MESSAGE);
+      expect((await readFile(bundlePath(round))).equals(before)).toBe(true);
+    });
+
     it("refuses one file over it with the validation message", async () => {
       const { round, data } = await makeRound("cap-one");
       await writeFile(
@@ -548,6 +609,8 @@ describe("designit assemble", () => {
       expect(HELP).toContain("work/bundle.json");
       expect(HELP).toContain("work/structured.json");
       expect(HELP).toMatch(/Reads nothing from stdin/);
+      expect(HELP).toMatch(/Writes the bundle indented with 2 spaces/);
+      expect(HELP).not.toMatch(/Writes the bundle compactly/);
       const short = await cli(["nope"]);
       expect(errorOf(short.stderr)).toContain(USAGE);
     });

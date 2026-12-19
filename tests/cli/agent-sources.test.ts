@@ -1074,3 +1074,73 @@ describe("round blocker and recheck scope", () => {
     expect(text).toMatch(/do not repeat (them|axe)/i);
   });
 });
+
+describe("readable round files: JSON is written indented and read whole", () => {
+  const skill = () => sourceText(join(SKILL_DIR, "SKILL.md"));
+  const step5 = () => {
+    const text = skill();
+    const start = text.indexOf("5. **Concepts**");
+    const end = text.indexOf("6. **Implementation**", start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    return text.slice(start, end);
+  };
+
+  it("saves structured.json and project.json indented with 2 spaces, and says how", () => {
+    const text = step5();
+    expect(text).toMatch(
+      /`<input dir>\/structured\.json`[^.]*indented with 2 spaces|indented with 2 spaces[^.]*`structured\.json`/,
+    );
+    expect(text).toMatch(
+      /`<input dir>\/project\.json`[^.]*indented with 2 spaces|indented with 2 spaces[^.]*`project\.json`/,
+    );
+    expect(text).toContain("JSON.stringify(");
+    expect(text).toMatch(/JSON\.stringify\(value, null, 2\)/);
+    expect(text).toMatch(
+      /process\.stdout\.write\(JSON\.stringify\(JSON\.parse\(/,
+    );
+  });
+
+  it("states the general rule: every JSON file an agent reads is indented, and agents read their proposal's own files", () => {
+    const text = step5();
+    expect(text).toMatch(
+      /every JSON file an agent of the round reads is written indented[^.]*never as one long line/i,
+    );
+    expect(text).toMatch(
+      /agents? read(s)? (only )?(their|its) (own )?proposal's (own )?files[^.]*not the whole bundle/i,
+    );
+  });
+
+  it("says assemble writes the bundle indented, not compact", () => {
+    const text = skill();
+    expect(text).not.toMatch(/writes the bundle compactly/);
+    expect(text).toMatch(/writes the bundle indented with 2 spaces/);
+  });
+
+  for (const role of ["design-concepts", "design-implementer"])
+    for (const name of [role, `${role}-fallback`])
+      it(`${name} stops and names the file when it cannot read one whole`, () => {
+        const text = sourceText(join("agents", `${name}.md`));
+        expect(text).toMatch(
+          /cannot (be )?read[^.]*whole[^.]*truncated or refused|truncated or refused read/i,
+        );
+        expect(text).toMatch(
+          /stop[^.]*(report|say)[^.]*which file[^.]*instead of guessing/i,
+        );
+      });
+
+  for (const name of ["design-implementer", "design-implementer-fallback"])
+    it(`${name} writes free.json indented with 2 spaces`, () => {
+      const text = sourceText(join("agents", `${name}.md`));
+      expect(text).toMatch(/`free\.json`[^.]*indented with 2 spaces/);
+    });
+
+  it("design-verifier reads proposals' files or scripts over bundle.json, never the whole bundle with the read tool", () => {
+    const text = sourceText(join("agents", "design-verifier.md"));
+    expect(text).toMatch(/never read the whole bundle with the read tool/i);
+    expect(text).toMatch(
+      /`proposals\/<id>\/free\.json` and `proposals\/<id>\/document\.html`/,
+    );
+    expect(text).toMatch(/script over `work\/bundle\.json`/);
+  });
+});
