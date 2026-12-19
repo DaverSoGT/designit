@@ -164,11 +164,12 @@ Usage:
       <dir>/work/structured.json (the brief and the structured proposals, no
       free) and, for each proposal in its order, <dir>/proposals/<id>/free.json
       (concept, surface, views, assets) and <dir>/proposals/<id>/document.html
-      (free.document). Writes the bundle compactly, with nothing that varies
-      (the same files give the same bytes), to --out (a file inside <dir>;
-      default <dir>/work/bundle.json, never <dir>/bundle.json, which serve
-      --out owns), checks the 4 MiB limit, validates it like designit validate
-      and prints that one-line summary. Exit 1 names every missing or invalid
+      (free.document). Writes the bundle indented with 2 spaces and a final
+      newline, with nothing that varies (the same files give the same bytes),
+      to --out (a file inside <dir>; default <dir>/work/bundle.json, never
+      <dir>/bundle.json, which serve --out owns), checks the 4 MiB limit on
+      the bytes written, validates it like designit validate and prints that
+      one-line summary. Exit 1 names every missing or invalid
       file and writes nothing. A folder of proposals/ that structured.json
       does not list is ignored with one warning on stderr. Every path stays
       inside <dir>: a file that resolves outside it (a symlink) is refused.

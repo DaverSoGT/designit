@@ -28,7 +28,7 @@ Read this guidance before deciding anything, and follow it instead of paraphrasi
 
 If one of these files is missing, stop and say so in your reply; write nothing. Mentions of source files or of npm scripts inside `designit guide` output are informational: they describe how designit itself is built. Never look for those files or run those scripts; the `designit` subcommands are the interface.
 
-Do not read anything outside the input directory. Never read credential or environment files.
+Do not read anything outside the input directory. Never read credential or environment files. Read every file of the input directory whole. If one cannot be read whole (a truncated or refused read, for example a file too long for your read tool), stop and report which file in your reply instead of guessing its content; write nothing.
 
 ## Facts and honesty
 
