@@ -531,6 +531,39 @@ describe("surfaces and views (new designs and existing projects)", () => {
       });
 
     for (const name of IMPLEMENTERS)
+      it(`${name} says the checks also measure a mobile proposal at 390 x 844`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/both frame widths[^.]*390 × 844[^.]*`mobile`/);
+        expect(text).toMatch(
+          /every view at both widths[^.]*390 × 844[^.]*`mobile`/,
+        );
+        expect(text).not.toMatch(/the checks at both widths are the proof/);
+      });
+
+    for (const name of IMPLEMENTERS)
+      it(`${name} says a mobile proposal's spacing is judged at 390 x 844, where its Use view opens`, () => {
+        expect(agent(name)).toMatch(
+          /Use frame is about 322 px wide there[^.]*`mobile` proposal is also measured at 390 × 844[^.]*Use view opens in that phone frame/,
+        );
+      });
+
+    it("the verifier says a mobile proposal is also measured at 390 x 844, where its Use view opens", () => {
+      const text = agent("design-verifier");
+      expect(text).toMatch(
+        /a 322 px frame[^.]*`mobile` proposal is also measured at 390 × 844[^.]*Use view opens in that phone frame/,
+      );
+      expect(text).toMatch(
+        /every view at both widths[^.]*390 × 844[^.]*`mobile`[^.]*`designit check a11y`/,
+      );
+    });
+
+    it("the skill says the implementer's checks also measure a mobile proposal at 390 x 844", () => {
+      expect(sourceText(join(SKILL_DIR, "SKILL.md"))).toMatch(
+        /every view at both widths, plus 390 x 844 for a mobile proposal/,
+      );
+    });
+
+    for (const name of IMPLEMENTERS)
       it(`${name} draws no device around a mobile document, which the Use view frames`, () => {
         const text = agent(name);
         expect(text).toMatch(/own column of about 390 px/);

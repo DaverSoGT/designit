@@ -1,6 +1,8 @@
+import { MOBILE_SURFACE_SIZE } from "../core/surface-size";
+
 /** The phone a mobile document is framed in, in CSS pixels as the document sees it. */
-export const PHONE_WIDTH = 390;
-export const PHONE_HEIGHT = 844;
+export const PHONE_WIDTH = MOBILE_SURFACE_SIZE.width;
+export const PHONE_HEIGHT = MOBILE_SURFACE_SIZE.height;
 /** A short window stops shrinking the phone here and scrolls instead. */
 export const PHONE_MIN_SCALE = 0.5;
 

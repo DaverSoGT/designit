@@ -3,7 +3,7 @@ import { chromium, type Browser } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import * as a11y from "../../scripts/check-a11y";
 import * as layout from "../../scripts/check-layout";
-import { launchChromium } from "../../src/cli/chromium";
+import { isBrowserMissing, launchChromium } from "../../src/cli/chromium";
 
 /** `check layout` and `check a11y` render a mobile surface at 390 x 844 too. Skipped when Chromium is not installed. */
 const sample = JSON.parse(
@@ -11,25 +11,31 @@ const sample = JSON.parse(
 ) as { proposals: { id: string; free?: unknown }[] };
 const hasChromium = await chromium.launch().then(
   (browser) => browser.close().then(() => true),
-  () => false,
+  (error: unknown) => !isBrowserMissing(error),
 );
 
 const views = [
   { id: "home", name: "Home", route: "/" },
   { id: "settings", name: "Settings", route: "/settings" },
 ];
-// Small text and a button without a name, shown only in a 390 x 844 viewport.
+// Small text and a button without a name, shown only in the second view and only
+// in a 390 x 844 viewport: the first view is clean at every size.
 const DOCUMENT = `<!doctype html>
 <html lang="en"><head><title>Phone</title><style>
 body { margin: 24px; background: #fff; color: #111; font: 16px/1.5 sans-serif; }
 .phone { display: none; }
 @media (width: 390px) and (height: 844px) {
-  .phone { display: block; }
+  [data-hash="#/settings"] .phone { display: block; }
   p.phone { font-size: 7px; }
 }
 </style></head><body>
 <nav><a href="#/">Home</a> <a href="#/settings">Settings</a></nav>
 <main><h1>Phone</h1><p>Readable text.</p><p class="phone">small print</p><button class="phone" type="button"></button></main>
+<script>
+const show = () => (document.body.dataset.hash = location.hash);
+addEventListener("hashchange", show);
+show();
+</script>
 </body></html>`;
 
 /** The sample bundle with the document on its first proposal only, under this surface (none when undefined). */
@@ -103,14 +109,14 @@ describe.skipIf(!hasChromium).each([
   { name: "layout", mod: layout, rule: "font-size" },
   { name: "a11y", mod: a11y, rule: "button-name" },
 ])("check $name on a mobile surface", ({ name, mod, rule }) => {
-  it("finds, in every view, what only the 390 x 844 frame shows", async () => {
+  it("finds what only the second view shows in the 390 x 844 frame", async () => {
     const result = await run(mod, bundle("mobile"));
     expect(result.code).toBe(1);
     expect(summary(result.stdout)).toEqual(
       views.flatMap(({ id }) => [
         [id, "desktop", "1118x720", []],
         [id, "mobile", "322x680", []],
-        [id, "phone", "390x844", [rule]],
+        [id, "phone", "390x844", id === "settings" ? [rule] : []],
       ]),
     );
   }, 120_000);
@@ -126,10 +132,10 @@ describe.skipIf(!hasChromium).each([
     ).toBe(true);
   }, 120_000);
 
-  it("keeps the document's time budget with three frames", async () => {
+  it("keeps the document's time budget when only the 390 x 844 frame hangs", async () => {
     const stuck = DOCUMENT.replace(
       "</main>",
-      "</main><script>for(;;){}</script>",
+      "</main><script>if (innerWidth === 390 && innerHeight === 844) for (;;) {}</script>",
     );
     const result = await run(mod, bundle("mobile", stuck), [
       "--json",
