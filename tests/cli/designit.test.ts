@@ -188,18 +188,35 @@ describe("designit --help and --version", () => {
     }
   });
 
+  it("says to-design's artboard size by surface and the one change it makes", async () => {
+    const result = await run(["--help"]);
+    const text = result.stdout.replace(/\s+/g, " ");
+    expect(text).toContain("390 x 844 for mobile, 1440 x 900 otherwise");
+    expect(text).toContain("--height overrides the height");
+    expect(text).toContain(
+      "script-src also allows http://127.0.0.1:* and http://localhost:*",
+    );
+    expect(text).toContain(
+      "{slug, dir, artboard, designJson, tokens, comments?}",
+    );
+  });
+
   it("keeps the layout guidance word for word, with its unsettled qualification", async () => {
     const result = await run(["--help"]);
     expect(result.stdout)
       .toContain(`  designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]
       Bundle on stdin. Renders the free documents and checks text size,
       overlap and empty areas in every view a document declares (switched by
-      the hash #/<route>) at both frame widths; findings name the view and
-      route, --json lists the views. A view that is still changing after the
-      wait that follows a hash switch (the initial view is not waited for in
-      that way) gets an unsettled warning. --proposal <id> measures only that
+      the hash #/<route>) at both frame widths, and also in a 390 x 844 phone
+      frame when free.surface is mobile; findings name the view and route,
+      --json lists the views. A view that is still changing after the wait
+      that follows a hash switch (the initial view is not waited for in that
+      way) gets an unsettled warning. --proposal <id> measures only that
       proposal's document.
 `);
+    expect(result.stdout.replace(/\s+/g, " ")).toContain(
+      "in every declared view at the same frame widths",
+    );
   });
 
   it("states the per-view time allowance of each check: 12 s in layout, 25 s in a11y", async () => {

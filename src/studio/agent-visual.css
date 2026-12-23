@@ -32,6 +32,23 @@
   background: #fff;
 }
 
+/* The phone keeps the document at 390 × 844 and scales only its picture. */
+.agent-visual .av-phone {
+  box-sizing: content-box;
+  margin-inline: auto;
+  overflow: clip;
+  border: 8px solid #182d29;
+  border-radius: 1.25rem;
+}
+
+.agent-visual .av-phone > .av-free-frame {
+  width: 390px;
+  height: 844px;
+  border: 0;
+  transform: scale(var(--av-phone-scale));
+  transform-origin: top left;
+}
+
 .agent-visual .av-free-placeholder {
   display: grid;
   place-items: center;
@@ -45,4 +62,54 @@
   padding: 0.8rem 1rem;
   border-left: 4px solid currentColor;
   font-weight: 700;
+}
+
+.adaptive-workspace.agent-visual > main > section > .aw-actions.av-inline {
+  display: inline-flex;
+  vertical-align: top;
+  margin: 0.5rem 2rem 0.5rem 0;
+}
+
+/* Pressed is a filled button with a check mark; unpressed is an outline. */
+.adaptive-workspace.agent-visual
+  > main
+  > section
+  > .aw-actions
+  > button[aria-pressed] {
+  position: relative;
+  padding-inline: 1.75rem;
+}
+
+.adaptive-workspace.agent-visual
+  > main
+  > section
+  > .aw-actions
+  > button[aria-pressed]::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.45em);
+  left: 0.7rem;
+  visibility: hidden;
+  width: 0.35em;
+  height: 0.7em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.adaptive-workspace.agent-visual
+  > main
+  > section
+  > .aw-actions
+  > button[aria-pressed="true"]::before {
+  visibility: visible;
+}
+
+.adaptive-workspace.agent-visual
+  > main
+  > section
+  > .aw-actions
+  > button[aria-pressed="false"] {
+  background: #fff;
+  color: #182d29;
 }

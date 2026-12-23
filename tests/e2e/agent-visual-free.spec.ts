@@ -33,7 +33,64 @@ const FREE = bundle.proposals[0];
 const STRUCTURED = bundle.proposals[1];
 const BROKEN = bundle.proposals[2];
 const PLAIN = bundle.proposals[3];
+const MOBILE = bundle.proposals[4];
 const EXTERNAL = /blocked\.example/;
+
+const mobileDoc = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workshop pocket app</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #14211d; background: #f3efe4; }
+  main { max-width: 390px; margin: auto; padding: 0 20px 96px; }
+  h1 { font-size: 1.6rem; }
+  li { background: #fff; border: 1px solid #526760; border-radius: 8px; margin: 0 0 12px; padding: 16px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  button { font: inherit; padding: 12px 16px; }
+  nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 390px; display: flex; background: #fff; border-top: 1px solid #526760; }
+  nav a { flex: 1; text-align: center; padding: 18px 0; color: #004f45; }
+  nav a[aria-current] { font-weight: 700; background: #e2ece7; }
+</style>
+</head>
+<body>
+<main aria-label="Pocket app">
+  <h1>Workshop pocket app</h1>
+  <section id="home">
+    <h2>Today</h2>
+    <p>Two benches are free this afternoon.</p>
+  </section>
+  <section id="saved" hidden>
+    <h2>Saved seats</h2>
+    <button type="button">Add a seat</button>
+    <p role="status">0 seats</p>
+    <ul></ul>
+  </section>
+  <nav aria-label="Views">
+    <a href="#/" aria-current="page">Home</a>
+    <a href="#/saved">Saved</a>
+  </nav>
+</main>
+<script>
+  const list = document.querySelector("ul");
+  for (let n = 1; n <= 14; n++) list.insertAdjacentHTML("beforeend", "<li>Bench " + n + "</li>");
+  let seats = 0;
+  document.querySelector("button").addEventListener("click", () => {
+    document.querySelector("[role=status]").textContent = ++seats + " seats";
+  });
+  for (const link of document.querySelectorAll("nav a"))
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      const saved = link.getAttribute("href") === "#/saved";
+      document.querySelector("#home").hidden = saved;
+      document.querySelector("#saved").hidden = !saved;
+      for (const other of document.querySelectorAll("nav a")) other.removeAttribute("aria-current");
+      link.setAttribute("aria-current", "page");
+    });
+</script>
+</body>
+</html>`;
 
 const assetManifest = [
   {
@@ -66,6 +123,15 @@ sessionBundle.proposals[2].free = {
   ],
 };
 sessionBundle.proposals[3].free = { document: plainDoc, assets: [] };
+sessionBundle.proposals[4].free = {
+  surface: "mobile",
+  views: [
+    { id: "home", name: "Home", route: "/" },
+    { id: "saved", name: "Saved", route: "/saved" },
+  ],
+  document: mobileDoc,
+  assets: [],
+};
 
 let child: ChildProcess;
 let assets: string;
@@ -600,6 +666,223 @@ test("a document that cannot be composed shows a message and the structured prev
   await expect(
     page.frameLocator("iframe.av-free-frame").getByRole("heading"),
   ).toHaveText("Plain free version");
+});
+
+const measure = (page: Page) =>
+  iframe(page).evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const wrapper = element.parentElement!.getBoundingClientRect();
+    const stage = element.parentElement!.parentElement!.getBoundingClientRect();
+    return {
+      width: rect.width,
+      height: rect.height,
+      wrapperWidth: wrapper.width,
+      wrapperHeight: wrapper.height,
+      left: wrapper.left - stage.left,
+      right: stage.right - wrapper.right,
+      stageWidth: stage.width,
+      frameBorder: getComputedStyle(element).borderTopWidth,
+      wrapperBorder: parseFloat(
+        getComputedStyle(element.parentElement!).borderTopWidth,
+      ),
+      pageOverflow:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    };
+  });
+const inner = async (page: Page) =>
+  (await frameOf(page)).evaluate(() => [innerWidth, innerHeight]);
+/** Screenshot of the controls and frame, for a person to look at. */
+async function snap(page: Page, name: string) {
+  await page
+    .getByRole("group", { name: "Preview view" })
+    .evaluate((element) => element.scrollIntoView({ block: "start" }));
+  // The frame repaints a moment after a resize.
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(shots, `${name}.png`) });
+}
+
+test("a mobile proposal opens in a 390x844 phone frame that fits the window, and toggles to full width without reloading", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page);
+  // Not a mobile proposal: no frame-size control, today's frame.
+  await expect(iframe(page)).toHaveCount(1);
+  const sizes = page.getByRole("group", { name: "Frame size" });
+  await expect(sizes).toHaveCount(0);
+  await expect(page.locator(".av-phone")).toHaveCount(0);
+
+  await card(page, 4).click();
+  await expect(
+    page.getByRole("heading", { name: `Previewing: ${MOBILE.name}` }),
+  ).toBeVisible();
+  const phone = sizes.getByRole("button", { name: "Phone frame" });
+  const full = sizes.getByRole("button", { name: "Full width" });
+  await expect(phone).toHaveAttribute("aria-pressed", "true");
+  await expect(full).toHaveAttribute("aria-pressed", "false");
+  await expect(iframe(page)).toHaveAttribute("sandbox", "allow-scripts");
+  await expect(iframe(page)).toHaveAttribute("referrerpolicy", "no-referrer");
+  expect(await inner(page)).toEqual([390, 844]);
+  const caption = page.locator(".av-free-caption");
+
+  // Phone and controls fit the window together; full size only when there is
+  // room, and never below half size for height: there the page scrolls.
+  for (const [width, height, least, most] of [
+    [1280, 1100, 1, 1],
+    [1280, 900, 0.9, 0.95],
+    [1280, 720, 0.69, 0.75],
+    [844, 390, 0.5, 0.5],
+    [390, 844, 0.7, 0.79],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const scaleNow = async () => (await measure(page)).width / 390;
+    await expect.poll(scaleNow).toBeGreaterThanOrEqual(least - 0.001);
+    await expect.poll(scaleNow).toBeLessThanOrEqual(most + 0.001);
+    await snap(page, `phone-${width}x${height}`);
+    const box = await measure(page);
+    const scale = box.width / 390;
+    await expect(caption).toContainText("390 × 844");
+    if (scale === 1) await expect(caption).not.toContainText("%");
+    else
+      await expect(caption).toContainText(
+        `shown at ${Math.floor(scale * 100)}%`,
+      );
+    expect(box.height / 844).toBeCloseTo(scale, 3);
+    // The wrapper takes the scaled size (plus its own border) and is centred.
+    expect(box.frameBorder).toBe("0px");
+    expect(box.wrapperBorder).toBeGreaterThan(0);
+    expect(box.wrapperWidth - 2 * box.wrapperBorder).toBeCloseTo(box.width, 0);
+    expect(box.wrapperHeight - 2 * box.wrapperBorder).toBeCloseTo(
+      box.height,
+      0,
+    );
+    expect(box.wrapperWidth).toBeLessThanOrEqual(box.stageWidth + 0.5);
+    expect(Math.abs(box.left - box.right)).toBeLessThan(1);
+    expect(box.pageOverflow).toBeLessThanOrEqual(0);
+    // From the top of the controls to the foot of the phone.
+    const top = await page
+      .getByRole("group", { name: "Preview view" })
+      .evaluate((node) => node.getBoundingClientRect().top);
+    const bottom = await page
+      .locator(".av-phone")
+      .evaluate((node) => node.getBoundingClientRect().bottom);
+    if (height === 390) expect(bottom - top).toBeGreaterThan(height);
+    else expect(bottom - top).toBeLessThanOrEqual(height);
+    // The case asked for: controls scrolled to the top, whole phone visible.
+    if (height === 900) {
+      expect(Math.abs(top)).toBeLessThan(1);
+      expect(bottom).toBeLessThanOrEqual(height);
+    }
+    // Scaling never changes what the document sees.
+    expect(await inner(page)).toEqual([390, 844]);
+  }
+
+  // Use the document: second view, a change of state, and its own scroll.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect
+    .poll(async () => (await measure(page)).width)
+    .toBeGreaterThan(350);
+  const fitted = (await measure(page)).width;
+  const app = page.frameLocator("iframe.av-free-frame");
+  // The tab bar sits at the foot of the phone: bring the whole frame on screen.
+  await iframe(page).evaluate((node) => node.scrollIntoView({ block: "end" }));
+  await app.getByRole("link", { name: "Saved" }).click();
+  await app.getByRole("button", { name: "Add a seat" }).click();
+  await iframe(page).hover();
+  await page.mouse.wheel(0, 300);
+  const frame = await frameOf(page);
+  await expect.poll(() => frame.evaluate(() => scrollY)).toBeGreaterThan(0);
+  const scrolled = await frame.evaluate(() => {
+    (window as any).__kept = true;
+    return scrollY;
+  });
+  const element = await iframe(page).elementHandle();
+  await element!.evaluate((node) => node.setAttribute("data-kept", "1"));
+  const kept = async () => {
+    await expect(iframe(page)).toHaveAttribute("data-kept", "1");
+    expect(
+      await frame.evaluate(() => [(window as any).__kept, scrollY]),
+    ).toEqual([true, scrolled]);
+    await expect(
+      app.getByRole("heading", { name: "Saved seats" }),
+    ).toBeVisible();
+    await expect(app.getByRole("status")).toHaveText("1 seats");
+  };
+
+  // Keyboard toggle: Tab between the two buttons, Space and Enter press them.
+  await phone.focus();
+  await page.keyboard.press("Tab");
+  await expect(full).toBeFocused();
+  expect(
+    await full.evaluate((node) => getComputedStyle(node).outlineStyle),
+  ).toBe("solid");
+  await page.keyboard.press("Space");
+  await expect(full).toHaveAttribute("aria-pressed", "true");
+  await expect(phone).toHaveAttribute("aria-pressed", "false");
+  await expect(full).toBeFocused();
+  await kept();
+  const wide = await iframe(page).evaluate((node) => ({
+    width: node.getBoundingClientRect().width,
+    height: node.getBoundingClientRect().height,
+    parent: node.parentElement!.getBoundingClientRect().width,
+  }));
+  expect(Math.abs(wide.width - wide.parent)).toBeLessThan(1);
+  expect(wide.height).toBeCloseTo(720, 0);
+  await expect(caption).not.toContainText("390");
+  for (const [width, height] of [
+    [1280, 900],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    expect((await measure(page)).pageOverflow).toBeLessThanOrEqual(0);
+    await snap(page, `full-${width}x${height}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // The pressed state has a shape of its own, on both groups.
+  const mark = (name: string) =>
+    page
+      .getByRole("button", { name, exact: true })
+      .evaluate((node) => getComputedStyle(node, "::before").visibility);
+  expect(await mark("Full width")).toBe("visible");
+  expect(await mark("Phone frame")).toBe("hidden");
+  expect(await mark("Use view")).toBe("visible");
+  expect(await mark("Review view")).toBe("hidden");
+
+  await phone.focus();
+  await page.keyboard.press("Enter");
+  await expect(phone).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(async () => (await measure(page)).width)
+    .toBeCloseTo(fitted, 0);
+  await kept();
+
+  // The frame keeps its place in the tab order, right after the controls.
+  await full.focus();
+  await page.keyboard.press("Tab");
+  await expect(iframe(page)).toBeFocused();
+
+  for (const pressed of [phone, full]) {
+    await pressed.click();
+    const axe = await new AxeBuilder({ page })
+      .include(".av-free")
+      .include(".aw-actions")
+      .analyze();
+    expect(axe.violations).toEqual([]);
+  }
+
+  // The choice survives Review and back, and changing cards.
+  await page.getByRole("button", { name: "Review view" }).click();
+  await expect(sizes).toHaveCount(0);
+  await page.getByRole("button", { name: "Use view" }).click();
+  await expect(full).toHaveAttribute("aria-pressed", "true");
+  await card(page, 0).click();
+  await expect(sizes).toHaveCount(0);
+  await card(page, 4).click();
+  await expect(full).toHaveAttribute("aria-pressed", "true");
+  await expect(iframe(page)).toHaveCount(1);
+  await expect(page.locator(".av-phone")).toHaveCount(0);
 });
 
 test("axe finds no violations in the Use view of a free proposal", async ({

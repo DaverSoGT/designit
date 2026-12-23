@@ -2,9 +2,10 @@
  * Layout quality of rendered free-mode documents (pure, no browser).
  *
  * The runner (scripts/check-layout.ts) renders each composed document in a
- * 1118 px (desktop Use view) and a 322 px (mobile Use view) wide frame and
- * hands this module plain measurements in document coordinates: visible text
- * boxes with their computed font size, non-text blocks, the page height. Six
+ * 1118 px (desktop Use view) and a 322 px (mobile Use view) wide frame, and a
+ * mobile surface in a 390 x 844 phone frame too, and hands this module plain
+ * measurements in document coordinates: visible text boxes with their
+ * computed font size, non-text blocks, the page height. Six
  * rules turn them into findings: minimum text size, text crossing its
  * container, text overlapping text (hard: they fail the check), and side
  * margins, page height and large empty areas (warnings only). Like the
@@ -14,13 +15,14 @@
  * taste and a pass does not mean the layout is good.
  *
  * A document that declares `views` (src/core/check-views.ts) is measured in
- * every one of them at both widths, and each finding carries the view id and
+ * every one of them at every width, and each finding carries the view id and
  * route; the page-height limit applies to each view on its own. A document
  * that exceeded its time budget is one more hard finding, `timeout`; a view
  * still changing when the wait for it to settle ran out is a warning,
  * `unsettled` (it was measured as it stood).
  */
 import type { DeclaredView } from "./check-views";
+import { MOBILE_SURFACE_SIZE } from "./surface-size";
 
 /** Text: visible text below this computed size (px) is a finding. */
 export const FONT_MIN_PX = 11;
@@ -50,12 +52,24 @@ export const EMPTY_CELL_PX = 8;
 export const EMPTY_MIN_WIDTH_RATIO = 0.35;
 export const EMPTY_MIN_HEIGHT_RATIO = 0.5;
 
-/** Frames the runner renders in (the Use view's frame at desktop and 390 px page widths). */
+/** Frames the runner renders in: the Use view's frame at desktop and 390 px page widths, and its phone frame. */
 export const VIEWS = {
   desktop: { width: 1118, height: 720 },
   mobile: { width: 322, height: 680 },
+  phone: MOBILE_SURFACE_SIZE,
 } as const;
 export type ViewName = keyof typeof VIEWS;
+/** What was measured per frame; `phone` only for a mobile surface. */
+export type Frames<T> = Record<"desktop" | "mobile", T> & { phone?: T };
+/** The frames a proposal of this surface (`free.surface`) is rendered in. */
+export const framesFor = (surface?: string): ViewName[] =>
+  surface === "mobile" ? ["desktop", "mobile", "phone"] : ["desktop", "mobile"];
+/** The frames that were measured, in VIEWS order. */
+export const measuredFrames = <T>(frames: Frames<T>): [ViewName, T][] =>
+  (Object.keys(VIEWS) as ViewName[]).flatMap((name) => {
+    const measured = frames[name];
+    return measured === undefined ? [] : [[name, measured]];
+  });
 
 /** Document coordinates, px. */
 export interface Rect {
@@ -383,13 +397,16 @@ export function evaluateView(
     ),
     ...marginIssues,
   ];
-  if (pageViewports > PAGE_MAX_VIEWPORTS[view])
+  // Both narrow frames share the narrow-width limit.
+  const maxViewports =
+    PAGE_MAX_VIEWPORTS[view === "desktop" ? "desktop" : "mobile"];
+  if (pageViewports > maxViewports)
     findings.push({
       rule: "page-height",
-      message: `page is ${round(pageViewports)} frame heights tall (${Math.round(m.pageHeight)}px); the limit is ${PAGE_MAX_VIEWPORTS[view]}`,
+      message: `page is ${round(pageViewports)} frame heights tall (${Math.round(m.pageHeight)}px); the limit is ${maxViewports}`,
       detail: {
         viewports: round(pageViewports),
-        max: PAGE_MAX_VIEWPORTS[view],
+        max: maxViewports,
       },
     });
   if (m.unsettledMs !== undefined)
@@ -427,18 +444,18 @@ export function evaluateView(
 export interface DocumentMeasurements {
   id: string;
   /** A document without declared views: its one state at each frame width. */
-  views?: Record<ViewName, LayoutMeasurement>;
+  views?: Frames<LayoutMeasurement>;
   /** A document with declared views: each view at each frame width, in declaration order (the first is the initial view). */
   declared?: {
     view: DeclaredView;
-    frames: Record<ViewName, LayoutMeasurement>;
+    frames: Frames<LayoutMeasurement>;
   }[];
   /** Set when the document exceeded its time budget: nothing of it is reported but this. */
   timeout?: string;
   /** Wall time spent on the document, ms. */
   elapsedMs?: number;
 }
-/** The outcome of one declared view over both frame widths. */
+/** The outcome of one declared view over every frame width. */
 export interface ViewResult extends DeclaredView {
   ok: boolean;
   errorCount: number;
@@ -454,7 +471,7 @@ export interface DocumentReport {
   errors: Finding[];
   /** One entry per frame width, and per declared view when the document declares views (each entry names its `documentView`). */
   views: ViewReport[];
-  /** Per declared view, both widths together; absent for a document without declared views. */
+  /** Per declared view, all its widths together; absent for a document without declared views. */
   viewResults?: ViewResult[];
   elapsedMs?: number;
 }
@@ -468,15 +485,15 @@ export interface LayoutReport {
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const WIDTHS = Object.keys(VIEWS) as ViewName[];
-
 function evaluateDocument(item: DocumentMeasurements): ViewReport[] {
   if (item.declared)
     return item.declared.flatMap(({ view, frames }) =>
-      WIDTHS.map((width) => evaluateView(width, frames[width], view)),
+      measuredFrames(frames).map(([width, m]) => evaluateView(width, m, view)),
     );
   if (item.views)
-    return WIDTHS.map((width) => evaluateView(width, item.views![width]));
+    return measuredFrames(item.views).map(([width, m]) =>
+      evaluateView(width, m),
+    );
   throw new Error(`${item.id}: nothing was measured`);
 }
 

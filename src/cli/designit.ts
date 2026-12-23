@@ -142,14 +142,15 @@ Usage:
   ${COMMANDS.layout}
       Bundle on stdin. Renders the free documents and checks text size,
       overlap and empty areas in every view a document declares (switched by
-      the hash #/<route>) at both frame widths; findings name the view and
-      route, --json lists the views. A view that is still changing after the
-      wait that follows a hash switch (the initial view is not waited for in
-      that way) gets an unsettled warning. --proposal <id> measures only that
+      the hash #/<route>) at both frame widths, and also in a 390 x 844 phone
+      frame when free.surface is mobile; findings name the view and route,
+      --json lists the views. A view that is still changing after the wait
+      that follows a hash switch (the initial view is not waited for in that
+      way) gets an unsettled warning. --proposal <id> measures only that
       proposal's document.
   ${COMMANDS.a11y}
       Bundle on stdin. Renders the free documents like check layout, in every
-      declared view at both frame widths, and runs axe-core on each (embedded
+      declared view at the same frame widths, and runs axe-core on each (embedded
       in this command: nothing is installed or fetched) and a keyboard probe
       (Tab, then Shift+Tab, up to 100 presses each). Serious and critical axe
       violations and keyboard traps (focus stuck on one element, or cycling
@@ -185,13 +186,20 @@ Usage:
   ${COMMANDS.toDesign}
       Hands the proposal chosen in a round saved by serve --out to
       gentle-design. Writes <root>/design/<slug>/ (root defaults to the
-      current directory) with 01-<id>.html (the chosen document, unchanged),
-      design.json (title and brief from the bundle, the proposal's title and
-      tradeoff, a 1440 x <height> artboard; height defaults to 900; --feature
-      records the ODD feature document) and designit-tokens.json/.css (the
-      proposal's tokens). Refuses a round without a choice, a slug that is not
+      current directory) with 01-<id>.html (the chosen document), design.json
+      (title and brief from the bundle, the proposal's title and tradeoff, one
+      artboard that holds every view; --feature records the ODD feature
+      document) and designit-tokens.json/.css (the proposal's tokens). The
+      artboard size comes from the surface (the proposal's, else the brief's,
+      else landing): 390 x 844 for mobile, 1440 x 900 otherwise; --height
+      overrides the height. 01-<id>.html is identical to the chosen document
+      except that its CSP's script-src also allows http://127.0.0.1:* and
+      http://localhost:*, so the canvas can load its comment script; a document
+      that does not start with designit's policy is copied unchanged and
+      "comments" says so. Refuses a round without a choice, a slug that is not
       kebab-case and a slug that already exists. Prints one JSON line
-      {slug, dir, artboard, designJson, tokens}. Reads nothing from stdin.
+      {slug, dir, artboard, designJson, tokens, comments?}. Reads nothing from
+      stdin.
   ${COMMANDS.detect}
       Reads an existing project (root defaults to the current directory) and
       prints one JSON profile: the probable surface kind (landing, spa,

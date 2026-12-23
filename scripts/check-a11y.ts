@@ -15,7 +15,12 @@ import {
   type TabState,
   type ViewA11yMeasurement,
 } from "../src/core/a11y-quality";
-import { VIEWS, type ViewName } from "../src/core/layout-quality";
+import {
+  VIEWS,
+  framesFor,
+  type Frames,
+  type ViewName,
+} from "../src/core/layout-quality";
 import {
   A11Y_PER_VIEW_ALLOWANCE_MS,
   DOCUMENT_TIMEOUT_DEFAULT_MS,
@@ -56,7 +61,8 @@ import {
  * composed by the session's own composer (assets inlined, CSP injected),
  * loaded in a sandboxed iframe (allow-scripts, opaque origin, host page with
  * frame-src about:) in a fresh Chromium context with every request aborted, at
- * the two Use-view frame widths, exactly as `check layout` does, and each
+ * the two Use-view frame widths (a mobile surface in its 390 x 844 phone
+ * frame too), exactly as `check layout` does, and each
  * declared view is reached the same way: the document loads once per width and
  * switches views by setting the hash `#/<route>` (initial view: a fixed wait;
  * other views: wait for the layout to settle, at most VIEW_SETTLE_MAX_MS).
@@ -376,17 +382,17 @@ async function checkWidth(
   };
 }
 
-/** Checks every declared view (or the one state) of a document at both widths; the two widths run side by side. */
+/** Checks every declared view (or the one state) of a document at every width; the widths run side by side. */
 async function checkDocument(
   browser: Browser,
   id: string,
   document: string,
   views: DeclaredView[],
+  widths: ViewName[],
   axeSource: string,
   track: <C extends Closable>(item: C) => C,
 ): Promise<{ item: DocumentA11yMeasurements; attempts: string[] }> {
   const targets = views.length ? views : [undefined];
-  const widths = Object.keys(VIEWS) as ViewName[];
   const results = await Promise.all(
     widths.map((width) =>
       checkWidth(browser, document, width, targets, axeSource, track),
@@ -395,7 +401,7 @@ async function checkDocument(
   const frames = (index: number) =>
     Object.fromEntries(
       widths.map((width, w) => [width, results[w]!.measurements[index]!]),
-    ) as Record<ViewName, ViewA11yMeasurement>;
+    ) as Frames<ViewA11yMeasurement>;
   const attempts = [...new Set(results.flatMap((result) => result.attempts))];
   return {
     item: views.length
@@ -447,8 +453,12 @@ export async function checkBundle(
   );
   if (free.length < 1)
     throw new Error("The bundle needs at least one free proposal to check.");
-  const composed: { id: string; document: string; views: DeclaredView[] }[] =
-    [];
+  const composed: {
+    id: string;
+    document: string;
+    views: DeclaredView[];
+    widths: ViewName[];
+  }[] = [];
   const problems: string[] = [];
   for (const spec of free)
     try {
@@ -460,6 +470,7 @@ export async function checkBundle(
           assetsRoot,
         }),
         views: declaredViews(spec.free!),
+        widths: framesFor(spec.free!.surface),
       });
     } catch (error) {
       problems.push(
@@ -487,13 +498,21 @@ export async function checkBundle(
   try {
     const attempts: Record<string, string[]> = {};
     const items: DocumentA11yMeasurements[] = [];
-    for (const [index, { id, document, views }] of composed.entries()) {
+    for (const [index, { id, document, views, widths }] of composed.entries()) {
       const { ms, limit } = budget.next(budgets[index]);
       const started = Date.now();
       const outcome =
         ms > 0
           ? await runBounded(ms, (track) =>
-              checkDocument(browser, id, document, views, axeSource, track),
+              checkDocument(
+                browser,
+                id,
+                document,
+                views,
+                widths,
+                axeSource,
+                track,
+              ),
             )
           : { timedOut: true as const };
       const elapsedMs = Date.now() - started;

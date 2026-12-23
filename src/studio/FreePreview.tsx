@@ -1,6 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { AdaptiveBrief, AdaptiveSpec } from "../core/adaptive";
 import { AdaptivePreview } from "./AdaptivePreview";
+import {
+  PHONE_HEIGHT,
+  PHONE_WIDTH,
+  phoneScale,
+  phoneScaleLabel,
+  type FrameMode,
+} from "./phone-frame";
 
 /**
  * Free-mode proposals: a model-authored document rendered only inside an
@@ -83,17 +98,95 @@ export type FreeState =
   | { status: "ok"; document: string }
   | { status: "error"; message: string };
 
+const FREE_CAPTION =
+  "Free version. It runs in an isolated frame and cannot reach this page.";
+/** Must match the `.av-phone` border in agent-visual.css. */
+const PHONE_BORDER = 8;
+/** Room kept below the phone when it is fitted to the window. */
+const PHONE_MARGIN = 16;
+
+/**
+ * Frame of a mobile document. Both modes render the same element tree and only
+ * change classes and sizes, so toggling never reloads the document.
+ */
+function MobileFrame({
+  mode,
+  controls,
+  children,
+}: {
+  mode: FrameMode;
+  /** Top of what must stay in the window together with the phone. */
+  controls?: RefObject<HTMLElement | null>;
+  children: ReactNode;
+}) {
+  const stage = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const element = stage.current!;
+    const measure = () => {
+      // A distance between two elements, so scrolling does not change it. A
+      // longer caption only ever shrinks the phone, so this cannot oscillate.
+      const top = controls?.current ?? element.parentElement!;
+      const above =
+        element.getBoundingClientRect().top - top.getBoundingClientRect().top;
+      setScale(
+        phoneScale(
+          element.clientWidth - 2 * PHONE_BORDER,
+          window.innerHeight - above - 2 * PHONE_BORDER - PHONE_MARGIN,
+        ),
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [mode]);
+  const phone = mode === "phone";
+  return (
+    <div className="av-free">
+      <p className="av-free-caption">
+        {phone ? `${FREE_CAPTION} ${phoneScaleLabel(scale)}` : FREE_CAPTION}
+      </p>
+      <div ref={stage}>
+        <div
+          className={phone ? "av-phone" : undefined}
+          style={
+            phone
+              ? ({
+                  width: PHONE_WIDTH * scale,
+                  height: PHONE_HEIGHT * scale,
+                  "--av-phone-scale": scale,
+                } as CSSProperties)
+              : undefined
+          }
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Presentational part: sandboxed frame, or a message with the structured preview as fallback. */
 export function FreeView({
   brief,
   spec,
   state,
   location,
+  frame = "phone",
+  controls,
 }: {
   brief: AdaptiveBrief;
   spec: AdaptiveSpec;
   state: FreeState;
   location?: LocationHash;
+  /** How a mobile document is shown; other surfaces ignore it. */
+  frame?: FrameMode;
+  controls?: RefObject<HTMLElement | null>;
 }) {
   // The single place a frame is created: refuse while the URL carries a fragment.
   if (state.status === "ok" && locationCarriesCapability(location))
@@ -104,21 +197,27 @@ export function FreeView({
         </p>
       </div>
     );
-  if (state.status === "ok")
-    return (
+  if (state.status === "ok") {
+    const iframe = (
+      <iframe
+        className="av-free-frame"
+        sandbox="allow-scripts"
+        srcDoc={state.document}
+        title={`${spec.name} — vista libre`}
+        referrerPolicy="no-referrer"
+      />
+    );
+    return spec.free?.surface === "mobile" ? (
+      <MobileFrame mode={frame} controls={controls}>
+        {iframe}
+      </MobileFrame>
+    ) : (
       <div className="av-free">
-        <p className="av-free-caption">
-          Free version. It runs in an isolated frame and cannot reach this page.
-        </p>
-        <iframe
-          className="av-free-frame"
-          sandbox="allow-scripts"
-          srcDoc={state.document}
-          title={`${spec.name} — vista libre`}
-          referrerPolicy="no-referrer"
-        />
+        <p className="av-free-caption">{FREE_CAPTION}</p>
+        {iframe}
       </div>
     );
+  }
   if (state.status === "loading")
     return (
       <div className="av-free">
@@ -150,6 +249,8 @@ export function FreePreview({
   load,
   scrub,
   location,
+  frame,
+  controls,
 }: {
   brief: AdaptiveBrief;
   spec: AdaptiveSpec;
@@ -160,6 +261,8 @@ export function FreePreview({
   /** Takes the capability out of the URL; called when a frame was held back. */
   scrub?: () => void;
   location?: LocationHash;
+  frame?: FrameMode;
+  controls?: RefObject<HTMLElement | null>;
 }) {
   const [, rerender] = useState(0);
   const [result, setResult] = useState<{ id: string; state: FreeState }>({
@@ -208,7 +311,14 @@ export function FreePreview({
     return () => window.removeEventListener("hashchange", again);
   }, [exposed]);
   return (
-    <FreeView brief={brief} spec={spec} state={state} location={location} />
+    <FreeView
+      brief={brief}
+      spec={spec}
+      state={state}
+      location={location}
+      frame={frame}
+      controls={controls}
+    />
   );
 }
 

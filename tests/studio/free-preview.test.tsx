@@ -63,6 +63,71 @@ describe("FreeView states", () => {
   });
 });
 
+describe("FreeView per surface", () => {
+  const document = "<!doctype html><p>x</p>";
+  const surfaced = (surface?: "landing" | "spa" | "dashboard" | "mobile") => ({
+    ...spec,
+    free: { surface, document, assets: [] },
+  });
+  const markup = (
+    proposal: Parameters<typeof FreeView>[0]["spec"],
+    frame?: "phone" | "full",
+  ) =>
+    renderToStaticMarkup(
+      <FreeView
+        brief={bundle.brief}
+        spec={proposal}
+        state={{ status: "ok", document }}
+        frame={frame}
+      />,
+    );
+  const iframes = (html: string) => html.match(/<iframe[^>]*>/g) ?? [];
+
+  it("keeps today's markup for every surface that is not mobile, whatever the mode", () => {
+    const today =
+      '<div class="av-free"><p class="av-free-caption">Free version. It runs in an isolated frame and cannot reach this page.</p>' +
+      `<iframe class="av-free-frame" sandbox="allow-scripts" srcDoc="&lt;!doctype html&gt;&lt;p&gt;x&lt;/p&gt;" title="${spec.name} — vista libre" referrerPolicy="no-referrer"></iframe></div>`;
+    for (const surface of [undefined, "landing", "spa", "dashboard"] as const)
+      for (const frame of [undefined, "phone", "full"] as const)
+        expect(markup(surfaced(surface), frame)).toBe(today);
+  });
+
+  it("opens a mobile document in the phone frame by default", () => {
+    const html = markup(surfaced("mobile"));
+    expect(html).toBe(markup(surfaced("mobile"), "phone"));
+    expect(html).toContain('class="av-phone"');
+    expect(html).toContain("width:390px;height:844px");
+    expect(html).toContain("Phone frame 390 × 844.");
+    expect(html).not.toContain("shown at");
+  });
+
+  it("uses one identical sandboxed iframe in both modes", () => {
+    const phone = markup(surfaced("mobile"), "phone");
+    const full = markup(surfaced("mobile"), "full");
+    expect(iframes(phone)).toHaveLength(1);
+    expect(iframes(full)).toEqual(iframes(phone));
+    expect(iframes(full)).toEqual(iframes(markup(surfaced(), "full")));
+    expect(full).not.toContain('class="av-phone"');
+    expect(full).not.toContain("width:390px");
+    expect(full).not.toContain("Phone frame");
+    // Same element tree in both modes, so React keeps the frame mounted.
+    const tags = (html: string) => html.match(/<[a-z/]+/g);
+    expect(tags(full)).toEqual(tags(phone));
+  });
+
+  it("holds the mobile frame back while the URL carries a fragment", () => {
+    const html = renderToStaticMarkup(
+      <FreeView
+        brief={bundle.brief}
+        spec={surfaced("mobile")}
+        state={{ status: "ok", document }}
+        location={{ hash: "#abc" }}
+      />,
+    );
+    expect(html).not.toContain("<iframe");
+  });
+});
+
 describe("freeErrorMessage", () => {
   it("is non-technical and distinct for asset, size, missing and generic failures", () => {
     const messages = [422, 413, 404, 500, 0].map(freeErrorMessage);
