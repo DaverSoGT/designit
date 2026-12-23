@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -7,6 +6,7 @@ import { join } from "node:path";
 import { chromium, type Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { injectFreeCsp } from "../../server/free-document";
+import { isBrowserMissing } from "../../src/cli/chromium";
 import { toDesign } from "../../src/cli/to-design";
 
 /**
@@ -14,7 +14,10 @@ import { toDesign } from "../../src/cli/to-design";
  * iframe, the canvas's CSP header and an external inspector script of the same
  * loopback origin. Skipped when Chromium is not installed.
  */
-const hasChromium = existsSync(chromium.executablePath());
+const hasChromium = await chromium.launch().then(
+  (browser) => browser.close().then(() => true),
+  (error: unknown) => !isBrowserMissing(error),
+);
 
 const DOCUMENT = injectFreeCsp(
   "<!doctype html><html><head><title>t</title></head><body><h1>Home</h1></body></html>",
@@ -39,7 +42,7 @@ const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
 );
-const BOTH_BLOCKED = JSON.stringify({ script: "blocked", image: "blocked" });
+const BOTH_BLOCKED = { script: "blocked", image: "blocked" };
 
 describe.skipIf(!hasChromium)("the exported artboard in the canvas", () => {
   let scratch: string;
@@ -139,9 +142,9 @@ describe.skipIf(!hasChromium)("the exported artboard in the canvas", () => {
     const page = await browser.newPage();
     await page.goto(`${origin}/control`, { waitUntil: "load" });
     await page.waitForSelector("body[data-other]");
-    expect(await page.getAttribute("body", "data-other")).toBe(
-      JSON.stringify({ script: "loaded", image: "loaded" }),
-    );
+    expect(
+      JSON.parse((await page.getAttribute("body", "data-other"))!),
+    ).toEqual({ script: "loaded", image: "loaded" });
     await page.close();
     expect(otherOrigin.sort()).toEqual(["/other.js", "/other.png"]);
     otherOrigin.length = 0;
@@ -159,7 +162,9 @@ describe.skipIf(!hasChromium)("the exported artboard in the canvas", () => {
         timeout: 5_000,
       });
       expect(await frame.getAttribute("body", "data-inspector")).toBe("ran");
-      expect(await frame.getAttribute("body", "data-other")).toBe(BOTH_BLOCKED);
+      expect(
+        JSON.parse((await frame.getAttribute("body", "data-other"))!),
+      ).toEqual(BOTH_BLOCKED);
       expect(otherOrigin).toEqual([]);
       await page.close();
     },
