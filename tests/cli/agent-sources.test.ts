@@ -1210,14 +1210,25 @@ describe("the component registry", () => {
     );
   });
 
-  it("still registers when the human declines, and restores the section after later syncs", () => {
+  it("never touches design/system.md for the registry after a refusal", () => {
+    expect(registry()).toMatch(
+      /decline[^\n]*still run `designit components`[^\n]*no rule here touches `design\/system\.md`, now or later[^\n]*list what the command could not read to the human/,
+    );
+  });
+
+  it("restores the pointer and the hand-listed components only with the OK", () => {
+    expect(registry()).toMatch(
+      /With their OK, after every later sync[^\n]*listed by hand[^\n]*restore/,
+    );
+  });
+
+  it("writes the pointer only after a successful command and a fresh last list", () => {
     const text = registry();
+    expect(text).toMatch(/sync again and repeat `list`/);
     expect(text).toMatch(
-      /decline[^\n]*still run `designit components`[^\n]*leave `design\/system\.md` alone/,
+      /Only when `designit components` exited 0 and the last `list` shows no stale source, add to `design\/system\.md`/,
     );
-    expect(text).toMatch(
-      /After every later sync[^\n]*listed by hand[^\n]*restore[^\n]*OK already given for the pointer/,
-    );
+    expect(text).toMatch(/Otherwise relay why and do not write it/);
   });
 
   it("reads the registry before a new feature and reuses it", () => {
@@ -1244,7 +1255,9 @@ describe("the component registry", () => {
     expect(text).toMatch(
       /[Nn]ever edit `design\/components\.json` by hand[^\n]*refuses an edited file/,
     );
-    expect(text).toMatch(/could not read[^\n]*by hand in `design\/system\.md`/);
+    expect(text).toMatch(
+      /could not read[^\n]*with their OK[^\n]*by hand in `design\/system\.md`[^\n]*without it, list them to the human/,
+    );
     expect(text).toMatch(/exits 1, relay its message/);
     expect(text).toMatch(
       /never delete or move the file without the human's OK/,
@@ -1254,12 +1267,30 @@ describe("the component registry", () => {
   it("loads the skill to add a feature to a project with a registry", () => {
     const choice = between("## 1.", "## 2.");
     expect(choice).toMatch(
-      /add a feature[^\n]*`design\/components\.json`[^\n]*§5/,
+      /asks to add a feature[^\n]*`design\/components\.json`[^\n]*§5/,
     );
     const description = parse(skill()).fields.get("description")!;
     expect(description).toMatch(/^"Trigger: [^"]*"$/);
     expect(description).toMatch(/new feature[^"]*design\/components\.json/);
-    expect(description.length - 2).toBeLessThanOrEqual(250);
+    const DESCRIPTION_LIMIT = 250;
+    // The raw frontmatter value includes its two quotes, which do not count.
+    const unquoted = description.slice(1, -1);
+    expect(unquoted.length).toBeLessThanOrEqual(DESCRIPTION_LIMIT);
+  });
+
+  it("keeps exploring directions with designit, even with a registry", () => {
+    expect(between("## 1.", "## 2.")).toMatch(
+      /explore directions[^\n]*still \*\*designit\*\*[^\n]*`design\/components\.json`/,
+    );
+  });
+
+  it("implements the artboard the human chose on the canvas", () => {
+    const text = between("- **Implement**", "\n- **ODD link**");
+    expect(text).toMatch(/artboard the human chose on the canvas/);
+    expect(text).toMatch(/`gentle_design` `list` shows it/);
+    expect(text).toMatch(
+      /`<slug>\/01-<id>\.html` only when there was no iteration/,
+    );
   });
 });
 
@@ -1285,10 +1316,23 @@ describe("phase timings of verification and fix rounds", () => {
     expect(text).toMatch(/verifier never writes it/);
   });
 
-  it("times each fix round's work as phase fixes, besides the recheck", () => {
-    expect(step("Verification", "Serve")).toMatch(
-      /every fix round[^.]*fix work itself[^.]*`phase fixes`[^.]*besides the recheck/,
+  it("states the fix-round rule once, in the round setup", () => {
+    const setup = step(
+      "Round setup, before the first command.",
+      "Blockers and advisories (only what is broken).",
     );
+    expect(setup).toMatch(
+      /every fix round, from step 7 or 8[^.]*fix work itself[^.]*`phase fixes`[^.]*besides the recheck/,
+    );
+    expect(skill().match(/besides the recheck/g)).toHaveLength(1);
+  });
+
+  it("reminds of it at the two steps that start fix rounds", () => {
+    for (const [title, next] of [
+      ["Checks", "Verification"],
+      ["Verification", "Serve"],
+    ] as const)
+      expect(step(title, next), title).toMatch(/`phase fixes` \(round setup\)/);
   });
 
   it("checks every phase line before the timing summary and never invents a duration", () => {
