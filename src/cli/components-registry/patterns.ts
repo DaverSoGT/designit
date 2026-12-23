@@ -7,7 +7,7 @@ import {
   type ComponentKind,
 } from "../../core/project-profile";
 import { clip, compare, type FileEntry } from "../detect/common";
-import { markupTags, type Markup, type Tag } from "./markup";
+import { bracePairs, markupTags, type Markup, type Tag } from "./markup";
 
 /**
  * Raw markup of the component kinds written directly in a file. An element
@@ -81,8 +81,14 @@ const MAX_GROUPS = 500;
 function classNames(tag: Tag): string[] {
   const value =
     tag.attributes.get("class") ?? tag.attributes.get("className") ?? "";
-  const words = value
-    .replace(/\$?\{[^{}]*\}/g, "\0")
+  let rest = "";
+  let from = 0;
+  for (const [start, end] of [...bracePairs(value)].sort(([a], [b]) => a - b)) {
+    if (start < from) continue; // nested in the one just dropped
+    rest += `${value.slice(from, start).replace(/\$$/, "")}\0`;
+    from = end;
+  }
+  const words = (rest + value.slice(from))
     .split(/\s+/)
     .filter((word) => /^[^\0{}"'`]+$/.test(word));
   return [...new Set(words)].sort(compare);
@@ -114,6 +120,9 @@ interface Found {
   key: string;
 }
 
+const kindOf = (kinds: Record<string, ComponentKind>, key = "") =>
+  Object.hasOwn(kinds, key) ? kinds[key] : undefined;
+
 function classify(
   tag: Tag,
   inNavigation: boolean,
@@ -127,20 +136,21 @@ function classify(
     const full = `${name}${attribute}${classes.map((item) => `.${item}`).join("")}`;
     return { kind, signature: clip(full, 300), key: `${kind}|${full}` };
   };
-  const roleKind = role !== undefined ? ROLE_KINDS[role] : undefined;
+  const roleKind = kindOf(ROLE_KINDS, role);
   if (name === "input") {
     const type = attributes.get("type")?.toLowerCase();
     if (type === "hidden") return undefined;
     const attribute = type ? `[type=${type}]` : "";
-    const typed = type !== undefined ? INPUT_KINDS[type] : undefined;
+    const typed = kindOf(INPUT_KINDS, type);
     if (typed) return found(typed, attribute);
     return roleKind
       ? found(roleKind, `${attribute}[role=${role}]`)
       : found("text-input", attribute);
   }
-  const tagKind = TAG_KINDS[name];
+  const tagKind = kindOf(TAG_KINDS, name);
+  if (roleKind && roleKind !== tagKind)
+    return found(roleKind, `[role=${role}]`);
   if (tagKind) return found(tagKind);
-  if (roleKind) return found(roleKind, `[role=${role}]`);
   if (attributes.get("aria-modal") === "true")
     return found("dialog", "[aria-modal=true]");
   if (name === "ul" || name === "ol")
@@ -188,7 +198,8 @@ export function findPatterns(files: { file: FileEntry; text: string }[]): {
       // Outside HTML, `<Card>`, `<motion.div>` and `<svelte:element>` are not raw markup.
       if (!tag.html && /^[A-Z]|[.:]/.test(tag.name)) continue;
       if (tag.name === "svg") {
-        svgEnd = tag.close;
+        // One that never closes hides nothing after it.
+        if (tag.close < markup.mask.length) svgEnd = tag.close;
         if (isDrawing(tag)) continue;
       }
       const found = classify(tag, tag.start < navigationEnd, () =>

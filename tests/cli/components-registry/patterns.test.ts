@@ -101,3 +101,36 @@ describe("designit components: grouping", () => {
     expect(patterns[0]!.signature).toHaveLength(300);
   });
 });
+
+describe("designit components: review regressions in classification", () => {
+  const kinds = (markup: string, name = "a.svelte") =>
+    signatures(read({ [`src/pages/${name}`]: markup }));
+
+  it("R3-004 takes no class name from inside a nested expression", () => {
+    expect(
+      kinds(`<div class="{format({ tone: accent }) /* card */}"></div>`),
+    ).toEqual([]);
+    expect(kinds(`<div class="\${a({ b })} card"></div>`)).toEqual([
+      "card div.card",
+    ]);
+  });
+
+  it.each(["a.svelte", "a.vue", "a.astro", "a.html", "a.tsx"])(
+    "lets an explicit role win over the tag in %s",
+    (name) => {
+      const markup = `<><button role="switch" /><button role="button" /><button role="none" /></>`;
+      expect(kinds(markup, name)).toEqual([
+        "button button",
+        "toggle button[role=switch]",
+      ]);
+    },
+  );
+
+  it("R3-005 ignores inherited properties in kind lookups", () => {
+    expect(
+      kinds(`<input type="constructor" />
+<constructor></constructor>
+<div role="toString"></div>`),
+    ).toEqual(["text-input input[type=constructor]"]);
+  });
+});

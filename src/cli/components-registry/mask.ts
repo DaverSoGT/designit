@@ -36,6 +36,16 @@ export const matchAt = (pattern: RegExp, text: string, at: number) => {
   return pattern.exec(text);
 };
 
+/** `/>` closes a tag, except where HTML reads the slash into an unquoted value. */
+export function selfCloses(text: string, end: number, html: boolean) {
+  if (text[end - 1] !== "/") return false;
+  let from = end - 1;
+  while (from > 0 && !/[\s"'<>]/.test(text[from - 1]!)) from -= 1;
+  let before = from - 1;
+  while (/\s/.test(text[before] ?? "")) before -= 1;
+  return !(html && (text[before] === "=" || /.=/.test(text.slice(from, end))));
+}
+
 function scan(ext: string, text: string, literal: Set<number> | null) {
   const script = ext === ".jsx" || ext === ".tsx";
   const astro = ext === ".astro";
@@ -102,12 +112,14 @@ function scan(ext: string, text: string, literal: Set<number> | null) {
   /** The `>` of a tag: what follows is its children, its raw text or what held it. */
   const endTag = (tag: Extract<Frame, { in: "tag" }>) => {
     stack.pop();
-    const selfClosing = text[at - 1] === "/";
+    const selfClosing = selfCloses(text, at, html);
     at += 1;
     previous = ")";
     if (selfClosing) return;
     const name = html ? tag.name.toLowerCase() : tag.name;
-    if (vue && /\sv-pre(?=[\s/>=])/.test(text.slice(tag.start, at))) {
+    // `out` has quoted values blanked, so only an attribute name is found.
+    const attributes = vue ? out.slice(tag.start, at).join("") : "";
+    if (/\sv-pre(?<!=\s*v-pre)(?=[\s/>=])/.test(attributes)) {
       const closing = text.indexOf(`</${tag.name}`, at);
       preEnd = closing < 0 ? text.length : closing;
     }
@@ -116,7 +128,7 @@ function scan(ext: string, text: string, literal: Set<number> | null) {
         stack.push({ in: "text", element: true });
     } else if (RAW_TEXT.has(name)) {
       const closing = new RegExp(
-        `</${name}(?![\\w-])`,
+        `</${name}(?=[\\s/>])`,
         html || name === "script" || name === "style" ? "gi" : "g",
       );
       closing.lastIndex = at;

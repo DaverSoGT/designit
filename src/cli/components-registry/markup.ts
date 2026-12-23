@@ -1,5 +1,5 @@
 import type { FileEntry, FileName } from "../detect/common";
-import { maskMarkup, matchAt } from "./mask";
+import { maskMarkup, matchAt, selfCloses } from "./mask";
 
 /**
  * The tags of a markup file that are really markup: they are found in the file
@@ -45,7 +45,7 @@ const UNQUOTED = /[^\s>]+/y;
 const LITERAL = /^(["'`])((?:(?!\1)[^\\$])*)\1$|^(\d+(?:\.\d+)?)$/;
 
 /** The index after the `}` of each `{`, found in one pass over masked text. */
-function bracePairs(mask: string): Map<number, number> {
+export function bracePairs(mask: string): Map<number, number> {
   const open: number[] = [];
   const pairs = new Map<number, number>();
   for (const match of mask.matchAll(/[{}]/g)) {
@@ -73,8 +73,10 @@ function readTag(
   let at = from;
   while (at < mask.length) {
     const char = mask[at]!;
-    if (char === ">")
-      return { attributes, end: at + 1, selfClosing: mask[at - 1] === "/" };
+    if (char === ">") {
+      const selfClosing = selfCloses(mask, at, html);
+      return { attributes, end: at + 1, selfClosing };
+    }
     if (char === "<") return undefined;
     if (char === "{") {
       const end = braces.get(at);

@@ -216,3 +216,47 @@ export default () => <nav />;`,
     expect(kinds(name, markup)).toContain("button button");
   });
 });
+
+describe("designit components: review regressions in the markup reader", () => {
+  it.each<[string, string, string, string[]]>([
+    [
+      "R3-001 a script string that looks like its end tag",
+      "a.html",
+      `<script>const a = "</script.example><button>";</script\n>`,
+      [],
+    ],
+    [
+      "R3-002 a slash in an unquoted value",
+      "a.html",
+      `<textarea data-path=/><button>Save</button></textarea>`,
+      ["text-input textarea"],
+    ],
+    [
+      "self-closing after a quoted value, a name or a space",
+      "a.html",
+      `<textarea a="/"/><textarea b/><textarea c=d /><button />`,
+      ["button button", "text-input textarea"],
+    ],
+    [
+      "R3-003 v-pre inside a quoted value",
+      "a.vue",
+      `<p title="example v-pre text">{{ '<button>' }}</p>`,
+      [],
+    ],
+    [
+      "a real v-pre",
+      "a.vue",
+      `<p v-pre>{{ <button></button> }}</p>`,
+      ["button button"],
+    ],
+    [
+      "R4 an svg that never closes",
+      "a.html",
+      `<svg>\n<button></button>`,
+      ["button button", "icon svg"],
+    ],
+  ])("reads %s", (_, name, markup, expected) => {
+    const found = read({ [`src/pages/${name}`]: markup });
+    expect(signatures(found)).toEqual(expected);
+  });
+});
