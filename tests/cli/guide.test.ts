@@ -275,7 +275,8 @@ describe("the built command", () => {
     const unknown = await exec(alone, ["guide", "colour"], elsewhere);
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toContain("authoring");
-  });
+    // One process per topic, one after another: more than the default 5 s on a busy machine.
+  }, 30_000);
 });
 
 function exec(entry: string, args: string[], cwd: string) {

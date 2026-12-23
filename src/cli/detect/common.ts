@@ -49,6 +49,9 @@ export interface FileEntry {
   segments: string[];
 }
 
+/** What a file's name says about it; a file known only this way is never opened. */
+export type FileName = Pick<FileEntry, "rel" | "name" | "ext" | "segments">;
+
 export const extensionOf = (name: string) => {
   const dot = name.lastIndexOf(".");
   return dot <= 0 ? "" : name.slice(dot).toLowerCase();
@@ -57,7 +60,7 @@ export const clip = (text: string, max: number) =>
   text.length > max ? text.slice(0, max) : text;
 export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export const isSourceFile = (file: FileEntry) =>
+export const isSourceFile = (file: FileName) =>
   CODE_EXTENSIONS.has(file.ext) &&
   !/\.(test|spec|stories|story)\.[a-z]+$/i.test(file.name) &&
   !/\.d\.ts$/i.test(file.name) &&

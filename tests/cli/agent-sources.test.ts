@@ -197,6 +197,7 @@ describe("no dependency on this repository", () => {
           "install-browser",
           "assemble",
           "detect",
+          "components",
           "timings",
         ];
         for (const [, command] of text().matchAll(/`designit ([a-z][a-z-]*)/g))
@@ -658,7 +659,7 @@ describe("round speed: parallel implementers, bounded loops, incremental verific
 
     it("lists assemble among the commands that read nothing from stdin", () => {
       expect(skill()).toMatch(
-        /except `install-browser`, `guide`, `detect`, `timings`, `assemble` and `to-design` reads/,
+        /except `install-browser`, `guide`, `detect`, `components`, `timings`, `assemble` and `to-design` reads/,
       );
     });
 
@@ -992,7 +993,9 @@ describe("round blocker and recheck scope", () => {
         "Everything else is an advisory",
         "Do not spend fix rounds on advisories",
       );
-      expect(advisories).toMatch(/brief content that is missing or out of place/);
+      expect(advisories).toMatch(
+        /brief content that is missing or out of place/,
+      );
       expect(advisories).not.toMatch(/shape/);
     });
   }
@@ -1011,7 +1014,9 @@ describe("round blocker and recheck scope", () => {
     expect(text).toMatch(
       /in a later pass[^.]*only the (CLI )?checks? of the criteria that failed/i,
     );
-    expect(text).toMatch(/layout[^.]*criteria 2 and 4|criteria 2 and 4[^.]*layout/);
+    expect(text).toMatch(
+      /layout[^.]*criteria 2 and 4|criteria 2 and 4[^.]*layout/,
+    );
     expect(text).toMatch(/a11y[^.]*criteria 8 and 9|criteria 8 and 9[^.]*a11y/);
     expect(text).toMatch(/never (run )?a check whose criterion did not fail/i);
     expect(text).toMatch(/failed only[^.]*Save[^.]*no (CLI )?check/i);
@@ -1034,7 +1039,9 @@ describe("round blocker and recheck scope", () => {
     expect(s).toContain("`<round dir>/work/project.json`");
     for (const name of ["design-concepts", "design-concepts-fallback"]) {
       const c = sourceText(join("agents", `${name}.md`));
-      expect(c).toMatch(/The task names an input directory and an output directory/);
+      expect(c).toMatch(
+        /The task names an input directory and an output directory/,
+      );
       expect(c).toMatch(/Write two files in the output directory/);
     }
   });
@@ -1051,6 +1058,7 @@ describe("round blocker and recheck scope", () => {
       "`serve`",
       "`validate`",
       "`detect`",
+      "`components`",
       "`check distinct`",
       "`check layout`",
       "`check a11y`",
@@ -1142,5 +1150,197 @@ describe("readable round files: JSON is written indented and read whole", () => 
       /`proposals\/<id>\/free\.json` and `proposals\/<id>\/document\.html`/,
     );
     expect(text).toMatch(/script over `work\/bundle\.json`/);
+  });
+});
+
+describe("the component registry", () => {
+  const skill = () => sourceText(join(SKILL_DIR, "SKILL.md"));
+  const between = (from: string, to: string) => {
+    const text = skill();
+    const start = text.indexOf(from);
+    const end = text.indexOf(to, start + from.length);
+    expect(start, from).toBeGreaterThanOrEqual(0);
+    expect(end, to).toBeGreaterThan(start);
+    return text.slice(start, end);
+  };
+  const registry = () => between("## 5. Component registry", "## 6. Never");
+
+  it("has its own section between the hand-off and Never, outside the numbered steps", () => {
+    const text = skill();
+    expect(text.indexOf("## 5. Component registry")).toBeGreaterThan(
+      text.indexOf("## 4. Iteration and hand-off"),
+    );
+    expect(registry()).not.toMatch(/\n\d+\. \*\*/);
+    expect(text).not.toContain("## 5. Never");
+  });
+
+  it("is pointed at by the Implement bullet", () => {
+    expect(between("- **Implement**", "\n- **ODD link**")).toMatch(/§5/);
+  });
+
+  it("asks once after implementation, then syncs, registers, checks staleness and adds the pointer", () => {
+    const text = registry();
+    expect(text).toMatch(/hand-off status is `implemented`/);
+    expect(text).toMatch(
+      /ask the human ONCE for both the design system sync and the pointer/,
+    );
+    const order = [
+      "gentle-design's design system sync",
+      "`designit components` at the project root",
+      "`gentle_design` tool (action `list`) that no source is stale",
+      "add to `design/system.md`",
+    ].map((part) => {
+      expect(text, part).toContain(part);
+      return text.indexOf(part);
+    });
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("keeps the pointer a short prose section about reuse", () => {
+    const text = registry();
+    expect(text).toMatch(/next to the component rules/);
+    expect(text).toMatch(/own `##` heading/);
+    expect(text).toMatch(/no token table/);
+    expect(text).toMatch(
+      /read `design\/components\.json` before creating a component/,
+    );
+    expect(text).toMatch(/reuse its named components/);
+    expect(text).toMatch(
+      /extracting a repeated raw pattern over writing a new one/,
+    );
+  });
+
+  it("never touches design/system.md for the registry after a refusal", () => {
+    expect(registry()).toMatch(
+      /decline[^\n]*still run `designit components`[^\n]*no rule here touches `design\/system\.md`, now or later[^\n]*list what the command could not read to the human/,
+    );
+  });
+
+  it("restores the pointer and the hand-listed components only with the OK", () => {
+    expect(registry()).toMatch(
+      /With their OK, after every later sync[^\n]*listed by hand[^\n]*restore/,
+    );
+  });
+
+  it("writes the pointer only after a successful command and a fresh last list", () => {
+    const text = registry();
+    expect(text).toMatch(/sync again and repeat `list`/);
+    expect(text).toMatch(
+      /Only when `designit components` exited 0 and the last `list` shows no stale source, add to `design\/system\.md`/,
+    );
+    expect(text).toMatch(/Otherwise relay why and do not write it/);
+  });
+
+  it("reads the registry before a new feature and reuses it", () => {
+    const text = between("**New feature**", "**The file**");
+    expect(text).toContain("`design/components.json`");
+    expect(text).toMatch(/read it first/);
+    expect(text).toMatch(
+      /`components\[\]` \(`kind`, `name`, `path`, `variants`\)/,
+    );
+    expect(text).toMatch(/`patterns\[\]`/);
+    expect(text).toMatch(/`component: false`, with `count` and `occurrences`/);
+    expect(text).toMatch(
+      /propose extracting it to the human before creating something new/,
+    );
+    expect(text).toMatch(
+      /`truncated`, or a non-empty `notes`[^\n]*partial[^\n]*absence proves nothing[^\n]*search the code before creating/,
+    );
+    expect(text).toMatch(/run `designit components` again/);
+    expect(text).toMatch(/pointer does not change/);
+  });
+
+  it("never edits the registry by hand, nor removes it when the command fails", () => {
+    const text = registry();
+    expect(text).toMatch(
+      /[Nn]ever edit `design\/components\.json` by hand[^\n]*refuses a file whose content was edited; one that was only reformatted is regenerated/,
+    );
+    expect(text).toMatch(
+      /could not read[^\n]*with their OK[^\n]*by hand in `design\/system\.md`[^\n]*without it, list them to the human/,
+    );
+    expect(text).toMatch(/exits 1, relay its message/);
+    expect(text).toMatch(
+      /never delete or move the file without the human's OK/,
+    );
+  });
+
+  it("loads the skill to add a feature to a project with a registry", () => {
+    const choice = between("## 1.", "## 2.");
+    expect(choice).toMatch(
+      /asks to add a feature[^\n]*`design\/components\.json`[^\n]*§5/,
+    );
+    const description = parse(skill()).fields.get("description")!;
+    expect(description).toMatch(/^"Trigger: [^"]*"$/);
+    expect(description).toMatch(/new feature[^"]*design\/components\.json/);
+    const DESCRIPTION_LIMIT = 250;
+    // The raw frontmatter value includes its two quotes, which do not count.
+    const unquoted = description.slice(1, -1);
+    expect(unquoted.length).toBeLessThanOrEqual(DESCRIPTION_LIMIT);
+  });
+
+  it("keeps exploring directions with designit, even with a registry", () => {
+    expect(between("## 1.", "## 2.")).toMatch(
+      /explore directions[^\n]*still \*\*designit\*\*[^\n]*`design\/components\.json`/,
+    );
+  });
+
+  it("implements the artboard the human chose on the canvas", () => {
+    const text = between("- **Implement**", "\n- **ODD link**");
+    expect(text).toMatch(/artboard the human chose on the canvas/);
+    expect(text).toMatch(/`gentle_design` `list` shows it/);
+    expect(text).toMatch(
+      /`<slug>\/01-<id>\.html` is the default when there was no iteration; otherwise the artboard the human chose on the canvas[^.]*which can also be the original 01/,
+    );
+  });
+});
+
+describe("phase timings of verification and fix rounds", () => {
+  const skill = () => sourceText(join(SKILL_DIR, "SKILL.md"));
+  const step = (title: string, next: string) => {
+    const text = skill();
+    const start = text.indexOf(`**${title}**`);
+    const end = text.indexOf(`**${next}**`, start);
+    expect(start, title).toBeGreaterThanOrEqual(0);
+    expect(end, next).toBeGreaterThan(start);
+    return text.slice(start, end);
+  };
+
+  it("has the skill write the verification line itself, before any blocker goes out", () => {
+    const text = step("Verification", "Serve");
+    expect(text).toMatch(/UTC start before delegating/);
+    expect(text).toMatch(
+      /verifier returns[^.]*before sending any blocker to an implementer[^.]*append[^.]*`phase verification`/,
+    );
+    expect(text).toMatch(/same name every pass, one line per pass/);
+    expect(text).toMatch(/`exit` 1 when it reported blockers/);
+    expect(text).toMatch(/verifier never writes it/);
+  });
+
+  it("states the fix-round rule once, in the round setup", () => {
+    const setup = step(
+      "Round setup, before the first command.",
+      "Blockers and advisories (only what is broken).",
+    );
+    expect(setup).toMatch(
+      /every fix round, from step 7 or 8[^.]*fix work itself[^.]*`phase fixes`[^.]*besides the recheck/,
+    );
+    expect(skill().match(/besides the recheck/g)).toHaveLength(1);
+  });
+
+  it("reminds of it at the two steps that start fix rounds", () => {
+    for (const [title, next] of [
+      ["Checks", "Verification"],
+      ["Verification", "Serve"],
+    ] as const)
+      expect(step(title, next), title).toMatch(/`phase fixes` \(round setup\)/);
+  });
+
+  it("checks every phase line before the timing summary and never invents a duration", () => {
+    const text = step("Serve", "Wait");
+    expect(text).toMatch(/every phase of the round has its line/);
+    expect(text).toMatch(/say which one is missing, never invent a duration/);
+    expect(text.indexOf("every phase of the round")).toBeLessThan(
+      text.indexOf("designit timings --file"),
+    );
   });
 });

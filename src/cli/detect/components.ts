@@ -63,7 +63,7 @@ const TEMPLATE_EXTENSIONS = new Set([".vue", ".svelte", ".astro"]);
  * source lexer so braces inside strings, templates and regular expressions do
  * not count; -1 when it does not close within 2000 characters.
  */
-function braceEnd(text: string, start: number): number {
+export function braceEnd(text: string, start: number): number {
   const { code } = viewSource(text.slice(start, start + 2000));
   let depth = 0;
   for (let at = 0; at < code.length; at += 1) {
@@ -79,7 +79,7 @@ function braceEnd(text: string, start: number): number {
  * only) are blanked (same length, newlines kept), so only real tags remain.
  * Anything that does not close is left as it is: a tag is never hidden by it.
  */
-function blankValues(text: string, ext: string): string {
+export function blankValues(text: string, ext: string): string {
   const vue = ext === ".vue";
   const svelte = ext === ".svelte";
   let preEnd = 0; // inside a `v-pre` element `{{` is literal text
@@ -261,17 +261,30 @@ function componentName(file: FileEntry): string {
   return pascal(base);
 }
 
+export interface InventoryOptions {
+  /** List two project files with the same kind and name both (detect lists one). */
+  perFile?: boolean;
+  /** Components kept (default 300). */
+  limit?: number;
+  /** Called for a component the limit left out. */
+  onDropped?: () => void;
+}
+
 export function analyzeComponents(
   project: Project,
   manifest: Manifest,
+  { perFile, limit = 300, onDropped }: InventoryOptions = {},
 ): ProjectComponent[] {
   const { files, readFiles, texts } = project;
   const { dependencies } = manifest;
   const components: ProjectComponent[] = [];
   const seenComponents = new Set<string>();
   const addComponent = (component: ProjectComponent) => {
-    const key = `${component.kind}|${component.name.toLowerCase()}|${component.library ?? ""}`;
-    if (seenComponents.has(key) || components.length >= 300) return;
+    const file =
+      perFile && component.source === "project" ? component.path : "";
+    const key = `${component.kind}|${component.name.toLowerCase()}|${component.library ?? ""}|${file}`;
+    if (seenComponents.has(key)) return;
+    if (components.length >= limit) return onDropped?.();
     seenComponents.add(key);
     components.push(component);
   };

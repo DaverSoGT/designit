@@ -49,6 +49,13 @@ import {
   parseDetectArguments,
 } from "./detect";
 import {
+  COMPONENTS_USAGE,
+  ComponentsError,
+  ComponentsUsageError,
+  parseComponentsArguments,
+  registerComponents,
+} from "./components-registry";
+import {
   TIMINGS_ENV,
   TIMINGS_USAGE,
   TimingsError,
@@ -96,6 +103,7 @@ const COMMANDS = {
   assemble: ASSEMBLE_USAGE,
   toDesign: TO_DESIGN_USAGE,
   detect: DETECT_USAGE,
+  components: COMPONENTS_USAGE,
   validate: "designit validate",
   guide: GUIDE_USAGE,
   timings: TIMINGS_USAGE,
@@ -196,6 +204,19 @@ Usage:
       reads .env, key or credential files, skips node_modules, .git and build
       output, does not follow symlinks out of the root, and bounds what it
       reads (limits in the profile). Reads nothing from stdin.
+  ${COMMANDS.components}
+      Writes the component registry of a project (root defaults to the current
+      directory) to <root>/design/components.json: every component detect
+      finds (two files with the same kind and name are both listed) and the
+      raw markup of those kinds written directly in Svelte, Vue, Astro, HTML
+      and React files, grouped by tag and static classes with up to 10 places
+      each and marked "component": false; plus the implemented
+      artboard when exactly one is recorded in design/<slug>/handoffs.json.
+      Same code, same bytes. It reads like detect (truncated and notes say when
+      the registry is partial), replaces only a file it wrote itself, writes
+      nothing else and never reads or edits design/system.md. Refuses a
+      symlinked design/ or components.json. Prints one JSON line with the
+      counts by kind and the file written. Reads nothing from stdin.
   ${COMMANDS.validate}
       Bundle on stdin. Validates it and prints a one-line summary.
   ${COMMANDS.guide}
@@ -235,7 +256,7 @@ Options:
   -v, --version    Show the version.
 
 Environment:
-  ${TIMINGS_ENV}=<file>  Every run of request, serve, validate, assemble, detect, check
+  ${TIMINGS_ENV}=<file>  Every run of request, serve, validate, assemble, detect, components, check
       (distinct, layout, a11y), to-design and guide appends one JSON line to
       <file> (created with its folders): {at, command, args, ms, exit} and,
       when known, proposal (--proposal), documents and views (counted from the
@@ -247,8 +268,9 @@ Environment:
       Read it with designit timings.
 
 Exit codes: 0 success; 1 the input or bundle is invalid (check: a finding, including a timeout; assemble: a missing or invalid file of the round; to-design: an unusable round or an existing slug;
+components: a design/ or design/components.json that must not be written;
 agents install: a missing project directory or package files, or files that differ without --force);
-2 usage error or the command could not run (for example, Chromium is missing, a check's --proposal is unknown, or detect's root is missing or unreadable).
+2 usage error or the command could not run (for example, Chromium is missing, a check's --proposal is unknown, or the root of detect or components is missing or unreadable).
 Errors are printed to stderr as {"error": "..."}.
 `;
 
@@ -465,6 +487,27 @@ async function execute(
         return { code: 0 };
       } catch (error) {
         if (error instanceof DetectError) return fail(io, error.message, 2);
+        throw error;
+      }
+    }
+    case "components": {
+      let parsed;
+      try {
+        parsed = parseComponentsArguments(rest);
+      } catch (error) {
+        if (error instanceof ComponentsUsageError)
+          return usage(`Usage: ${COMPONENTS_USAGE}`);
+        throw error;
+      }
+      try {
+        const summary = await registerComponents(
+          resolve(options.cwd ?? process.cwd(), parsed.root ?? "."),
+        );
+        io.stdout.write(`${JSON.stringify(summary)}\n`);
+        return { code: 0 };
+      } catch (error) {
+        if (error instanceof DetectError) return fail(io, error.message, 2);
+        if (error instanceof ComponentsError) return fail(io, error.message, 1);
         throw error;
       }
     }
