@@ -14,6 +14,7 @@ import {
   isSourceFile,
   isThemeSource,
   type FileEntry,
+  type FileName,
 } from "./common";
 
 /**
@@ -139,6 +140,13 @@ const isTestFixtureDirectory = (name: string, parents: string[]) =>
   FIXTURE_DIRECTORIES.has(name.toLowerCase()) &&
   parents.some((part) => TEST_DIRECTORIES.has(part.toLowerCase()));
 
+/** Blocked folders that hold private data, not app routes: never named anywhere. */
+const PRIVATE_STORES = new Set(["secrets", "secret", "credentials"]);
+
+/** Whether a folder skipped for its name may be named to the person. */
+export const isNamedWhenSkipped = (name: string) =>
+  !name.startsWith(".") && !PRIVATE_STORES.has(name.toLowerCase());
+
 const GENERATED_DIRECTORIES = new Set([
   "playwright-report",
   "test-results",
@@ -199,6 +207,10 @@ async function isGeneratedDirectory(
 
 interface Scan {
   files: FileEntry[];
+  /** Files left out because their names look private (dotfiles aside). */
+  skippedByName: FileName[];
+  /** Folders never entered for the same reason (dot-directories and private stores aside). */
+  skippedFolders: string[];
   directories: Set<string>;
   notes: Set<string>;
 }
@@ -211,6 +223,8 @@ async function scan(
 ): Promise<Scan> {
   const files: FileEntry[] = [];
   const directories = new Set<string>();
+  const skippedByName: FileName[] = [];
+  const skippedFolders: string[] = [];
   const budget: Budget = { entries: 0, max: maxEntries };
 
   const insideRoot = (real: string) =>
@@ -235,10 +249,21 @@ async function scan(
       const name = child.name;
       const path = `${dir}${sep}${name}`;
       const segments = [...rel, name];
-      if (
-        child.isDirectory() ? isSecretDirectory(name) : isSecretName(name, rel)
-      )
+      if (child.isDirectory()) {
+        if (isSecretDirectory(name)) {
+          if (isNamedWhenSkipped(name)) skippedFolders.push(segments.join("/"));
+          continue;
+        }
+      } else if (isSecretName(name, rel)) {
+        if (!name.startsWith("."))
+          skippedByName.push({
+            rel: segments.join("/"),
+            name,
+            ext: extensionOf(name),
+            segments,
+          });
         continue;
+      }
       if (child.isSymbolicLink()) {
         // Only a file whose real path stays inside the root, and is not itself blocked.
         let real: string;
@@ -329,7 +354,8 @@ async function scan(
   };
   await walk(realRoot, []);
   files.sort((a, b) => compare(a.rel, b.rel));
-  return { files, directories, notes };
+  skippedByName.sort((a, b) => compare(a.rel, b.rel));
+  return { files, skippedByName, skippedFolders, directories, notes };
 }
 
 /** Reads bounded text from regular files, counting everything it reads. */
@@ -459,6 +485,8 @@ const isCutNote = (note: string) =>
 export interface Project {
   realRoot: string;
   files: FileEntry[];
+  skippedByName: FileName[];
+  skippedFolders: string[];
   directories: Set<string>;
   byRel: Map<string, FileEntry>;
   /** Content read, by relative path. */
@@ -496,7 +524,11 @@ export async function loadProject(
   }
 
   const notes = new Set<string>();
-  const { files, directories } = await scan(realRoot, maxEntries, notes);
+  const { files, skippedByName, skippedFolders, directories } = await scan(
+    realRoot,
+    maxEntries,
+    notes,
+  );
   const reader = new Reader(
     maxFiles,
     maxFileBytes,
@@ -527,6 +559,8 @@ export async function loadProject(
   return {
     realRoot,
     files,
+    skippedByName,
+    skippedFolders,
     directories,
     byRel,
     texts,
