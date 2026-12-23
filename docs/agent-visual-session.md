@@ -102,7 +102,7 @@ These redirects illustrate stdin; the agent can pipe JSON directly and need not 
 
 ## Timings
 
-A round that feels slow should say where the time went. With `DESIGNIT_TIMINGS=<file>` set (the agent sets it once for the round, for example to `<round dir>/timings.jsonl`), each `designit` run of `request`, `serve`, `validate`, `assemble`, `detect`, `check distinct|layout|a11y`, `to-design` and `guide` appends one JSON line:
+A round that feels slow should say where the time went. With `DESIGNIT_TIMINGS=<file>` set (the agent sets it once for the round, for example to `<round dir>/timings.jsonl`), each `designit` run of `request`, `serve`, `validate`, `assemble`, `detect`, `components`, `check distinct|layout|a11y`, `to-design` and `guide` appends one JSON line:
 
 ```json
 {"at":"2026-01-01T10:00:00.000Z","command":"check a11y","args":["--proposal","calm-grid","--json"],"ms":18342,"exit":0,"proposal":"calm-grid","documents":1,"views":3}

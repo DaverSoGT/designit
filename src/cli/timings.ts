@@ -30,6 +30,7 @@ const RECORDED = new Set([
   "validate",
   "assemble",
   "detect",
+  "components",
   "check",
   "to-design",
   "guide",

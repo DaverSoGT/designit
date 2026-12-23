@@ -206,6 +206,20 @@ describe("designit timings recording", () => {
     expect(await readFile(file, "utf8")).not.toContain(root);
   });
 
+  it("records components without its root path", async () => {
+    const dir = await fresh();
+    const file = join(dir, "t.jsonl");
+    const root = await fresh();
+    await writeFile(join(root, "index.html"), "<button></button>");
+    const result = await cli(["components", "--root", root], {
+      env: { DESIGNIT_TIMINGS: file },
+    });
+    expect(result.code).toBe(0);
+    const [record] = (await lines(file)).map((line) => JSON.parse(line));
+    expect(record).toMatchObject({ command: "components", args: ["--root"] });
+    expect(await readFile(file, "utf8")).not.toContain(root);
+  });
+
   it("never records an unknown guide topic, even when the command fails", async () => {
     const dir = await fresh();
     const file = join(dir, "t.jsonl");

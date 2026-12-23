@@ -175,6 +175,7 @@ describe("designit --help and --version", () => {
         "designit check a11y [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]",
         "designit to-design --from <round dir> --slug <slug>",
         "[--root <dir>] [--feature <path>] [--height <px>]",
+        "designit components [--root <dir>]",
         "designit validate",
         "designit guide [topic]",
         "designit agents install [--global | --project <dir>] [--force]",
