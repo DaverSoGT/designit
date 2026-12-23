@@ -1,16 +1,16 @@
-import type { Stats } from "node:fs";
+import type { Dirent, Stats } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import type { ImplementedDesign } from "../../core/component-registry";
 import { compare } from "../detect/common";
 import { isNamedWhenSkipped, isSecretDirectory } from "../detect/scan";
-import { openUnfollowed, sameEntry } from "./target";
+import { openUnfollowed, readAtMost, sameEntry } from "./target";
 
 /**
  * The implemented artboards `<root>/design/<slug>/handoffs.json` records
  * (gentle-design writes the file: `{handoffs: {"<artboard>.html": {status}}}`).
- * It is untrusted input: only a regular file in a real folder is read, up to a
- * size cap, and anything that does not have the expected shape is named and
+ * It is untrusted input: only a regular file in a real folder of the checked
+ * `design/` is read, up to a size cap, and anything that does not have the expected shape is named and
  * ignored. A folder the scan would skip for its name is never looked into.
  * `unchecked` says why the record may be incomplete: then nothing is implied.
  */
@@ -47,8 +47,10 @@ function implementedOf(text: string): string[] | undefined {
 
 /** What one folder records: its artboards, or why they are not known. */
 async function recordIn(
-  design: string,
   folder: string,
+  /** The real path of design/. */
+  home: string | undefined,
+  held: () => Promise<boolean>,
 ): Promise<string[] | "ignored" | "unread"> {
   const path = join(folder, "handoffs.json");
   let listed: Stats | undefined;
@@ -60,15 +62,17 @@ async function recordIn(
     try {
       // Nothing is read unless the handle is that file, in that folder, in design/.
       const real = await realpath(path);
-      // Ignoring case: a case-insensitive filesystem may spell design/ another way.
       if (
+        !(await held()) ||
         !sameEntry(await lstat(folder), listed) ||
-        !real.toLowerCase().startsWith(`${design}${sep}`.toLowerCase()) ||
+        !real.startsWith(`${home}${sep}`) ||
         !sameEntry(await lstat(real), info)
       )
         return "unread";
-      if (!info.isFile() || info.size > MAX_HANDOFFS_BYTES) return "ignored";
-      return implementedOf(await handle.readFile("utf8")) ?? "ignored";
+      if (!info.isFile()) return "ignored";
+      const text = await readAtMost(handle, MAX_HANDOFFS_BYTES);
+      if (text === undefined) return "ignored";
+      return implementedOf(text) ?? "ignored";
     } finally {
       await handle.close();
     }
@@ -76,7 +80,7 @@ async function recordIn(
     if (!isMissing(error) || !listed) return "unread";
     // "No record" only holds if the folder is still the same one.
     const now = await lstat(folder).catch(() => undefined);
-    return sameEntry(now, listed) ? [] : "unread";
+    return (await held()) && sameEntry(now, listed) ? [] : "unread";
   }
 }
 
@@ -91,8 +95,11 @@ export interface Handoffs {
   truncated: boolean;
 }
 
-/** `design` must already be known not to be a symlink. */
-export async function readHandoffs(design: string): Promise<Handoffs> {
+/** `checked` is the `design/` folder `checkTarget()` found: only it is read. */
+export async function readHandoffs(
+  design: string,
+  checked: Stats | undefined,
+): Promise<Handoffs> {
   const implemented: ImplementedDesign[] = [];
   const notes: string[] = [];
   const skippedFolders: string[] = [];
@@ -102,12 +109,22 @@ export async function readHandoffs(design: string): Promise<Handoffs> {
     truncated = true;
     unchecked.add(why);
   };
-  const entries = await readdir(design, { withFileTypes: true }).catch(
-    (error) => {
+  const held = async () =>
+    checked !== undefined &&
+    sameEntry(await lstat(design).catch(() => undefined), checked);
+  // Its own spelling of the path, which the real paths inside it share.
+  const home = await realpath(design).catch(() => undefined);
+  let entries: Dirent[] = [];
+  if (checked) {
+    entries = await readdir(design, { withFileTypes: true }).catch((error) => {
       if (!isMissing(error)) cut("design/ could not be listed");
       return [];
-    },
-  );
+    });
+    if (!(await held())) {
+      cut("design/ was replaced while it was read");
+      entries = [];
+    }
+  }
   const slugs: string[] = [];
   for (const entry of [...entries].sort((a, b) => compare(a.name, b.name))) {
     const { name } = entry;
@@ -137,7 +154,7 @@ export async function readHandoffs(design: string): Promise<Handoffs> {
     cut(`there are more than ${MAX_DESIGNS} design folders`);
   }
   for (const slug of slugs.slice(0, MAX_DESIGNS)) {
-    const record = await recordIn(design, join(design, slug));
+    const record = await recordIn(join(design, slug), home, held);
     const file = `design/${slug}/handoffs.json`;
     if (record === "ignored") {
       notes.push(`handoffs-ignored:${file}`);

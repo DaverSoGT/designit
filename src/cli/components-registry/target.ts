@@ -8,6 +8,7 @@ import {
   readlink,
   realpath,
   rename,
+  rmdir,
   stat,
   symlink,
   unlink,
@@ -22,8 +23,9 @@ import {
 /**
  * The one file `designit components` writes, `<root>/design/components.json`.
  * It is written only when `design/` and the file are real (no symlinks, so the
- * path cannot resolve outside the root) and an existing file is an untouched
- * output of the command (full schema and content digest). Nothing is ever
+ * path cannot resolve outside the root), `design/` is still the folder that was
+ * checked, and an existing file is an untouched output of the command (full
+ * schema and content digest). Nothing is ever
  * renamed over it: an existing file is moved aside and checked there, and the
  * new one gets the name with `link()`, which never replaces an entry.
  */
@@ -70,6 +72,20 @@ export async function openUnfollowed(path: string) {
   return { handle, info };
 }
 
+/** The text of the handle; undefined past `max` bytes, whatever fstat said. */
+export async function readAtMost(handle: FileHandle, max: number) {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  while (total <= max) {
+    const chunk = Buffer.alloc(Math.min(64 * 1024, max + 1 - total));
+    const { bytesRead } = await handle.read(chunk, 0, chunk.length, total);
+    if (!bytesRead) return Buffer.concat(chunks).toString("utf8");
+    chunks.push(chunk.subarray(0, bytesRead));
+    total += bytesRead;
+  }
+  return undefined;
+}
+
 const isOurs = (text: string) => {
   try {
     const data: unknown = JSON.parse(text);
@@ -101,13 +117,10 @@ async function checkFile(path: string, file: string) {
       throw new ComponentsError(
         `${file} is not a regular file; nothing was written.`,
       );
-    const text =
-      info.size > MAX_EXISTING_BYTES
-        ? ""
-        : await handle.readFile("utf8").catch((error) => {
-            throw unreadable(error);
-          });
-    if (!isOurs(text))
+    const text = await readAtMost(handle, MAX_EXISTING_BYTES).catch((error) => {
+      throw unreadable(error);
+    });
+    if (text === undefined || !isOurs(text))
       throw new ComponentsError(
         `${file} was not written by designit components, or was edited since; move it aside first. Nothing was written.`,
       );
@@ -129,8 +142,11 @@ export async function checkTarget(root: string) {
       `${design} is not a folder; nothing was written.`,
     );
   if (folder) await checkFile(file, file);
-  return { design, file };
+  return { design, file, folder };
 }
+
+/** `folder` is the identity of `design/`, undefined when there was none. */
+export type Target = Awaited<ReturnType<typeof checkTarget>>;
 
 /** `link()` with the failures a person can act on said in words. */
 async function hardLink(from: string, to: string, file: string) {
@@ -207,29 +223,47 @@ async function replace(
   await unlink(aside).catch(() => undefined);
 }
 
-/** Writes the file through a temporary one, by names relative to the verified design/. */
-export async function writeTarget(root: string, text: string): Promise<string> {
-  const { design, file } = await checkTarget(root);
+let turn: Promise<unknown> = Promise.resolve();
+let outside: string | undefined;
+
+/** The caller's working directory, also while a write has changed it. */
+export const callerDirectory = () => outside ?? process.cwd();
+
+/** The working directory is one per process: one task changes it at a time. */
+function oneAtATime(task: () => Promise<void>) {
+  const run = turn.then(async () => {
+    const home = (outside = process.cwd());
+    try {
+      await task();
+    } finally {
+      outside = undefined;
+      process.chdir(home);
+    }
+  });
+  turn = run.catch(() => undefined);
+  return run;
+}
+
+const changed = (design: string) =>
+  new ComponentsError(
+    `${design} changed after it was checked; nothing was written.`,
+  );
+
+/** Writes through a temporary file, by names relative to the verified design/. */
+async function writeInside(
+  { design, file }: Target,
+  checked: Stats,
+  text: string,
+) {
   const temporary = `.components-${process.pid}-${randomBytes(6).toString("hex")}.tmp`;
   const probe = `${temporary}.link`;
-  const home = process.cwd();
   let handle: FileHandle | undefined;
+  // Node has no openat: once inside, a swap of design/ cannot redirect the write.
+  process.chdir(design);
   try {
-    await mkdir(design).catch((error) => {
-      if (code(error) !== "EEXIST") throw error;
-    });
-    // Node has no openat: once inside, a swap of design/ cannot redirect the write.
-    process.chdir(design);
     const held = await stat(".");
-    const named = await lstat(design);
-    if (
-      !named.isDirectory() ||
-      held.dev !== named.dev ||
-      held.ino !== named.ino
-    )
-      throw new ComponentsError(
-        `${design} changed after it was checked; nothing was written.`,
-      );
+    if (!sameEntry(held, checked) || !sameEntry(await entryOf(design), checked))
+      throw changed(design);
     const existing = await checkFile(NAME, file);
     // Private until it takes the mode of the file it replaces.
     handle = await open(temporary, "wx", existing ? 0o600 : 0o666);
@@ -253,14 +287,34 @@ export async function writeTarget(root: string, text: string): Promise<string> {
         `${file} does not lead to the file just written: it or ${design} was renamed or replaced meanwhile. The folder written in is now ${at}.`,
       );
     }
-  } catch (error) {
-    if (error instanceof ComponentsError) throw error;
-    throw new ComponentsError(`Could not write ${file} (${code(error)}).`);
   } finally {
     await handle?.close().catch(() => undefined);
     await unlink(temporary).catch(() => undefined);
     await unlink(probe).catch(() => undefined);
-    process.chdir(home);
+  }
+}
+
+/** Writes the file into the `design/` that `checkTarget()` found, or creates it. */
+export async function writeTarget(
+  target: Target,
+  text: string,
+): Promise<string> {
+  const { design, file, folder } = target;
+  let created: Stats | undefined;
+  try {
+    if (!folder) {
+      await mkdir(design).catch((error) => {
+        throw code(error) === "EEXIST" ? changed(design) : error;
+      });
+      created = await lstat(design);
+    }
+    await oneAtATime(() => writeInside(target, (folder ?? created)!, text));
+  } catch (error) {
+    // rmdir() only removes an empty folder.
+    if (created && sameEntry(await entryOf(design), created))
+      await rmdir(design).catch(() => undefined);
+    if (error instanceof ComponentsError) throw error;
+    throw new ComponentsError(`Could not write ${file} (${code(error)}).`);
   }
   return file;
 }

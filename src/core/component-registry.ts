@@ -13,7 +13,15 @@ export const COMPONENT_REGISTRY_MARKER = "designit.components";
 export const COMPONENT_REGISTRY_VERSION = "1.0";
 export const MAX_OCCURRENCES = 10;
 
-const path = z.string().min(1).max(4096);
+const path = z
+  .string()
+  .min(1)
+  .max(4096)
+  .refine(
+    (value) =>
+      !/^(\/|[A-Za-z]:\/)|\\/.test(value) && !value.split("/").includes(".."),
+    "must be a relative path with / and no .. segment",
+  );
 
 export const ComponentRegistrySchema = z
   .object({
@@ -49,7 +57,11 @@ export const ComponentRegistrySchema = z
               .max(MAX_OCCURRENCES),
             component: z.literal(false),
           })
-          .strict(),
+          .strict()
+          .refine(
+            ({ count, occurrences }) => occurrences.length <= count,
+            "more occurrences than the count",
+          ),
       )
       .max(500),
     /** The one artboard a `design/<slug>/handoffs.json` records as implemented. */

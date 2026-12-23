@@ -183,7 +183,8 @@ function lineCounter(text: string) {
 /** Groups the patterns of the files, given in path order, by kind and signature. */
 export function findPatterns(files: { file: FileEntry; text: string }[]): {
   patterns: RegisteredPattern[];
-  dropped: boolean;
+  /** Groups left out by the cap. */
+  omitted: number;
 } {
   const groups = new Map<string, RegisteredPattern>();
   for (const { file, text } of files) {
@@ -225,14 +226,21 @@ export function findPatterns(files: { file: FileEntry; text: string }[]): {
         group.occurrences.push({ path: file.rel, line: lineOf(tag.start) });
     }
   }
-  const patterns = [...groups.values()].sort(
-    (a, b) =>
-      COMPONENT_KINDS.indexOf(a.kind) - COMPONENT_KINDS.indexOf(b.kind) ||
-      b.count - a.count ||
-      compare(a.signature, b.signature),
-  );
-  return {
-    patterns: patterns.slice(0, MAX_GROUPS),
-    dropped: patterns.length > MAX_GROUPS,
-  };
+  const display = (a: RegisteredPattern, b: RegisteredPattern) =>
+    COMPONENT_KINDS.indexOf(a.kind) - COMPONENT_KINDS.indexOf(b.kind) ||
+    b.count - a.count ||
+    compare(a.signature, b.signature);
+  // The cap keeps by count; the kinds take turns among equal counts.
+  const taken: Partial<Record<ComponentKind, number>> = {};
+  const patterns = [...groups.values()]
+    .sort(display)
+    .map((group) => ({
+      group,
+      turn: (taken[group.kind] = (taken[group.kind] ?? 0) + 1),
+    }))
+    .sort((a, b) => b.group.count - a.group.count || a.turn - b.turn)
+    .slice(0, MAX_GROUPS)
+    .map(({ group }) => group)
+    .sort(display);
+  return { patterns, omitted: groups.size - patterns.length };
 }

@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import {
+  appendFileSync,
+  mkdirSync,
   openSync,
   renameSync,
   symlinkSync,
@@ -20,7 +22,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { join, relative, sep } from "node:path";
+import { registerComponents } from "../../../src/cli/components-registry";
 import { checkTarget } from "../../../src/cli/components-registry/target";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { opened } from "../detect/fs-spy";
@@ -31,7 +34,7 @@ import { signatures } from "./read";
 /** Runs before a filesystem call: a test uses it to change files or to fail. */
 const hook = vi.hoisted(() => ({
   run: undefined as ((op: string, ...paths: string[]) => void) | undefined,
-  handle: undefined as ((handle: FileHandle) => void) | undefined,
+  handle: undefined as ((handle: FileHandle, path: string) => void) | undefined,
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -53,10 +56,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     ...spied,
     open: async (...args: Parameters<typeof open>) => {
       const handle = await open(...args);
-      hook.handle?.(handle);
+      hook.handle?.(handle, String(args[0]));
       return handle;
     },
     link: hooked("link", spied.link),
+    mkdir: hooked("mkdir", spied.mkdir),
     rename: hooked("rename", spied.rename),
   };
 });
@@ -299,7 +303,7 @@ describe("designit components: never overwriting what it did not write", () => {
         if (op === "link") throw failing(code);
       };
       for (const at of [fresh, root]) await fails(at, /hard links/);
-      expect(await inDesign(fresh)).toEqual([]);
+      await expect(lstat(join(fresh, "design"))).rejects.toThrow("ENOENT");
       expect(await snapshot(root)).toEqual(before);
     },
   );
@@ -399,5 +403,169 @@ describe("designit components: never overwriting what it did not write", () => {
     expect(await readFile(join(root, "design", kept!), "utf8")).toMatch(
       /^mine/,
     );
+  });
+});
+
+describe("designit components: the design/ that was checked", () => {
+  /** Puts another real folder in place of design/, keeping the old one. */
+  const replaceFolder = (design: string) => {
+    renameSync(design, `${design}-old`);
+    mkdirSync(design);
+  };
+
+  it.each<[string, Record<string, string>]>([
+    ["found by the first check", { "design/x.md": "x" }],
+    ["this run created", {}],
+  ])(
+    "writes nothing when the folder %s is another real folder by the time it is entered",
+    async (_, extra) => {
+      const root = await project({ ...svelteKit, ...extra });
+      const design = join(root, "design");
+      const enter = process.chdir.bind(process);
+      vi.spyOn(process, "chdir").mockImplementationOnce((to) => {
+        replaceFolder(design);
+        enter(to);
+      });
+      const result = await run(["--root", root]);
+      vi.restoreAllMocks();
+      expect([result.code, result.stdout]).toEqual([1, ""]);
+      expect(JSON.parse(result.stderr).error).toMatch(
+        /changed after it was checked; nothing was written/,
+      );
+      expect(await readdir(design)).toEqual([]);
+      expect(await readdir(`${design}-old`)).toEqual(
+        Object.keys(extra).length ? ["x.md"] : [],
+      );
+    },
+  );
+
+  it("writes nothing into a design/ that appeared after it was checked", async () => {
+    const root = await project(svelteKit);
+    const design = join(root, "design");
+    hook.run = (op, path) => {
+      if (op !== "mkdir" || path !== design) return;
+      hook.run = undefined;
+      mkdirSync(design);
+    };
+    const result = await run(["--root", root]);
+    expect([result.code, result.stdout]).toEqual([1, ""]);
+    expect(JSON.parse(result.stderr).error).toMatch(
+      /changed after it was checked; nothing was written/,
+    );
+    expect(await readdir(design)).toEqual([]);
+  });
+
+  const failLink = (act?: () => void) => {
+    hook.run = (op) => {
+      if (op !== "link") return;
+      act?.();
+      throw failing("EIO");
+    };
+  };
+
+  it("removes the empty design/ it created when the run fails", async () => {
+    const root = await project(svelteKit);
+    const before = await snapshot(root);
+    failLink();
+    expect((await run(["--root", root])).code).toBe(1);
+    expect(await snapshot(root)).toEqual(before);
+  });
+
+  it("keeps an empty design/ it did not create", async () => {
+    const root = await project(svelteKit);
+    await mkdir(join(root, "design"));
+    failLink();
+    expect((await run(["--root", root])).code).toBe(1);
+    expect(await readdir(join(root, "design"))).toEqual([]);
+  });
+
+  it("keeps the design/ it created when something else is in it", async () => {
+    const root = await project(svelteKit);
+    failLink(() => writeFileSync(join(root, "design/x.md"), "mine"));
+    expect((await run(["--root", root])).code).toBe(1);
+    expect(await readdir(join(root, "design"))).toEqual(["x.md"]);
+  });
+
+  it("reads at most 16 MiB and a byte of a components.json that grew", async () => {
+    const root = await project(svelteKit);
+    await register(root);
+    const limit = 16 * 1024 * 1024;
+    let taken = 0;
+    hook.handle = (handle, path) => {
+      if (path !== target(root)) return;
+      hook.handle = undefined;
+      const stat = handle.stat.bind(handle);
+      const read = handle.read.bind(handle) as typeof handle.read;
+      const whole = handle.readFile.bind(handle);
+      handle.stat = (async () => {
+        const info = await stat();
+        appendFileSync(path, " ".repeat(limit));
+        return info;
+      }) as typeof handle.stat;
+      handle.read = (async (...args: Parameters<typeof read>) => {
+        const result = await read(...args);
+        taken += result.bytesRead;
+        return result;
+      }) as typeof handle.read;
+      handle.readFile = (async (encoding: "utf8") => {
+        const text = await whole(encoding);
+        taken += Buffer.byteLength(text);
+        return text;
+      }) as typeof handle.readFile;
+    };
+    await expect(checkTarget(root)).rejects.toThrow(/or was edited since/);
+    expect(taken).toBe(limit + 1);
+  });
+});
+
+describe("designit components: overlapping runs in one process", () => {
+  /** Holds every run inside the section that changes the working directory. */
+  const lingerInside = (also?: () => void) => {
+    opened.before = async (path) => {
+      if (!path.endsWith(".tmp")) return;
+      also?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+  };
+  afterEach(() => {
+    opened.before = undefined;
+  });
+
+  it("never use each other's working directory, even after a failure", async () => {
+    const roots = [
+      await project(svelteKit),
+      await project(svelteKit),
+      await project(svelteKit),
+    ];
+    const home = process.cwd();
+    hook.run = (op, path) => {
+      if (op === "mkdir" && path === join(roots[0]!, "design"))
+        throw failing("EACCES");
+    };
+    lingerInside();
+    const results = await Promise.allSettled(
+      roots.map((root) => registerComponents(root)),
+    );
+    expect(results.map((result) => result.status)).toEqual([
+      "rejected",
+      "fulfilled",
+      "fulfilled",
+    ]);
+    expect(process.cwd()).toBe(home);
+    for (const root of roots.slice(1))
+      expect(await readdir(join(root, "design"))).toEqual(["components.json"]);
+  });
+
+  it("resolves a relative root against the caller's directory", async () => {
+    const first = await project(svelteKit);
+    const second = await project(svelteKit);
+    const home = process.cwd();
+    let later: Promise<{ file: string }> | undefined;
+    lingerInside(() => {
+      later ??= registerComponents(relative(home, second));
+    });
+    await registerComponents(first);
+    expect((await later!).file).toBe(target(second));
+    expect(process.cwd()).toBe(home);
   });
 });

@@ -1,7 +1,15 @@
-import { mkdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
-import { lstat, symlink, writeFile } from "node:fs/promises";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { lstat, symlink, writeFile, type FileHandle } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readHandoffs } from "../../../src/cli/components-registry/handoffs";
 import { opened } from "../detect/fs-spy";
 import { outsideDir, project, useScratch } from "../detect/helpers";
 import { register, svelteKit } from "./helpers";
@@ -14,6 +22,8 @@ import { register, svelteKit } from "./helpers";
 const hook = vi.hoisted(() => ({
   run: undefined as ((op: string, path: string) => void) | undefined,
   fake: new Map<string, string[]>(),
+  real: undefined as ((path: string) => string) | undefined,
+  handle: undefined as ((handle: FileHandle, path: string) => void) | undefined,
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -42,14 +52,22 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   return {
     ...spied,
     lstat: hooked("lstat", spied.lstat),
-    open: hooked("open", spied.open),
+    open: async (...args: Parameters<typeof spied.open>) => {
+      const handle = await hooked("open", spied.open)(...args);
+      hook.handle?.(handle, String(args[0]));
+      return handle;
+    },
+    realpath: async (path: string) => {
+      const real = await spied.realpath(path);
+      return hook.real?.(real) ?? real;
+    },
     readdir: hooked("readdir", spied.readdir),
     stat: hooked("stat", spied.stat),
   };
 });
 
 afterEach(() => {
-  hook.run = undefined;
+  hook.run = hook.real = hook.handle = undefined;
   hook.fake.clear();
 });
 
@@ -323,4 +341,138 @@ describe("designit components: design folders it does not check", () => {
       expect(result.truncated).toBe(true);
     },
   );
+});
+
+describe("designit components: what it reads of design/", () => {
+  const implemented = JSON.stringify({
+    handoffs: { "01-a.html": { status: "implemented" } },
+  });
+  const found = { slug: "a", artboard: "01-a.html" };
+
+  it.each([
+    ["before it is listed", "readdir", "design"],
+    ["while a record is looked up", "lstat", "design/a"],
+  ])(
+    "uses nothing of another real folder put in place of design/ %s",
+    async (_, op, at) => {
+      const root = await project({
+        "design/a/x": "",
+        "other/a/handoffs.json": implemented,
+      });
+      const design = join(root, "design");
+      const checked = await lstat(design);
+      hook.run = (called, path) => {
+        if (called !== op || path !== join(root, at)) return;
+        hook.run = undefined;
+        renameSync(design, `${design}-old`);
+        renameSync(join(root, "other"), design);
+      };
+      const result = await readHandoffs(design, checked);
+      expect(result.implemented).toEqual([]);
+      expect(result.unchecked).not.toEqual([]);
+      expect(result.truncated).toBe(true);
+    },
+  );
+
+  it("treats a real path that differs only in case as outside design/", async () => {
+    const root = await project({
+      ...svelteKit,
+      "design/a/handoffs.json": implemented,
+    });
+    const file = join(root, "design/a/handoffs.json");
+    hook.real = (path) =>
+      path === file ? join(root, "DESIGN/a/handoffs.json") : path;
+    const { registry } = await register(root);
+    expect(registry).not.toHaveProperty("implemented");
+    expect(registry.notes).toEqual(["handoffs-unread:design/a/handoffs.json"]);
+  });
+
+  it("works when the root is typed in another case", async (context) => {
+    const root = await project({
+      ...svelteKit,
+      "design/a/handoffs.json": implemented,
+    });
+    const typed = root.toUpperCase();
+    // Only a case-insensitive filesystem finds it under that spelling.
+    context.skip(!existsSync(typed));
+    const { registry } = await register(typed);
+    expect(registry.implemented).toEqual(found);
+    expect(registry.notes).toEqual([]);
+  });
+
+  const limit = 256 * 1024;
+  const padded = (size: number) =>
+    implemented + " ".repeat(size - implemented.length);
+
+  it.each([
+    [limit, true],
+    [limit + 1, false],
+  ])("takes a record of %i bytes: %s", async (size, taken) => {
+    const root = await project({
+      ...svelteKit,
+      "design/a/handoffs.json": padded(size),
+    });
+    const { registry } = await register(root);
+    expect(registry.implemented).toEqual(taken ? found : undefined);
+    expect(registry.notes).toEqual(
+      taken ? [] : ["handoffs-ignored:design/a/handoffs.json"],
+    );
+  });
+
+  it("reads at most 256 KiB and a byte of a record that grew", async () => {
+    const root = await project({
+      ...svelteKit,
+      "design/a/handoffs.json": implemented,
+    });
+    let taken = 0;
+    hook.handle = (handle, path) => {
+      if (path !== join(root, "design/a/handoffs.json")) return;
+      const stat = handle.stat.bind(handle);
+      const read = handle.read.bind(handle) as typeof handle.read;
+      const whole = handle.readFile.bind(handle);
+      handle.stat = (async () => {
+        const info = await stat();
+        appendFileSync(path, " ".repeat(2 * limit));
+        return info;
+      }) as typeof handle.stat;
+      handle.read = (async (...args: Parameters<typeof read>) => {
+        const result = await read(...args);
+        taken += result.bytesRead;
+        return result;
+      }) as typeof handle.read;
+      handle.readFile = (async (encoding: "utf8") => {
+        const text = await whole(encoding);
+        taken += Buffer.byteLength(text);
+        return text;
+      }) as typeof handle.readFile;
+    };
+    const { registry } = await register(root);
+    expect(registry).not.toHaveProperty("implemented");
+    expect(registry.notes).toEqual(["handoffs-ignored:design/a/handoffs.json"]);
+    expect(taken).toBe(limit + 1);
+  });
+
+  it("keeps the notes that explain truncated past 100, and counts the rest", async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 105 }, (_, at) => [
+        `design/d${at + 100}/handoffs.json`,
+        "{",
+      ]),
+    );
+    const root = await project({
+      ...svelteKit,
+      ...files,
+      "design/z/handoffs.json": implemented,
+    });
+    hook.run = (op, path) => {
+      if (op === "open" && path === join(root, "design/z/handoffs.json"))
+        throw failing("EACCES");
+    };
+    const { registry, summary } = await register(root);
+    expect(registry.truncated).toBe(true);
+    expect(registry.notes).toHaveLength(100);
+    expect(registry.notes).toContain("handoffs-unread:design/z/handoffs.json");
+    expect(registry.notes[99]).toBe("notes-omitted:7");
+    expect(summary.notes).toEqual(registry.notes);
+  });
 });

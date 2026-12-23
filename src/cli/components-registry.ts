@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import {
   COMPONENT_REGISTRY_MARKER,
   COMPONENT_REGISTRY_VERSION,
@@ -10,6 +11,7 @@ import { readHandoffs } from "./components-registry/handoffs";
 import { hasMarkup } from "./components-registry/markup";
 import { findPatterns } from "./components-registry/patterns";
 import {
+  callerDirectory,
   checkTarget,
   contentDigest,
   writeTarget,
@@ -60,6 +62,10 @@ export function parseComponentsArguments(args: string[]): { root?: string } {
 const MAX_COMPONENTS = 1000;
 const LISTED_UNREAD = 10;
 const LISTED_SKIPPED = 5;
+const MAX_NOTES = 100;
+/** The notes that say why the registry is `truncated`. */
+const EXPLAINS_CUT =
+  /^(file-count|bytes|entries|depth|more-files-truncated|file:|components|patterns-omitted:|unread|unlisted-path:|handoffs-unread:|handoffs-ignored:too-many-designs)/;
 const TEST_DIRECTORIES = new Set([
   "test",
   "tests",
@@ -151,6 +157,16 @@ function definitionTest(components: RegisteredComponent[]) {
     );
 }
 
+/** Past the cap, the notes that explain `truncated` are kept first. */
+function capped(notes: string[]) {
+  if (notes.length <= MAX_NOTES) return notes;
+  const rank = (note: string) => Number(!EXPLAINS_CUT.test(note));
+  const kept = [...notes]
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, MAX_NOTES - 1);
+  return [...kept, `notes-omitted:${notes.length - kept.length}`];
+}
+
 export interface ComponentsSummary {
   /** The file written. */
   file: string;
@@ -196,23 +212,36 @@ export async function registerComponents(
   rootInput: string,
   options: DetectOptions = {},
 ): Promise<ComponentsSummary> {
-  const project = await loadProject(rootInput, options);
+  const project = await loadProject(
+    resolve(callerDirectory(), rootInput),
+    options,
+  );
   // A destination that will be refused is refused before the work.
-  const { design } = await checkTarget(project.realRoot);
+  const target = await checkTarget(project.realRoot);
 
+  // The registry holds `/` paths only: a name with a backslash cannot be listed.
+  const unlisted = new Set<string>();
+  const listable = (path: string) => {
+    if (!path.includes("\\")) return true;
+    unlisted.add(path);
+    return false;
+  };
   let dropped = false;
-  const components = namedComponents(project, () => (dropped = true));
+  const components = namedComponents(project, () => (dropped = true)).filter(
+    (item) => listable(item.path),
+  );
   const isDefinition = definitionTest(components);
   const unread: string[] = [];
   const markup: { file: FileEntry; text: string }[] = [];
   for (const file of project.files) {
-    if (!isProductMarkup(file) || isDefinition(file)) continue;
+    if (!isProductMarkup(file) || isDefinition(file) || !listable(file.rel))
+      continue;
     const text = project.texts.get(file.rel);
     if (text === undefined) unread.push(file.rel);
     else markup.push({ file, text });
   }
   const found = findPatterns(markup);
-  const handoffs = await readHandoffs(design);
+  const handoffs = await readHandoffs(target.design, target.folder);
   const [implemented, another] = handoffs.implemented;
   // One artboard is only "the" one when every design folder was checked.
   const unknown = handoffs.unchecked.length > 0;
@@ -222,9 +251,10 @@ export async function registerComponents(
     // design/ is where this command writes: skipping it says nothing about the code.
     ...limits.notes.filter((note) => note !== "generated:design"),
     ...(dropped ? ["components"] : []),
-    ...(found.dropped ? ["patterns"] : []),
+    ...(found.omitted ? [`patterns-omitted:${found.omitted}`] : []),
     ...(unread.length ? [`unread-total:${unread.length}`] : []),
     ...unread.slice(0, LISTED_UNREAD).map((path) => `unread:${path}`),
+    ...[...unlisted].map((path) => `unlisted-path:${path}`),
     ...skippedNote(project, handoffs.skippedFolders),
     ...handoffs.notes,
   ];
@@ -237,14 +267,15 @@ export async function registerComponents(
     truncated:
       limits.truncated ||
       dropped ||
-      found.dropped ||
+      found.omitted > 0 ||
       handoffs.truncated ||
-      unread.length > 0,
-    notes: notes.slice(0, 100),
+      unread.length > 0 ||
+      unlisted.size > 0,
+    notes: capped(notes),
   });
   const registry = { ...content, digest: contentDigest(content) };
   const file = await writeTarget(
-    project.realRoot,
+    target,
     `${JSON.stringify(registry, null, 2)}\n`,
   );
   const why = another

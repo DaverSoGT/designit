@@ -134,3 +134,26 @@ describe("designit components: review regressions in classification", () => {
     ).toEqual(["text-input input[type=constructor]"]);
   });
 });
+
+describe("designit components: the group cap", () => {
+  it("keeps groups by count, not by the position of their kind", () => {
+    const buttons = Array.from(
+      { length: 501 },
+      (_, at) => `<button class="b${at + 100}"></button>`,
+    ).join("\n");
+    const { patterns, omitted } = read({
+      "src/pages/a.html": `${buttons}
+<div class="card"></div>
+<span class="chip"></span><span class="chip"></span>`,
+    });
+    expect(omitted).toBe(3);
+    expect(patterns).toHaveLength(500);
+    expect([...new Set(patterns.map((group) => group.kind))]).toEqual([
+      "button",
+      "card",
+      "badge-tag",
+    ]);
+    expect(patterns[0]!.signature).toBe("button.b100");
+    expect(patterns[497]!.signature).toBe("button.b597");
+  });
+});

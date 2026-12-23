@@ -57,3 +57,37 @@ describe("ComponentRegistrySchema", () => {
     ).toBe(false);
   });
 });
+
+describe("ComponentRegistrySchema paths and counts", () => {
+  const [component] = registry.components;
+  const [pattern] = registry.patterns;
+  const accepts = (change: object) =>
+    ComponentRegistrySchema.safeParse({ ...registry, ...change }).success;
+  const both = (path: string) => [
+    accepts({ components: [{ ...component, path }] }),
+    accepts({
+      patterns: [{ ...pattern, occurrences: [{ path, line: 1 }] }],
+    }),
+  ];
+
+  it.each(["/a.tsx", "C:/a.tsx", "src\\a.tsx", "..", "../a", "a/../b", "a/.."])(
+    "rejects the component and occurrence path %s",
+    (path) => {
+      expect(both(path)).toEqual([false, false]);
+    },
+  );
+
+  it.each(["a.tsx", "src/..a/b..c.tsx", "src/.../a.tsx"])(
+    "accepts the component and occurrence path %s",
+    (path) => {
+      expect(both(path)).toEqual([true, true]);
+    },
+  );
+
+  it("never lists more occurrences than the count", () => {
+    const at = { path: "a.tsx", line: 1 };
+    const listing = (count: number) =>
+      accepts({ patterns: [{ ...pattern, count, occurrences: [at, at] }] });
+    expect([listing(1), listing(2), listing(3)]).toEqual([false, true, true]);
+  });
+});

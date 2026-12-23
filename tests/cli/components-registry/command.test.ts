@@ -421,3 +421,37 @@ describe("designit components: what is product markup", () => {
     ]);
   });
 });
+
+describe("designit components: notes and paths the registry cannot hold", () => {
+  it("says how many pattern groups were left out", async () => {
+    const root = await project({
+      "src/pages/a.html": Array.from(
+        { length: 502 },
+        (_, at) => `<button class="b${at}"></button>`,
+      ).join("\n"),
+    });
+    const { registry } = await register(root);
+    expect(registry.patterns).toHaveLength(500);
+    expect(registry.notes).toEqual(["patterns-omitted:2"]);
+    expect(registry.truncated).toBe(true);
+  });
+
+  it.skipIf(sep === "\\")(
+    "names, and does not list, a file with a backslash in its name",
+    async () => {
+      const root = await project({
+        "src/components/Old\\Button.tsx": "export const Button = 1;",
+        "src/pages/a\\b.html": "<select></select>",
+        "src/pages/c.html": "<dialog></dialog>",
+      });
+      const { registry } = await register(root);
+      expect(registry.components).toEqual([]);
+      expect(signatures(registry)).toEqual(["dialog dialog"]);
+      expect(registry.truncated).toBe(true);
+      expect(registry.notes).toEqual([
+        "unlisted-path:src/components/Old\\Button.tsx",
+        "unlisted-path:src/pages/a\\b.html",
+      ]);
+    },
+  );
+});
