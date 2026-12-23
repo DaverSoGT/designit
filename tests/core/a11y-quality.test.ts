@@ -521,3 +521,45 @@ describe("formatA11yReport", () => {
     expect(text).toContain("error timeout: p1 did not finish within 3 s");
   });
 });
+
+describe("checkA11y at the 390 x 844 frame of a mobile surface", () => {
+  const home = { id: "home", route: "/" };
+  const bad: ViewA11yMeasurement = {
+    ...clean,
+    violations: [violation("button-name", "critical", [["button"]])],
+  };
+
+  it("reports the phone width like the others and counts it in the view's result", () => {
+    const report = checkA11y([
+      {
+        id: "app",
+        declared: [{ view: home, frames: { ...frames(clean), phone: bad } }],
+      },
+    ]);
+    const [doc] = report.documents;
+    expect(doc!.views.map((v) => [v.view, v.viewport])).toEqual([
+      ["desktop", { width: 1118, height: 720 }],
+      ["mobile", { width: 322, height: 680 }],
+      ["phone", { width: 390, height: 844 }],
+    ]);
+    expect(report).toMatchObject({ ok: false, errorCount: 1 });
+    expect(doc!.viewResults).toEqual([
+      { ...home, ok: false, errorCount: 1, warningCount: 0, tabStops: 3 },
+    ]);
+    const text = formatA11yReport(report);
+    expect(text).toContain("view home #/ phone 390px: 3 tab stops");
+    expect(text).toContain(
+      "error phone button-name critical (view home #/): button-name help",
+    );
+  });
+
+  it("keeps one finding per width for a violation present at both narrow widths", () => {
+    const report = checkA11y([
+      { id: "app", views: { desktop: clean, mobile: bad, phone: bad } },
+    ]);
+    expect(report.errorCount).toBe(2);
+    expect(report.documents[0]!.views.map((v) => v.errors.length)).toEqual([
+      0, 1, 1,
+    ]);
+  });
+});

@@ -7,7 +7,9 @@ import {
   VIEWS,
   checkLayout,
   formatLayoutReport,
+  framesFor,
   type DocumentMeasurements,
+  type Frames,
   type LayoutMeasurement,
   type LayoutReport,
   type ViewName,
@@ -45,13 +47,14 @@ import {
  * composed by the session's own composer (assets inlined, CSP injected), loaded
  * in a sandboxed iframe (allow-scripts, opaque origin, host page with
  * frame-src about:) in a fresh Chromium context with every request aborted, at
- * the two Use-view frame widths of src/core/layout-quality.ts. The page is
+ * the two Use-view frame widths of src/core/layout-quality.ts (a mobile
+ * surface in its 390 x 844 phone frame too). The page is
  * scrolled once so scroll-triggered content appears, then measured in
  * document coordinates. Rules live in src/core/layout-quality.ts. Fully
  * offline: any attempted request or CSP violation is reported in `attempts`.
  *
  * A document that declares `views` is measured in each of them: one page per
- * frame width (the two widths run side by side) loads the document once, then
+ * frame width (the widths run side by side) loads the document once, then
  * switches views by setting the hash `#/<route>` and waits for the layout to
  * settle (no change for VIEW_QUIET_MS, at most VIEW_SETTLE_MAX_MS) before the
  * same scroll pass and measurement. The first view is the initial one and is
@@ -253,16 +256,16 @@ async function measureWidth(
   };
 }
 
-/** Measures every declared view (or the one state) of a document at both widths; the two widths run side by side. */
+/** Measures every declared view (or the one state) of a document at every width; the widths run side by side. */
 async function measureDocument(
   browser: Browser,
   id: string,
   document: string,
   views: DeclaredView[],
+  widths: ViewName[],
   track: <C extends Closable>(item: C) => C,
 ): Promise<{ item: DocumentMeasurements; attempts: string[] }> {
   const targets = views.length ? views : [undefined];
-  const widths = Object.keys(VIEWS) as ViewName[];
   const results = await Promise.all(
     widths.map((width) =>
       measureWidth(browser, document, width, targets, track),
@@ -271,7 +274,7 @@ async function measureDocument(
   const frames = (index: number) =>
     Object.fromEntries(
       widths.map((width, w) => [width, results[w]!.measurements[index]!]),
-    ) as Record<ViewName, LayoutMeasurement>;
+    ) as Frames<LayoutMeasurement>;
   const attempts = [...new Set(results.flatMap((result) => result.attempts))];
   return {
     item: views.length
@@ -321,8 +324,12 @@ export async function checkBundle(
   );
   if (free.length < 1)
     throw new Error("The bundle needs at least one free proposal to measure.");
-  const composed: { id: string; document: string; views: DeclaredView[] }[] =
-    [];
+  const composed: {
+    id: string;
+    document: string;
+    views: DeclaredView[];
+    widths: ViewName[];
+  }[] = [];
   const problems: string[] = [];
   for (const spec of free)
     try {
@@ -334,6 +341,7 @@ export async function checkBundle(
           assetsRoot,
         }),
         views: declaredViews(spec.free!),
+        widths: framesFor(spec.free!.surface),
       });
     } catch (error) {
       problems.push(
@@ -358,13 +366,13 @@ export async function checkBundle(
   try {
     const attempts: Record<string, string[]> = {};
     const items: DocumentMeasurements[] = [];
-    for (const [index, { id, document, views }] of composed.entries()) {
+    for (const [index, { id, document, views, widths }] of composed.entries()) {
       const { ms, limit } = budget.next(budgets[index]);
       const started = Date.now();
       const outcome =
         ms > 0
           ? await runBounded(ms, (track) =>
-              measureDocument(browser, id, document, views, track),
+              measureDocument(browser, id, document, views, widths, track),
             )
           : { timedOut: true as const };
       const elapsedMs = Date.now() - started;

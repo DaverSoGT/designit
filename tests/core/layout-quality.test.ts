@@ -12,6 +12,8 @@ import {
   INK_INSET_RATIO,
   OVERLAP_MIN_RATIO,
   PAGE_MAX_VIEWPORTS,
+  VIEWS,
+  framesFor,
   WARNING_RULES,
   checkLayout,
   evaluateView,
@@ -21,6 +23,7 @@ import {
   type TextBox,
   type ViewReport,
 } from "../../src/core/layout-quality";
+import { MOBILE_SURFACE_SIZE } from "../../src/core/surface-size";
 
 const rect = (
   left: number,
@@ -601,5 +604,86 @@ describe("a view that was still changing after the settle wait", () => {
   it("is absent when the view settled", () => {
     expect(rules(clean())).toEqual([]);
     expect(checkLayout([doc(clean())]).warningCount).toBe(0);
+  });
+});
+
+describe("the 390 x 844 frame of a mobile surface", () => {
+  const home = { id: "home", route: "/" };
+  const phone = () => clean(390, 844);
+  const three = (at390 = phone(), at322 = clean(322, 680)) => ({
+    desktop: clean(),
+    mobile: at322,
+    phone: at390,
+  });
+  const tiny = (m: LayoutMeasurement) => {
+    m.texts.push(label("tiny", 6, rect(60, 650, 120, 660)));
+    return m;
+  };
+
+  it("is the phone size, after the two Use-view frames", () => {
+    expect(VIEWS.phone).toEqual({ width: 390, height: 844 });
+    expect(VIEWS.phone).toBe(MOBILE_SURFACE_SIZE);
+  });
+
+  it("is added for the mobile surface only", () => {
+    expect(framesFor("mobile")).toEqual(["desktop", "mobile", "phone"]);
+    for (const surface of [
+      "landing",
+      "spa",
+      "dashboard",
+      "app-navigation",
+      undefined,
+    ])
+      expect(framesFor(surface)).toEqual(["desktop", "mobile"]);
+  });
+
+  it("is measured per declared view and counted with the other widths", () => {
+    const report = checkLayout([
+      { id: "app", declared: [{ view: home, frames: three(tiny(phone())) }] },
+    ]);
+    const [doc] = report.documents;
+    expect(doc!.views.map((v) => [v.view, v.viewport.width])).toEqual([
+      ["desktop", 1118],
+      ["mobile", 322],
+      ["phone", 390],
+    ]);
+    expect(report).toMatchObject({ ok: false, errorCount: 1 });
+    expect(doc!.viewResults).toEqual([
+      { id: "home", route: "/", ok: false, errorCount: 1, warningCount: 0 },
+    ]);
+    const text = formatLayoutReport(report);
+    expect(text).toContain("view home #/ phone 390px: min text 6px");
+    expect(text).toMatch(
+      /error phone font-size \(view home #\/\): .*“tiny” 6px/,
+    );
+  });
+
+  it("is measured for a document without views", () => {
+    const report = checkLayout([{ id: "plain", views: three() }]);
+    expect(report.documents[0]!.views.map((v) => v.view)).toEqual([
+      "desktop",
+      "mobile",
+      "phone",
+    ]);
+  });
+
+  it("keeps one finding per width for a problem present at both narrow widths", () => {
+    const report = checkLayout([
+      { id: "plain", views: three(tiny(phone()), tiny(clean(322, 680))) },
+    ]);
+    expect(report.errorCount).toBe(2);
+    const text = formatLayoutReport(report);
+    expect(text).toContain("error mobile font-size");
+    expect(text).toContain("error phone font-size");
+  });
+
+  it("uses the narrow page-height limit", () => {
+    const tall = (frames: number) => {
+      const m = phone();
+      m.pageHeight = 844 * frames;
+      return evaluateView("phone", m).warnings.map((f) => f.rule);
+    };
+    expect(tall(PAGE_MAX_VIEWPORTS.mobile)).toEqual([]);
+    expect(tall(PAGE_MAX_VIEWPORTS.mobile + 1)).toEqual(["page-height"]);
   });
 });

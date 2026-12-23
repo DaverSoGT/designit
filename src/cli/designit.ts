@@ -142,14 +142,15 @@ Usage:
   ${COMMANDS.layout}
       Bundle on stdin. Renders the free documents and checks text size,
       overlap and empty areas in every view a document declares (switched by
-      the hash #/<route>) at both frame widths; findings name the view and
-      route, --json lists the views. A view that is still changing after the
-      wait that follows a hash switch (the initial view is not waited for in
-      that way) gets an unsettled warning. --proposal <id> measures only that
+      the hash #/<route>) at both frame widths, and also in a 390 x 844 phone
+      frame when free.surface is mobile; findings name the view and route,
+      --json lists the views. A view that is still changing after the wait
+      that follows a hash switch (the initial view is not waited for in that
+      way) gets an unsettled warning. --proposal <id> measures only that
       proposal's document.
   ${COMMANDS.a11y}
       Bundle on stdin. Renders the free documents like check layout, in every
-      declared view at both frame widths, and runs axe-core on each (embedded
+      declared view at the same frame widths, and runs axe-core on each (embedded
       in this command: nothing is installed or fetched) and a keyboard probe
       (Tab, then Shift+Tab, up to 100 presses each). Serious and critical axe
       violations and keyboard traps (focus stuck on one element, or cycling

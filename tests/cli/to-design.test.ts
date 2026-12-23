@@ -10,7 +10,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { injectFreeCsp } from "../../server/free-document";
+import {
+  FREE_DOCUMENT_CSP_META,
+  injectFreeCsp,
+} from "../../server/free-document";
 import { runCli } from "../../src/cli/designit";
 
 const sample = JSON.parse(
@@ -313,6 +316,45 @@ describe("designit to-design", () => {
       "1200",
     ]);
     expect(design.artboards[0]).toMatchObject({ width: 390, height: 1200 });
+  });
+
+  it.each(["1", "10000"])(
+    "keeps the 390 width of a mobile project with --height %s",
+    async (height) => {
+      const { design } = await exported(
+        { context: { project: { kind: "mobile" } } },
+        ["--height", height],
+      );
+      expect(design.artboards[0]).toMatchObject({
+        width: 390,
+        height: Number(height),
+      });
+    },
+  );
+
+  it("changes only the real policy behind a BOM, a multibyte prelude and a decoy policy in a comment", async () => {
+    const decoy = `<!-- Café ☕ 日本 <head>${FREE_DOCUMENT_CSP_META}</head> -->`;
+    const document = Buffer.from(
+      injectFreeCsp(
+        `\uFEFF<!doctype html>\r\n${decoy}\r\n<html lang="es"><head><title>Ñandú</title></head><body><p>olé</p></body></html>`,
+      ),
+      "utf8",
+    );
+    const at = document.lastIndexOf(STRICT_SCRIPTS);
+    expect(document.indexOf(STRICT_SCRIPTS)).toBeLessThan(at);
+
+    const { artboard, chosen, stdout } = await exported({ document });
+    expect(chosen.equals(document)).toBe(true);
+    expect(
+      artboard.equals(
+        Buffer.concat([
+          document.subarray(0, at),
+          Buffer.from(CANVAS_SCRIPTS),
+          document.subarray(at + STRICT_SCRIPTS.length),
+        ]),
+      ),
+    ).toBe(true);
+    expect(stdout).not.toHaveProperty("comments");
   });
 
   it("makes exactly one artboard of a document with several views, adding no key", async () => {

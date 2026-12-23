@@ -19,6 +19,7 @@ import {
   ConfirmedSurfaceKindSchema,
   type ConfirmedSurfaceKind,
 } from "../core/project-profile";
+import { MOBILE_SURFACE_SIZE } from "../core/surface-size";
 
 /**
  * `designit to-design`: hands the proposal chosen in a round (`serve --out`)
@@ -56,7 +57,7 @@ export const ARTBOARD_SIZES: Record<
   spa: DESKTOP,
   dashboard: DESKTOP,
   "app-navigation": DESKTOP,
-  mobile: { width: 390, height: 844 },
+  mobile: MOBILE_SURFACE_SIZE,
 };
 const SCRIPT_SRC = "script-src 'unsafe-inline'";
 const LOOPBACK_SOURCES = " http://127.0.0.1:* http://localhost:*";

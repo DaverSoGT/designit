@@ -207,12 +207,16 @@ describe("designit --help and --version", () => {
       .toContain(`  designit check layout [--assets <dir>] [--proposal <id>] [--timeout-ms <ms>] [--json]
       Bundle on stdin. Renders the free documents and checks text size,
       overlap and empty areas in every view a document declares (switched by
-      the hash #/<route>) at both frame widths; findings name the view and
-      route, --json lists the views. A view that is still changing after the
-      wait that follows a hash switch (the initial view is not waited for in
-      that way) gets an unsettled warning. --proposal <id> measures only that
+      the hash #/<route>) at both frame widths, and also in a 390 x 844 phone
+      frame when free.surface is mobile; findings name the view and route,
+      --json lists the views. A view that is still changing after the wait
+      that follows a hash switch (the initial view is not waited for in that
+      way) gets an unsettled warning. --proposal <id> measures only that
       proposal's document.
 `);
+    expect(result.stdout.replace(/\s+/g, " ")).toContain(
+      "in every declared view at the same frame widths",
+    );
   });
 
   it("states the per-view time allowance of each check: 12 s in layout, 25 s in a11y", async () => {

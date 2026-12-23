@@ -43,6 +43,20 @@ const PIXEL = Buffer.from(
   "base64",
 );
 const BOTH_BLOCKED = { script: "blocked", image: "blocked" };
+// Fetches and frames another origin; resolves to the directives violated for it once the frame settled.
+const PROBE = `new Promise((done) => {
+  const other = "http://other.test:" + location.port;
+  const violated = new Set();
+  document.addEventListener("securitypolicyviolation", (e) => {
+    if (e.blockedURI.startsWith(other)) violated.add(e.effectiveDirective);
+  });
+  const frame = document.createElement("iframe");
+  const framed = new Promise((loaded) => (frame.onload = loaded));
+  frame.src = other + "/other.html";
+  document.body.append(frame);
+  const fetched = fetch(other + "/other.txt", { mode: "no-cors" }).catch(() => undefined);
+  Promise.all([framed, fetched]).then(() => setTimeout(() => done([...violated].sort()), 300));
+})`;
 
 describe.skipIf(!hasChromium)("the exported artboard in the canvas", () => {
   let scratch: string;
@@ -94,6 +108,9 @@ describe.skipIf(!hasChromium)("the exported artboard in the canvas", () => {
         return send("text/javascript", INSPECTOR);
       if (url.pathname === "/other.js") return send("text/javascript", "");
       if (url.pathname === "/other.png") return send("image/png", PIXEL);
+      if (url.pathname === "/other.html")
+        return send("text/html", "<!doctype html><title>other</title>");
+      if (url.pathname === "/other.txt") return send("text/plain", "other");
       if (url.pathname === "/control")
         return send(
           "text/html",
@@ -165,6 +182,36 @@ describe.skipIf(!hasChromium)("the exported artboard in the canvas", () => {
       expect(
         JSON.parse((await frame.getAttribute("body", "data-other"))!),
       ).toEqual(BOTH_BLOCKED);
+      expect(otherOrigin).toEqual([]);
+      await page.close();
+    },
+    30_000,
+  );
+
+  it("can frame and fetch the other origin from a page without a policy", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/control`, { waitUntil: "load" });
+    await page.waitForSelector("body[data-other]");
+    otherOrigin.length = 0;
+    expect(await page.evaluate(PROBE)).toEqual([]);
+    expect(otherOrigin.sort()).toEqual(["/other.html", "/other.txt"]);
+    otherOrigin.length = 0;
+    await page.close();
+  }, 30_000);
+
+  it.each([
+    ["with the canvas's CSP header", "file=exported&header=1"],
+    ["by its own policy alone", "file=exported"],
+  ])(
+    "blocks a frame and a fetch of another origin %s",
+    async (_, query) => {
+      const { page, frame } = await framed(query);
+      await frame.waitForSelector("body[data-other]", {
+        state: "attached",
+        timeout: 5_000,
+      });
+      otherOrigin.length = 0;
+      expect(await frame.evaluate(PROBE)).toEqual(["connect-src", "frame-src"]);
       expect(otherOrigin).toEqual([]);
       await page.close();
     },

@@ -2,7 +2,7 @@
  * Accessibility check of the free documents of a bundle (pure, no browser):
  * the shaping of axe-core's violations into findings, the keyboard-trap
  * detector and the report. The runner (scripts/check-a11y.ts) renders each
- * declared view at both frame widths, runs axe in the page and presses Tab and
+ * declared view at every frame width, runs axe in the page and presses Tab and
  * Shift+Tab; it hands the raw results to the functions here.
  *
  * Blocker policy (the human's choice, «Solo lo roto»): an axe violation with
@@ -11,7 +11,12 @@
  * (`modal-focus`) and a view that was still changing when it was checked, are
  * warnings (advisories) that never change the outcome.
  */
-import { VIEWS, type ViewName } from "./layout-quality";
+import {
+  VIEWS,
+  measuredFrames,
+  type Frames,
+  type ViewName,
+} from "./layout-quality";
 import type { DeclaredView } from "./check-views";
 
 export type A11yImpact = "critical" | "serious" | "moderate" | "minor";
@@ -282,10 +287,10 @@ export interface DocumentA11yMeasurements {
   /** A document with declared views: each view at each frame width, in declaration order (the first is the initial view). */
   declared?: {
     view: DeclaredView;
-    frames: Record<ViewName, ViewA11yMeasurement>;
+    frames: Frames<ViewA11yMeasurement>;
   }[];
   /** A document without declared views. */
-  views?: Record<ViewName, ViewA11yMeasurement>;
+  views?: Frames<ViewA11yMeasurement>;
   /** Set when the document exceeded its time budget: nothing of it is reported but this. */
   timeout?: string;
   /** Wall time spent on the document, ms. */
@@ -310,7 +315,7 @@ export interface A11yViewResult extends DeclaredView {
   ok: boolean;
   errorCount: number;
   warningCount: number;
-  /** The most Tab stops either width reached. */
+  /** The most Tab stops any width reached. */
   tabStops: number;
 }
 
@@ -322,7 +327,7 @@ export interface A11yDocumentReport {
   /** Findings of the document as a whole (the time budget); empty when it was checked. */
   errors: A11yFinding[];
   views: ViewA11yReport[];
-  /** Per declared view, both widths together; absent for a document without declared views. */
+  /** Per declared view, all its widths together; absent for a document without declared views. */
   viewResults?: A11yViewResult[];
   elapsedMs?: number;
 }
@@ -336,8 +341,6 @@ export interface A11yReport {
 }
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
-const WIDTHS = Object.keys(VIEWS) as ViewName[];
-
 function evaluateView(
   width: ViewName,
   measured: ViewA11yMeasurement,
@@ -376,10 +379,12 @@ function evaluateView(
 function evaluateDocument(item: DocumentA11yMeasurements): ViewA11yReport[] {
   if (item.declared)
     return item.declared.flatMap(({ view, frames }) =>
-      WIDTHS.map((width) => evaluateView(width, frames[width], view)),
+      measuredFrames(frames).map(([width, m]) => evaluateView(width, m, view)),
     );
   if (item.views)
-    return WIDTHS.map((width) => evaluateView(width, item.views![width]));
+    return measuredFrames(item.views).map(([width, m]) =>
+      evaluateView(width, m),
+    );
   throw new Error(`${item.id}: nothing was measured`);
 }
 
