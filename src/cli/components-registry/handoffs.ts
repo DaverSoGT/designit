@@ -1,10 +1,10 @@
 import type { Dirent, Stats } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 import type { ImplementedDesign } from "../../core/component-registry";
 import { compare } from "../detect/common";
 import { isNamedWhenSkipped, isSecretDirectory } from "../detect/scan";
-import { openUnfollowed, readAtMost, sameEntry } from "./target";
+import { isHeldEntry, openUnfollowed, readAtMost, sameEntry } from "./target";
 
 /**
  * The implemented artboards `<root>/design/<slug>/handoffs.json` records
@@ -36,13 +36,12 @@ function implementedOf(text: string): string[] | undefined {
   }
   if (!isRecord(data) || !isRecord(data.handoffs)) return undefined;
   const entries = Object.entries(data.handoffs);
-  const valid = ([, item]: [string, unknown]) =>
-    isRecord(item) && typeof item.status === "string";
+  const valid = ([name, item]: [string, unknown]) =>
+    ARTBOARD.test(name) && isRecord(item) && typeof item.status === "string";
   if (!entries.every(valid)) return undefined;
-  const artboards = entries
+  return entries
     .filter(([, item]) => (item as { status: string }).status === "implemented")
     .map(([name]) => name);
-  return artboards.every((name) => ARTBOARD.test(name)) ? artboards : undefined;
 }
 
 /** What one folder records: its artboards, or why they are not known. */
@@ -61,12 +60,9 @@ async function recordIn(
     const { handle, info } = await openUnfollowed(path);
     try {
       // Nothing is read unless the handle is that file, in that folder, in design/.
-      const real = await realpath(path);
       if (
         !(await held()) ||
-        !sameEntry(await lstat(folder), listed) ||
-        !real.startsWith(`${home}${sep}`) ||
-        !sameEntry(await lstat(real), info)
+        !(await isHeldEntry(folder, listed, home, path, info))
       )
         return "unread";
       if (!info.isFile()) return "ignored";

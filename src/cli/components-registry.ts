@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   COMPONENT_REGISTRY_MARKER,
@@ -212,10 +213,10 @@ export async function registerComponents(
   rootInput: string,
   options: DetectOptions = {},
 ): Promise<ComponentsSummary> {
-  const project = await loadProject(
-    resolve(callerDirectory(), rootInput),
-    options,
-  );
+  const requested = resolve(callerDirectory(), rootInput);
+  // The folder the scan starts in: only it is written. `loadProject` reports a bad root.
+  const scanned = await stat(requested).catch(() => undefined);
+  const project = await loadProject(requested, options);
   // A destination that will be refused is refused before the work.
   const target = await checkTarget(project.realRoot);
 
@@ -276,6 +277,7 @@ export async function registerComponents(
   const registry = { ...content, digest: contentDigest(content) };
   const file = await writeTarget(
     target,
+    scanned!,
     `${JSON.stringify(registry, null, 2)}\n`,
   );
   const why = another

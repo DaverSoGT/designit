@@ -49,7 +49,7 @@ The chosen proposal's `designit-tokens.json` holds only colors, typography (font
 
 - **Comments**: read and answer them through `gentle_design_comments`; edit the artboard of that design, not another design.
 - **Iterate**: change `design/<slug>/01-<id>.html` (self-contained, inline CSS/JS/SVG, system fonts, no external URLs, accessible) and keep `design.json` consistent (`artboards` entries with `file`, `title`, `tradeoff`, `width`, `height`). New variations of the same direction are new artboards `NN-<name>.html` in the same design.
-- **Implement**: call `gentle_design` with `implement` and the artboard the human chose on the canvas (`<slug>/<artboard>.html`; the `gentle_design` `list` shows it), `<slug>/01-<id>.html` only when there was no iteration; then report the hand-off status the tool returns. `implement` maps the artboard to the project's components and conventions. Once implemented, follow §5.
+- **Implement**: call `gentle_design` with `implement` and the artboard the human chose on the canvas (`<slug>/<artboard>.html`; the `gentle_design` `list` shows it): `<slug>/01-<id>.html` is the default when there was no iteration; otherwise the artboard the human chose on the canvas, which can also be the original 01. Then report the hand-off status the tool returns. `implement` maps the artboard to the project's components and conventions. Once implemented, follow §5.
 - **ODD link**: when there is a feature document, `design.json` carries its path in `feature` (pass `--feature odd/tasks/<feature>.md` to `to-design`, or add it later), and add a Log entry in that document naming the design (slug) and the chosen artboard.
 
 ## 5. Component registry
@@ -66,9 +66,9 @@ The chosen proposal's `designit-tokens.json` holds only colors, typography (font
 - **New feature** in a project with `design/components.json`:
   - read it first and reuse `components[]` (`kind`, `name`, `path`, `variants`);
   - when only a raw entry of `patterns[]` fits (`component: false`, with `count` and `occurrences`), propose extracting it to the human before creating something new;
-  - `truncated` or `notes` means the list is partial, so absence proves nothing: search the code before creating;
+  - `truncated`, or a non-empty `notes`, means the list is partial, so absence proves nothing: search the code before creating;
   - after the feature lands, run `designit components` again; the pointer does not change.
-- **The file**: never edit `design/components.json` by hand (the command refuses an edited file); components it could not read go, with their OK, by hand in `design/system.md`; without it, list them to the human. If the command exits 1, relay its message; never delete or move the file without the human's OK.
+- **The file**: never edit `design/components.json` by hand (the command refuses a file whose content was edited; one that was only reformatted is regenerated); components it could not read go, with their OK, by hand in `design/system.md`; without it, list them to the human. If the command exits 1, relay its message; never delete or move the file without the human's OK.
 
 ## 6. Never
 

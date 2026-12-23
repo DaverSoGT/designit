@@ -22,7 +22,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { registerComponents } from "../../../src/cli/components-registry";
 import { checkTarget } from "../../../src/cli/components-registry/target";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -182,6 +182,19 @@ describe("designit components: writing", () => {
     ["only the marker", () => '{"schema":"designit.components"}'],
     ["another version", (text) => text.replace('"1.0"', '"2.0"')],
     ["a hand edit", (text) => text.replace("WorkspaceTabs", "Mine")],
+    ["an added key", (text) => text.replace("{", '{"mine": 1,')],
+    [
+      "an added nested key",
+      (text) => text.replace('"kind":', '"mine": 1, "kind":'),
+    ],
+    [
+      "a duplicated key that parsing hides",
+      (text) => text.replace("{", '{"schema": "mine",'),
+    ],
+    [
+      "a duplicated nested key that parsing hides",
+      (text) => text.replace('"kind":', '"kind": "card", "kind":'),
+    ],
   ])("refuses to replace a registry with %s", async (_, edit) => {
     const root = await project(svelteKit);
     const { text } = await register(root);
@@ -202,8 +215,8 @@ describe("designit components: writing", () => {
       };
       const enter = process.chdir.bind(process);
       if (when === "before")
-        vi.spyOn(process, "chdir").mockImplementationOnce((to) => {
-          swap();
+        vi.spyOn(process, "chdir").mockImplementation((to) => {
+          if (to === "design") swap();
           enter(to);
         });
       else
@@ -388,6 +401,25 @@ describe("designit components: never overwriting what it did not write", () => {
     expect((await lstat(target(root))).mode & 0o777).toBe(0o604);
   });
 
+  it.each<[string, (text: string) => string]>([
+    ["compact", (text) => JSON.stringify(JSON.parse(text))],
+    [
+      "with short arrays and objects on one line",
+      (text) =>
+        text.replace(/[[{][^[\]{}]*[\]}]/g, (inner) =>
+          inner.replace(/\s*\n\s*/g, " "),
+        ),
+    ],
+    ["with CRLF line endings", (text) => text.replaceAll("\n", "\r\n")],
+  ])("regenerates a registry only reformatted: %s", async (_, edit) => {
+    const root = await project(svelteKit);
+    const { text } = await register(root);
+    expect(edit(text)).not.toBe(text);
+    await writeFile(target(root), edit(text));
+    expect((await register(root)).text).toBe(text);
+    expect(await inDesign(root)).toEqual([NAME]);
+  });
+
   it("keeps an edit made to the previous output while it was replaced", async () => {
     const root = await project(svelteKit);
     await register(root);
@@ -422,8 +454,8 @@ describe("designit components: the design/ that was checked", () => {
       const root = await project({ ...svelteKit, ...extra });
       const design = join(root, "design");
       const enter = process.chdir.bind(process);
-      vi.spyOn(process, "chdir").mockImplementationOnce((to) => {
-        replaceFolder(design);
+      vi.spyOn(process, "chdir").mockImplementation((to) => {
+        if (to === "design") replaceFolder(design);
         enter(to);
       });
       const result = await run(["--root", root]);
@@ -443,7 +475,7 @@ describe("designit components: the design/ that was checked", () => {
     const root = await project(svelteKit);
     const design = join(root, "design");
     hook.run = (op, path) => {
-      if (op !== "mkdir" || path !== design) return;
+      if (op !== "mkdir" || basename(path!) !== "design") return;
       hook.run = undefined;
       mkdirSync(design);
     };
@@ -454,6 +486,83 @@ describe("designit components: the design/ that was checked", () => {
     );
     expect(await readdir(design)).toEqual([]);
   });
+
+  it("reads nothing of a sibling when design/ becomes a symlink as components.json is opened", async () => {
+    const root = await project(svelteKit);
+    const sibling = await project(svelteKit);
+    await register(root);
+    await register(sibling);
+    const before = await snapshot(sibling);
+    const design = join(root, "design");
+    let reads = 0;
+    hook.run = (op, path) => {
+      if (op !== "open" || path !== target(root)) return;
+      hook.run = undefined;
+      renameSync(design, `${design}-old`);
+      symlinkSync(join(sibling, "design"), design);
+      hook.handle = (handle) => {
+        hook.handle = undefined;
+        for (const name of ["read", "readFile"] as const) {
+          const call = handle[name].bind(handle) as (
+            ...a: unknown[]
+          ) => unknown;
+          Object.assign(handle, {
+            [name]: (...args: unknown[]) => {
+              reads += 1;
+              return call(...args);
+            },
+          });
+        }
+      };
+    };
+    const result = await run(["--root", root]);
+    expect([result.code, result.stdout]).toEqual([1, ""]);
+    expect(JSON.parse(result.stderr).error).toMatch(
+      /changed after it was checked; nothing was written/,
+    );
+    expect(reads).toBe(0);
+    expect(await snapshot(sibling)).toEqual(before);
+  });
+
+  describe.each(["a symlink to another folder", "another folder"])(
+    "when the root becomes %s",
+    (what) => {
+      it.each(["as design/ is created", "before it is entered"])(
+        "writes into neither project (%s)",
+        async (when) => {
+          const root = await project(svelteKit);
+          const other = await outsideDir();
+          const moved = join(await outsideDir(), "moved");
+          const swap = () => {
+            renameSync(root, moved);
+            if (what === "another folder") mkdirSync(root);
+            else symlinkSync(other, root);
+          };
+          const before = await snapshot(root);
+          const enter = process.chdir.bind(process);
+          if (when === "as design/ is created")
+            hook.run = (op, path) => {
+              if (op !== "mkdir" || basename(path!) !== "design") return;
+              hook.run = undefined;
+              swap();
+            };
+          else
+            vi.spyOn(process, "chdir").mockImplementationOnce((to) => {
+              swap();
+              enter(to);
+            });
+          const result = await run(["--root", root]);
+          vi.restoreAllMocks();
+          expect([result.code, result.stdout]).toEqual([1, ""]);
+          expect(JSON.parse(result.stderr).error).toMatch(
+            /changed after it was checked; nothing was written/,
+          );
+          expect(await readdir(root)).toEqual([]);
+          expect(await snapshot(moved)).toEqual(before);
+        },
+      );
+    },
+  );
 
   const failLink = (act?: () => void) => {
     hook.run = (op) => {
@@ -539,7 +648,7 @@ describe("designit components: overlapping runs in one process", () => {
     ];
     const home = process.cwd();
     hook.run = (op, path) => {
-      if (op === "mkdir" && path === join(roots[0]!, "design"))
+      if (op === "mkdir" && resolve(path!) === join(roots[0]!, "design"))
         throw failing("EACCES");
     };
     lingerInside();

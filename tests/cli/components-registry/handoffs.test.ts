@@ -127,6 +127,29 @@ describe("designit components: the implemented design", () => {
     expect(summary.implementedNote).toBe(why);
   });
 
+  it.each(["", "not-an-artboard", "../draft.html"])(
+    "ignores the whole file when any entry has the key %j",
+    async (key) => {
+      const root = await project({
+        ...svelteKit,
+        "design/a/handoffs.json": JSON.stringify({
+          handoffs: {
+            "01-a.html": { status: "implemented" },
+            [key]: { status: "sent" },
+          },
+        }),
+      });
+      const { registry, summary } = await register(root);
+      expect(registry).not.toHaveProperty("implemented");
+      expect(registry.notes).toEqual([
+        "handoffs-ignored:design/a/handoffs.json",
+      ]);
+      expect(summary.implementedNote).toBe(
+        "omitted: unknown, because not every design folder was checked: a handoffs.json was ignored",
+      );
+    },
+  );
+
   it("skips and names a handoffs file it cannot trust", async () => {
     const outside = await outsideDir();
     await writeFile(join(outside, "h.json"), handoffs("implemented"));

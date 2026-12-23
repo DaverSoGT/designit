@@ -1244,7 +1244,7 @@ describe("the component registry", () => {
       /propose extracting it to the human before creating something new/,
     );
     expect(text).toMatch(
-      /`truncated` or `notes`[^\n]*partial[^\n]*absence proves nothing[^\n]*search the code before creating/,
+      /`truncated`, or a non-empty `notes`[^\n]*partial[^\n]*absence proves nothing[^\n]*search the code before creating/,
     );
     expect(text).toMatch(/run `designit components` again/);
     expect(text).toMatch(/pointer does not change/);
@@ -1253,7 +1253,7 @@ describe("the component registry", () => {
   it("never edits the registry by hand, nor removes it when the command fails", () => {
     const text = registry();
     expect(text).toMatch(
-      /[Nn]ever edit `design\/components\.json` by hand[^\n]*refuses an edited file/,
+      /[Nn]ever edit `design\/components\.json` by hand[^\n]*refuses a file whose content was edited; one that was only reformatted is regenerated/,
     );
     expect(text).toMatch(
       /could not read[^\n]*with their OK[^\n]*by hand in `design\/system\.md`[^\n]*without it, list them to the human/,
@@ -1289,7 +1289,7 @@ describe("the component registry", () => {
     expect(text).toMatch(/artboard the human chose on the canvas/);
     expect(text).toMatch(/`gentle_design` `list` shows it/);
     expect(text).toMatch(
-      /`<slug>\/01-<id>\.html` only when there was no iteration/,
+      /`<slug>\/01-<id>\.html` is the default when there was no iteration; otherwise the artboard the human chose on the canvas[^.]*which can also be the original 01/,
     );
   });
 });

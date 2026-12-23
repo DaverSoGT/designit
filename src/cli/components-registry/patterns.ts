@@ -76,6 +76,8 @@ const CLASS_KINDS: [ComponentKind, RegExp][] = [
 /** An `<svg>` with a static side larger than this is a drawing, not an icon. */
 const MAX_ICON_SIZE = 64;
 const MAX_GROUPS = 500;
+/** The most used groups of each kind that the cap never drops. */
+const RESERVED_PER_KIND = 5;
 
 /** The static class names, sorted; a word glued to an expression (`tone-{x}`) is dropped. */
 function classNames(tag: Tag): string[] {
@@ -230,7 +232,7 @@ export function findPatterns(files: { file: FileEntry; text: string }[]): {
     COMPONENT_KINDS.indexOf(a.kind) - COMPONENT_KINDS.indexOf(b.kind) ||
     b.count - a.count ||
     compare(a.signature, b.signature);
-  // The cap keeps by count; the kinds take turns among equal counts.
+  // The cap keeps the reserved ones, then by count; kinds take turns among equal counts.
   const taken: Partial<Record<ComponentKind, number>> = {};
   const patterns = [...groups.values()]
     .sort(display)
@@ -238,7 +240,13 @@ export function findPatterns(files: { file: FileEntry; text: string }[]): {
       group,
       turn: (taken[group.kind] = (taken[group.kind] ?? 0) + 1),
     }))
-    .sort((a, b) => b.group.count - a.group.count || a.turn - b.turn)
+    .sort(
+      (a, b) =>
+        Number(a.turn > RESERVED_PER_KIND) -
+          Number(b.turn > RESERVED_PER_KIND) ||
+        b.group.count - a.group.count ||
+        a.turn - b.turn,
+    )
     .slice(0, MAX_GROUPS)
     .map(({ group }) => group)
     .sort(display);

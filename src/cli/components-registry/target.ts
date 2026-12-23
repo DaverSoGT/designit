@@ -14,7 +14,7 @@ import {
   unlink,
   type FileHandle,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import {
   ComponentRegistrySchema,
   type ComponentRegistry,
@@ -23,9 +23,9 @@ import {
 /**
  * The one file `designit components` writes, `<root>/design/components.json`.
  * It is written only when `design/` and the file are real (no symlinks, so the
- * path cannot resolve outside the root), `design/` is still the folder that was
- * checked, and an existing file is an untouched output of the command (full
- * schema and content digest). Nothing is ever
+ * path cannot resolve outside the root), the root and `design/` are still the
+ * folders that were checked, and an existing file is an untouched output of the
+ * command (full schema and content digest; formatting does not count). Nothing is ever
  * renamed over it: an existing file is moved aside and checked there, and the
  * new one gets the name with `link()`, which never replaces an entry.
  */
@@ -57,6 +57,30 @@ export const contentDigest = (content: object) =>
 export const sameEntry = (a: Stats | undefined, b: Stats) =>
   a?.dev === b.dev && a.ino === b.ino;
 
+/**
+ * Whether the opened handle (`info`) is the entry at `path`, with `folder`
+ * still the one that was checked and the real path below `home`.
+ */
+export async function isHeldEntry(
+  folder: string,
+  checked: Stats,
+  home: string | undefined,
+  path: string,
+  info: Stats,
+) {
+  const real = await realpath(path);
+  return (
+    sameEntry(await lstat(folder), checked) &&
+    real.startsWith(`${home}${sep}`) &&
+    sameEntry(await lstat(real), info)
+  );
+}
+
+const changed = (folder: string) =>
+  new ComponentsError(
+    `${folder} changed after it was checked; nothing was written.`,
+  );
+
 /** Opens without following a symlink or waiting on a pipe; check `info` before reading. */
 export async function openUnfollowed(path: string) {
   const handle = await open(
@@ -86,19 +110,35 @@ export async function readAtMost(handle: FileHandle, max: number) {
   return undefined;
 }
 
+/** The object members written in a JSON text: parsing hides a duplicated one. */
+const members = (json: string) =>
+  [...json.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"(\s*:)?/g)].filter(
+    ([, colon]) => colon,
+  ).length;
+
 const isOurs = (text: string) => {
   try {
     const data: unknown = JSON.parse(text);
     if (!ComponentRegistrySchema.safeParse(data).success) return false;
     const { digest, ...content } = data as ComponentRegistry;
-    return digest === contentDigest(content);
+    return (
+      digest === contentDigest(content) &&
+      members(text) === members(JSON.stringify(data))
+    );
   } catch {
     return false;
   }
 };
 
-/** The output at `path`, or undefined when free; throws unless it is an untouched one. */
-async function checkFile(path: string, file: string) {
+/**
+ * The output at `path`, or undefined when free; throws unless it is an untouched
+ * one. `held` confirms what was opened before a byte of it is read.
+ */
+async function checkFile(
+  path: string,
+  file: string,
+  held?: (info: Stats) => Promise<boolean>,
+) {
   const linked = `${file} is a symlink; nothing was written.`;
   const existing = await entryOf(path);
   if (!existing) return undefined;
@@ -117,6 +157,8 @@ async function checkFile(path: string, file: string) {
       throw new ComponentsError(
         `${file} is not a regular file; nothing was written.`,
       );
+    if (held && !(await held(info).catch(() => false)))
+      throw changed(dirname(path));
     const text = await readAtMost(handle, MAX_EXISTING_BYTES).catch((error) => {
       throw unreadable(error);
     });
@@ -141,8 +183,13 @@ export async function checkTarget(root: string) {
     throw new ComponentsError(
       `${design} is not a folder; nothing was written.`,
     );
-  if (folder) await checkFile(file, file);
-  return { design, file, folder };
+  if (folder) {
+    const home = await realpath(design).catch(() => undefined);
+    await checkFile(file, file, (info) =>
+      isHeldEntry(design, folder, home, file, info),
+    );
+  }
+  return { root, design, file, folder };
 }
 
 /** `folder` is the identity of `design/`, undefined when there was none. */
@@ -244,22 +291,11 @@ function oneAtATime(task: () => Promise<void>) {
   return run;
 }
 
-const changed = (design: string) =>
-  new ComponentsError(
-    `${design} changed after it was checked; nothing was written.`,
-  );
-
 /** Writes through a temporary file, by names relative to the verified design/. */
-async function writeInside(
-  { design, file }: Target,
-  checked: Stats,
-  text: string,
-) {
+async function publish({ design, file }: Target, checked: Stats, text: string) {
   const temporary = `.components-${process.pid}-${randomBytes(6).toString("hex")}.tmp`;
   const probe = `${temporary}.link`;
   let handle: FileHandle | undefined;
-  // Node has no openat: once inside, a swap of design/ cannot redirect the write.
-  process.chdir(design);
   try {
     const held = await stat(".");
     if (!sameEntry(held, checked) || !sameEntry(await entryOf(design), checked))
@@ -294,27 +330,53 @@ async function writeInside(
   }
 }
 
-/** Writes the file into the `design/` that `checkTarget()` found, or creates it. */
+/**
+ * Node has no openat: the checked root, then `design/`, are entered and used by
+ * relative names, so a later swap of either cannot redirect the write.
+ */
+async function writeInside(target: Target, root: Stats, text: string) {
+  const { design, folder } = target;
+  process.chdir(target.root);
+  if (!sameEntry(await stat("."), root)) throw changed(target.root);
+  let created: Stats | undefined;
+  if (!folder) {
+    await mkdir("design").catch((error) => {
+      throw code(error) === "EEXIST" ? changed(design) : error;
+    });
+    created = await lstat("design");
+  }
+  let entered = false;
+  try {
+    process.chdir("design");
+    entered = true;
+    await publish(target, (folder ?? created)!, text);
+  } catch (error) {
+    if (created) {
+      if (entered) process.chdir("..");
+      // rmdir() only removes an empty folder.
+      if (sameEntry(await entryOf("design"), created))
+        await rmdir("design").catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Writes the file into the `design/` that `checkTarget()` found, or creates it.
+ * `root` is the identity of the project folder the scan started in.
+ */
 export async function writeTarget(
   target: Target,
+  root: Stats,
   text: string,
 ): Promise<string> {
-  const { design, file, folder } = target;
-  let created: Stats | undefined;
   try {
-    if (!folder) {
-      await mkdir(design).catch((error) => {
-        throw code(error) === "EEXIST" ? changed(design) : error;
-      });
-      created = await lstat(design);
-    }
-    await oneAtATime(() => writeInside(target, (folder ?? created)!, text));
+    await oneAtATime(() => writeInside(target, root, text));
   } catch (error) {
-    // rmdir() only removes an empty folder.
-    if (created && sameEntry(await entryOf(design), created))
-      await rmdir(design).catch(() => undefined);
     if (error instanceof ComponentsError) throw error;
-    throw new ComponentsError(`Could not write ${file} (${code(error)}).`);
+    throw new ComponentsError(
+      `Could not write ${target.file} (${code(error)}).`,
+    );
   }
-  return file;
+  return target.file;
 }
