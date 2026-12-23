@@ -531,6 +531,14 @@ describe("surfaces and views (new designs and existing projects)", () => {
       });
 
     for (const name of IMPLEMENTERS)
+      it(`${name} draws no device around a mobile document, which the Use view frames`, () => {
+        const text = agent(name);
+        expect(text).toMatch(/own column of about 390 px/);
+        expect(text).toMatch(/no device bezel, notch or status bar/);
+        expect(text).toMatch(/Use view already frames it/);
+      });
+
+    for (const name of IMPLEMENTERS)
       it(`${name} follows the caps and views of each proposal's declared surface`, () => {
         const text = agent(name);
         expect(text).toMatch(/follow[^.]*declared surface/);

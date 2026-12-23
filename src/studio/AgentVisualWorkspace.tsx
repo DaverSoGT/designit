@@ -3,6 +3,7 @@ import type { AdaptiveBundle } from "../core/adaptive";
 import { AdaptivePreview } from "./AdaptivePreview";
 import { createFreeDocumentLoader, FreePreview } from "./FreePreview";
 import { importAdaptiveBundle } from "./adaptive-import";
+import type { FrameMode } from "./phone-frame";
 import "./adaptive-workspace.css";
 import "./agent-visual.css";
 
@@ -80,6 +81,8 @@ export function AgentVisualWorkspace() {
   const [current, setCurrent] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [view, setView] = useState<"use" | "review">("use");
+  const [frame, setFrame] = useState<FrameMode>("phone");
+  const controls = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
   const [accepted, setAccepted] = useState(0);
   const [message, setMessage] = useState("Loading proposals…");
@@ -244,6 +247,7 @@ export function AgentVisualWorkspace() {
   const selected = snapshot?.bundle.proposals.find(
     (p) => p.id === snapshot.selectedId,
   );
+  const framed = view === "use" && proposal?.free?.surface === "mobile";
   return (
     <div className="adaptive-workspace agent-visual">
       <header>
@@ -307,7 +311,8 @@ export function AgentVisualWorkspace() {
                   </button>
                 </div>
                 <div
-                  className="aw-actions"
+                  ref={controls}
+                  className={framed ? "aw-actions av-inline" : "aw-actions"}
                   role="group"
                   aria-label="Preview view"
                 >
@@ -326,6 +331,28 @@ export function AgentVisualWorkspace() {
                     Review view
                   </button>
                 </div>
+                {framed && (
+                  <div
+                    className="aw-actions av-inline"
+                    role="group"
+                    aria-label="Frame size"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={frame === "phone"}
+                      onClick={() => setFrame("phone")}
+                    >
+                      Phone frame
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={frame === "full"}
+                      onClick={() => setFrame("full")}
+                    >
+                      Full width
+                    </button>
+                  </div>
+                )}
                 {proposal.free && view === "use" ? (
                   <FreePreview
                     brief={snapshot.bundle.brief}
@@ -333,6 +360,8 @@ export function AgentVisualWorkspace() {
                     version={snapshot.version}
                     retry={accepted}
                     load={loadDocument.current!}
+                    frame={frame}
+                    controls={controls}
                     scrub={() => {
                       if (scrubUrl()) void refresh();
                     }}
