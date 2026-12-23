@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { injectFreeCsp } from "../../server/free-document";
 import { runCli } from "../../src/cli/designit";
 
 const sample = JSON.parse(
@@ -36,10 +37,28 @@ const fresh = async (name: string) => {
   return dir;
 };
 
+/** A chosen document as `serve --out` leaves it: the package's policy is in its head. */
 const DOCUMENT = Buffer.from(
-  "﻿<!doctype html>\r\n<html><body><h1>Café</h1>\n<p>no newline at the end</p></body></html>",
+  injectFreeCsp(
+    "\uFEFF<!doctype html>\r\n<html><body><h1>Café</h1>\n<p>no newline at the end</p></body></html>",
+  ),
   "utf8",
 );
+const STRICT_SCRIPTS = "script-src 'unsafe-inline';";
+const CANVAS_SCRIPTS =
+  "script-src 'unsafe-inline' http://127.0.0.1:* http://localhost:*;";
+/** `bytes` with the first script-src directive extended and every other byte kept. */
+function forCanvas(bytes: Buffer) {
+  const at = bytes.indexOf(STRICT_SCRIPTS);
+  expect(at).toBeGreaterThan(0);
+  return Buffer.concat([
+    bytes.subarray(0, at),
+    Buffer.from(CANVAS_SCRIPTS),
+    bytes.subarray(at + STRICT_SCRIPTS.length),
+  ]);
+}
+const NO_COMMENTS =
+  "Canvas comments may not work: the document does not start with designit's content security policy, so it was copied unchanged.";
 const TOKENS_JSON = `${JSON.stringify(
   {
     color: {
@@ -199,31 +218,190 @@ describe("designit to-design", () => {
     });
   });
 
-  it("copies the artboard byte for byte, even when it is not valid UTF-8", async () => {
-    const bytes = Buffer.concat([
-      DOCUMENT,
-      Buffer.from([0xff, 0xfe, 0x00, 0x80, 0x0d, 0x0a, 0x0d]),
-    ]);
-    const round = await makeRound("bytes", { document: bytes });
+  /** Runs a round through to-design and returns the artboard, its entry in design.json and stdout. */
+  async function exported(
+    options: RoundOptions,
+    extra: string[] = [],
+    slug = "sized",
+  ) {
+    const round = await makeRound("exported", options);
     const root = await fresh("project");
     const result = await toDesign([
       "--from",
       round,
       "--slug",
-      "bytes",
+      slug,
       "--root",
       root,
+      ...extra,
     ]);
+    expect(result.stderr).toBe("");
     expect(result.code).toBe(0);
-    const copy = await readFile(join(root, "design/bytes", `01-${id}.html`));
-    expect(Buffer.compare(copy, bytes)).toBe(0);
-    expect(
-      Buffer.compare(
-        copy,
-        await readFile(join(round, "chosen", id, "document.html")),
-      ),
-    ).toBe(0);
+    const dir = join(root, "design", slug);
+    const design = JSON.parse(
+      await readFile(join(dir, "design.json"), "utf8"),
+    ) as { artboards: Record<string, unknown>[] };
+    return {
+      round,
+      dir,
+      design,
+      artboard: await readFile(join(dir, `01-${id}.html`)),
+      chosen: await readFile(join(round, "chosen", id, "document.html")),
+      stdout: JSON.parse(result.stdout) as Record<string, unknown>,
+    };
+  }
+
+  const free = (surface: string) => ({
+    free: { surface, document: "<!doctype html>", assets: [] },
   });
+  const SIZES = [
+    ["landing", 1440, 900],
+    ["spa", 1440, 900],
+    ["dashboard", 1440, 900],
+    ["app-navigation", 1440, 900],
+    ["mobile", 390, 844],
+  ] as const;
+
+  it.each(SIZES)(
+    "sizes the artboard of a %s proposal %i x %i",
+    async (surface, width, height) => {
+      const { design } = await exported({ proposal: free(surface) });
+      expect(design.artboards).toHaveLength(1);
+      expect(design.artboards[0]).toMatchObject({ width, height });
+    },
+  );
+
+  it.each(SIZES)(
+    "takes the brief's surface %s when the proposal declares none",
+    async (surface, width, height) => {
+      const { design } = await exported({ context: { surface } });
+      expect(design.artboards[0]).toMatchObject({ width, height });
+    },
+  );
+
+  it("prefers the proposal's surface to the brief's, then the project kind, then landing", async () => {
+    const own = await exported({
+      proposal: free("mobile"),
+      context: { surface: "dashboard" },
+    });
+    expect(own.design.artboards[0]).toMatchObject({ width: 390, height: 844 });
+    const other = await exported({
+      proposal: free("spa"),
+      context: { surface: "mobile" },
+    });
+    expect(other.design.artboards[0]).toMatchObject({
+      width: 1440,
+      height: 900,
+    });
+    const project = await exported({
+      context: { project: { kind: "mobile" } },
+    });
+    expect(project.design.artboards[0]).toMatchObject({
+      width: 390,
+      height: 844,
+    });
+    const plain = await exported({});
+    expect(plain.design.artboards[0]).toMatchObject({
+      width: 1440,
+      height: 900,
+    });
+  });
+
+  it("lets --height override the surface's height and keeps its width", async () => {
+    const { design } = await exported({ proposal: free("mobile") }, [
+      "--height",
+      "1200",
+    ]);
+    expect(design.artboards[0]).toMatchObject({ width: 390, height: 1200 });
+  });
+
+  it("makes exactly one artboard of a document with several views, adding no key", async () => {
+    const views = [
+      { id: "home", name: "Home", route: "/" },
+      { id: "reports", name: "Reports", route: "/reports" },
+      { id: "settings", name: "Settings", route: "/settings" },
+    ];
+    const { design, dir } = await exported({
+      proposal: {
+        free: {
+          surface: "spa",
+          views,
+          document: "<!doctype html>",
+          assets: [],
+        },
+      },
+    });
+    expect(Object.keys(design)).toEqual(["title", "brief", "artboards"]);
+    expect(design.artboards).toHaveLength(1);
+    expect(Object.keys(design.artboards[0]!)).toEqual([
+      "file",
+      "title",
+      "tradeoff",
+      "width",
+      "height",
+    ]);
+    expect(
+      (await listing(dir)).filter((name) => name.endsWith(".html")),
+    ).toEqual([`01-${id}.html`]);
+  });
+
+  const bytesOf = (...parts: (string | number[])[]) =>
+    Buffer.concat(
+      parts.map((part) =>
+        typeof part === "string" ? Buffer.from(part) : Buffer.from(part),
+      ),
+    );
+
+  it.each([
+    ["with a BOM and CRLF", DOCUMENT],
+    [
+      "that is not valid UTF-8",
+      bytesOf(DOCUMENT.toString("utf8"), [0xff, 0xfe, 0x00, 0x80, 0x0d]),
+    ],
+    [
+      "with head attributes, comments and a second copy of the policy",
+      bytesOf(
+        injectFreeCsp(
+          `<!doctype html><!-- <head> --><html lang="es"><head data-x=">"><title>t</title></head><body><!-- ${STRICT_SCRIPTS} --></body></html>`,
+        ),
+      ),
+    ],
+  ])(
+    "changes only the script-src directive of a document %s",
+    async (_, document) => {
+      const run = await exported({ document });
+      expect(Buffer.compare(run.artboard, forCanvas(document))).toBe(0);
+      expect(Buffer.compare(run.chosen, document)).toBe(0);
+      expect(run.stdout).not.toHaveProperty("comments");
+    },
+  );
+
+  const policy = DOCUMENT.toString("utf8").match(/<meta [^>]*>/)![0];
+  it.each([
+    ["no policy", `<!doctype html><head></head><body>x</body>`],
+    [
+      "another policy",
+      `<!doctype html><head>${policy.replace("connect-src 'none'", "connect-src *")}</head>`,
+    ],
+    [
+      "the policy after another element",
+      `<!doctype html><head><title>t</title>${policy}</head>`,
+    ],
+    [
+      "the policy only in a comment",
+      `<!doctype html><!-- <head>${policy} --><body></body>`,
+    ],
+    ["the policy outside a head", `<!doctype html>${policy}`],
+    ["no doctype", `<head>${policy}</head>`],
+  ])(
+    "copies a document with %s unchanged and says comments may not work",
+    async (_, text) => {
+      const document = bytesOf(text, [0xff, 0x0d]);
+      const run = await exported({ document });
+      expect(Buffer.compare(run.artboard, document)).toBe(0);
+      expect(run.stdout.comments).toBe(NO_COMMENTS);
+    },
+  );
 
   it("records --feature and --height, and uses the current directory as the default root", async () => {
     const round = await makeRound("round");

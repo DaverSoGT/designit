@@ -10,12 +10,25 @@ import {
   unlink,
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import {
+  FREE_DOCUMENT_CSP_META,
+  freeCspMetaIndex,
+} from "../../server/free-document";
+import { adaptiveSurface } from "../core/adaptive";
+import {
+  ConfirmedSurfaceKindSchema,
+  type ConfirmedSurfaceKind,
+} from "../core/project-profile";
 
 /**
  * `designit to-design`: hands the proposal chosen in a round (`serve --out`)
- * to gentle-design as a design `<root>/design/<slug>/` with one artboard.
+ * to gentle-design as a design `<root>/design/<slug>/` with one artboard, sized
+ * for the proposal's surface; every view of the document stays inside it.
  *
- *   01-<id>.html            the chosen document.html, byte for byte
+ *   01-<id>.html            the chosen document.html, byte for byte except that
+ *                           its CSP's script-src also allows loopback scripts:
+ *                           the gentle-design canvas needs its external
+ *                           inspector for comments
  *   design.json             {title, brief, feature?, artboards: [{file, title, tradeoff, width, height}]}
  *   designit-tokens.json    the proposal's tokens (kept for the starter-system proposal)
  *   designit-tokens.css     the same tokens as CSS custom properties
@@ -34,8 +47,21 @@ export class ToDesignUsageError extends Error {}
 /** Raised for a bad round, slug or destination; the command line reports it with exit code 1. */
 export class ToDesignError extends Error {}
 
-export const ARTBOARD_WIDTH = 1440;
-export const DEFAULT_ARTBOARD_HEIGHT = 900;
+const DESKTOP = { width: 1440, height: 900 };
+export const ARTBOARD_SIZES: Record<
+  ConfirmedSurfaceKind,
+  { width: number; height: number }
+> = {
+  landing: DESKTOP,
+  spa: DESKTOP,
+  dashboard: DESKTOP,
+  "app-navigation": DESKTOP,
+  mobile: { width: 390, height: 844 },
+};
+const SCRIPT_SRC = "script-src 'unsafe-inline'";
+const LOOPBACK_SOURCES = " http://127.0.0.1:* http://localhost:*";
+const NO_COMMENTS =
+  "Canvas comments may not work: the document does not start with designit's content security policy, so it was copied unchanged.";
 const MAX_HEIGHT = 10_000;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_SLUG_LENGTH = 64;
@@ -47,7 +73,8 @@ export interface ToDesignArguments {
   slug: string;
   root?: string;
   feature?: string;
-  height: number;
+  /** Overrides the height of the surface's artboard size. */
+  height?: number;
 }
 
 export function parseToDesignArguments(args: string[]): ToDesignArguments {
@@ -66,7 +93,7 @@ export function parseToDesignArguments(args: string[]): ToDesignArguments {
   const from = options.get("--from");
   const slug = options.get("--slug");
   if (!from || !slug) throw new ToDesignUsageError(TO_DESIGN_USAGE);
-  let height = DEFAULT_ARTBOARD_HEIGHT;
+  let height: number | undefined;
   const rawHeight = options.get("--height");
   if (rawHeight !== undefined) {
     if (!/^[1-9][0-9]*$/.test(rawHeight) || Number(rawHeight) > MAX_HEIGHT)
@@ -88,6 +115,8 @@ export interface ToDesignResult {
   artboard: string;
   designJson: string;
   tokens: { json: string; css: string };
+  /** Present only when the artboard was copied unchanged and comments may fail. */
+  comments?: string;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -121,6 +150,30 @@ async function readRoundJson(round: string, ...names: string[]) {
     );
   }
 }
+
+/**
+ * The chosen document with loopback scripts added to the script-src of the
+ * policy this package writes, every other byte kept; null when it does not
+ * start with that policy.
+ */
+function forCanvas(document: Buffer): Buffer | null {
+  const bom = document.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))
+    ? 3
+    : 0;
+  // latin1 maps one byte to one character: indexes are byte offsets and nothing is re-encoded.
+  const meta = freeCspMetaIndex(document.toString("latin1", bom));
+  if (meta < 0) return null;
+  const at =
+    bom + meta + FREE_DOCUMENT_CSP_META.indexOf(SCRIPT_SRC) + SCRIPT_SRC.length;
+  return Buffer.concat([
+    document.subarray(0, at),
+    Buffer.from(LOOPBACK_SOURCES),
+    document.subarray(at),
+  ]);
+}
+
+const surfaceKind = (value: unknown) =>
+  ConfirmedSurfaceKindSchema.safeParse(value).data;
 
 /** Writes `bytes` to `path` through a temporary file in the same directory and a rename. */
 async function writeAtomic(path: string, bytes: Uint8Array): Promise<void> {
@@ -229,6 +282,14 @@ export async function toDesign(
       `chosen/${selectedId}/proposal.json has neither a tradeoff nor a rationale.`,
     );
 
+  const surface =
+    surfaceKind(isRecord(proposal.free) ? proposal.free.surface : undefined) ??
+    surfaceKind(
+      adaptiveSurface(context as Parameters<typeof adaptiveSurface>[0]),
+    ) ??
+    "landing";
+  const size = ARTBOARD_SIZES[surface];
+  const artboardBytes = forCanvas(document);
   const file = `01-${selectedId}.html`;
   const design = {
     title: text(context.projectName) ? context.projectName : proposal.name,
@@ -239,8 +300,8 @@ export async function toDesign(
         file,
         title: proposal.name,
         tradeoff,
-        width: ARTBOARD_WIDTH,
-        height: args.height,
+        width: size.width,
+        height: args.height ?? size.height,
       },
     ],
   };
@@ -278,14 +339,21 @@ export async function toDesign(
     return path;
   };
   try {
-    const artboard = await put(file, document);
+    const artboard = await put(file, artboardBytes ?? document);
     const json = await put("designit-tokens.json", tokensJson);
     const css = await put("designit-tokens.css", tokensCss);
     const designJson = await put(
       "design.json",
       Buffer.from(`${JSON.stringify(design, null, 2)}\n`, "utf8"),
     );
-    return { slug, dir, artboard, designJson, tokens: { json, css } };
+    return {
+      slug,
+      dir,
+      artboard,
+      designJson,
+      tokens: { json, css },
+      ...(!artboardBytes && { comments: NO_COMMENTS }),
+    };
   } catch (error) {
     // Undo only what this run created in the directory it created.
     for (const path of written) await unlink(path).catch(() => undefined);

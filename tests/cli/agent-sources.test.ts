@@ -1284,6 +1284,21 @@ describe("the component registry", () => {
     );
   });
 
+  it("says the one artboard holds every view, where to comment and the phone size", () => {
+    const text = between("**Hand off**", "**Open on the canvas**");
+    expect(text).toMatch(/one artboard[^.]*holds every view/);
+    expect(text).toMatch(/the human navigates inside it/);
+    expect(text).toMatch(/go to (that|the) view first, then comment/);
+    expect(text).toMatch(/mobile[^.]*pick the Phone size in focus mode/i);
+    expect(text).toMatch(/`comments`[^.]*may not work/);
+  });
+
+  it("implements every view of the artboard", () => {
+    expect(between("- **Implement**", "\n- **ODD link**")).toMatch(
+      /[Ii]mplement every view of the artboard, not only the first one/,
+    );
+  });
+
   it("implements the artboard the human chose on the canvas", () => {
     const text = between("- **Implement**", "\n- **ODD link**");
     expect(text).toMatch(/artboard the human chose on the canvas/);

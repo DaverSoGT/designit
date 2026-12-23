@@ -19,7 +19,7 @@ export const FREE_COMPOSED_MAX_BYTES = 16 * 1024 * 1024;
 
 export const FREE_DOCUMENT_CSP =
   "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'";
-const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${FREE_DOCUMENT_CSP}">`;
+export const FREE_DOCUMENT_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${FREE_DOCUMENT_CSP}">`;
 
 /** An error about one proposal's document, safe to show to the browser holder. */
 export class FreeDocumentError extends Error {
@@ -229,12 +229,11 @@ function endOfStartTag(text: string, pos: number, name: string): number {
 }
 
 /**
- * Inserts the CSP meta as the first element of <head>, creating the head when
- * absent. Only the prelude (doctype, whitespace, comments, <html>, <head>) is
+ * Where the content of <head> starts, or where a missing head belongs. Only the prelude (doctype, whitespace, comments, <html>, <head>) is
  * scanned, with the HTML tokenizer's rules, so head-like text in comments,
  * attributes or scripts cannot displace the policy. Ambiguous preludes are refused.
  */
-export function injectFreeCsp(document: string): string {
+function headContent(document: string): { pos: number; hasHead: boolean } {
   const doctype = /^\uFEFF?[\t\n\f\r ]*<!doctype html>/i.exec(document);
   if (!doctype)
     throw new FreeDocumentError("Document must start with <!doctype html>.");
@@ -269,13 +268,30 @@ export function injectFreeCsp(document: string): string {
     pos = endOfStartTag(document, pos, "html");
     skip();
   }
-  if (tagAt("head")) {
-    pos = endOfStartTag(document, pos, "head");
-    return document.slice(0, pos) + cspMeta + document.slice(pos);
+  if (!tagAt("head")) return { pos, hasHead: false };
+  return { pos: endOfStartTag(document, pos, "head"), hasHead: true };
+}
+
+/** Inserts the CSP meta as the first element of <head>, creating the head when absent. */
+export function injectFreeCsp(document: string): string {
+  const { pos, hasHead } = headContent(document);
+  const meta = hasHead
+    ? FREE_DOCUMENT_CSP_META
+    : `<head>${FREE_DOCUMENT_CSP_META}</head>`;
+  return document.slice(0, pos) + meta + document.slice(pos);
+}
+
+/** Index of the policy meta where injectFreeCsp puts it, or -1 when the document does not have it there. */
+export function freeCspMetaIndex(document: string): number {
+  try {
+    const { pos, hasHead } = headContent(document);
+    return hasHead && document.startsWith(FREE_DOCUMENT_CSP_META, pos)
+      ? pos
+      : -1;
+  } catch (error) {
+    if (error instanceof FreeDocumentError) return -1;
+    throw error;
   }
-  return (
-    document.slice(0, pos) + `<head>${cspMeta}</head>` + document.slice(pos)
-  );
 }
 
 // --- Assets directory ------------------------------------------------------
@@ -439,7 +455,8 @@ export async function composeFreeDocument(
       `Composed document exceeds the ${FREE_COMPOSED_MAX_BYTES / (1024 * 1024)} MiB limit.`,
       413,
     );
-  let estimate = Buffer.byteLength(free.document) + cspMeta.length + 13;
+  let estimate =
+    Buffer.byteLength(free.document) + FREE_DOCUMENT_CSP_META.length + 13;
   for (const id of references)
     estimate += uris.get(id)!.length - ("asset:".length + id.length);
   if (estimate > FREE_COMPOSED_MAX_BYTES) throw tooLarge();

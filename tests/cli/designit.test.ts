@@ -188,6 +188,19 @@ describe("designit --help and --version", () => {
     }
   });
 
+  it("says to-design's artboard size by surface and the one change it makes", async () => {
+    const result = await run(["--help"]);
+    const text = result.stdout.replace(/\s+/g, " ");
+    expect(text).toContain("390 x 844 for mobile, 1440 x 900 otherwise");
+    expect(text).toContain("--height overrides the height");
+    expect(text).toContain(
+      "script-src also allows http://127.0.0.1:* and http://localhost:*",
+    );
+    expect(text).toContain(
+      "{slug, dir, artboard, designJson, tokens, comments?}",
+    );
+  });
+
   it("keeps the layout guidance word for word, with its unsettled qualification", async () => {
     const result = await run(["--help"]);
     expect(result.stdout)

@@ -196,18 +196,22 @@ designit to-design --from ./rounds/first --slug shared-workshop \
 It reads `<round>/session.json` (`selectedId`) and `<round>/chosen/<id>/` and writes, under `<root>/design/<slug>/` (`--root` defaults to the current directory):
 
 ```
-01-<id>.html            the chosen document.html, a byte-for-byte copy: the one artboard
-design.json             {title, brief, feature?, artboards: [{file, title, tradeoff, width: 1440, height}]}
+01-<id>.html            the chosen document.html, the one artboard (one CSP directive differs, below)
+design.json             {title, brief, feature?, artboards: [{file, title, tradeoff, width, height}]}
 designit-tokens.json    the proposal's tokens, copied unchanged
 designit-tokens.css     the same tokens as CSS custom properties
 ```
 
-`title` is the bundle's project name (the proposal's name when it has none), `brief` its description (its success goals, then the proposal's rationale, when it has none), and the artboard's `title` and `tradeoff` are the proposal's (its rationale stands in for a focused proposal without a tradeoff). `--feature` adds the `feature` key, the link to an ODD feature document; `--height` sets the artboard height (default 900, whole pixels up to 10000).
+`title` is the bundle's project name (the proposal's name when it has none), `brief` its description (its success goals, then the proposal's rationale, when it has none), and the artboard's `title` and `tradeoff` are the proposal's (its rationale stands in for a focused proposal without a tradeoff). `--feature` adds the `feature` key, the link to an ODD feature document.
+
+The artboard size comes from the surface (the chosen proposal's `free.surface`, else the brief's surface or project kind, else landing): 390 x 844 for `mobile`, 1440 x 900 for `landing`, `spa`, `dashboard` and `app-navigation`. `--height` overrides the height (whole pixels up to 10000). There is always one artboard, however many views the document has: you navigate inside it on the canvas, and to comment on a view you go to it first. For a mobile app, pick the Phone size in the canvas's focus mode.
+
+**Comments on the canvas.** `01-<id>.html` is identical to the chosen document except for one directive of its Content-Security-Policy: `script-src 'unsafe-inline'` becomes `script-src 'unsafe-inline' http://127.0.0.1:* http://localhost:*`. The canvas comments through an external script it serves from loopback, which the strict policy blocks. Every other directive and byte is kept, and `chosen/<id>/document.html` and everything designit serves keep the strict policy. A document that does not start with exactly the policy designit writes is copied unchanged and stdout adds `comments`, saying canvas comments may not work.
 
 - **Only the chosen proposal.** One design, one artboard, so the canvas stays on iterating that direction. The `designit-tokens.*` files are inputs for a *proposed* starter design system that the person has to accept; they are not the project's tokens.
 - **Never overwrites.** It refuses (exit 1, nothing written) a slug that is not kebab-case (`my-design`: lowercase letters and digits, single hyphens, at most 64 characters), a slug whose `design/<slug>/` already exists, a round where no proposal was chosen, and a round that lacks `session.json`, `bundle.json` or the chosen `proposal.json`, `document.html`, `tokens.json` or `tokens.css` (a structured-only proposal has no `document.html`). The round is checked completely before anything is created.
 - **Atomic.** `design/<slug>/` is created exclusively, so of two concurrent runs only one succeeds; each file is written to a temporary file and renamed into place, `design.json` last. A failed write removes what that run created.
-- **Output and exit codes.** One JSON line on stdout with absolute paths: `{slug, dir, artboard, designJson, tokens: {json, css}}`. Exit 0 success; 1 an unusable round, slug or destination (including an existing slug); 2 a usage error (a missing, repeated or unknown option, a `--height` that is not a whole number of pixels).
+- **Output and exit codes.** One JSON line on stdout with absolute paths: `{slug, dir, artboard, designJson, tokens: {json, css}}`, plus `comments` only when the artboard was copied unchanged. Exit 0 success; 1 an unusable round, slug or destination (including an existing slug); 2 a usage error (a missing, repeated or unknown option, a `--height` that is not a whole number of pixels).
 
 ### Guidance
 
